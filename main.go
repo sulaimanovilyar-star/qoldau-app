@@ -1,0 +1,331 @@
+package main
+
+import (
+	"database/sql"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed web
+var webFS embed.FS
+
+// Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
+var Version = "1.1.0"
+
+var (
+	baseDir  string
+	dataDir  string
+	filesDir string
+	db       *sql.DB
+	cfg      Config
+)
+
+type Config struct {
+	Port         int  `json:"port"`
+	AllowOnlyLAN bool `json:"allow_only_lan"`
+}
+
+func main() {
+	exe, err := os.Executable()
+	if err != nil {
+		log.Fatal(err)
+	}
+	baseDir = filepath.Dir(exe)
+	if d := os.Getenv("QOLDAU_DIR"); d != "" {
+		baseDir = d
+	}
+	dataDir = filepath.Join(baseDir, "data")
+	filesDir = filepath.Join(dataDir, "files")
+
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "address":
+			loadConfig()
+			printAddresses()
+			return
+		case "version":
+			fmt.Println(Version)
+			return
+		case "restore":
+			cmdRestore()
+			return
+		case "reset-director":
+			// Аварийный сброс пароля директора: следующий вход попросит задать новый.
+			mustInit()
+			_, err := db.Exec(`UPDATE users SET pass='' WHERE role='director'`)
+			if err != nil {
+				log.Fatal(err)
+			}
+			db.Exec(`DELETE FROM sessions`)
+			fmt.Println("Пароль директора сброшен. Откройте программу в браузере и задайте новый.")
+			return
+		}
+	}
+
+	if runAsService() {
+		return
+	}
+	run(nil)
+}
+
+func mustInit() {
+	if err := os.MkdirAll(filesDir, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	loadConfig()
+	var err error
+	db, err = openDB(filepath.Join(dataDir, "qoldau.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := migrate(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func setupLog() {
+	os.MkdirAll(dataDir, 0o755)
+	p := filepath.Join(dataDir, "log.txt")
+	if st, err := os.Stat(p); err == nil && st.Size() > 5<<20 {
+		os.Rename(p, p+".old")
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err == nil {
+		log.SetOutput(io.MultiWriter(os.Stderr, f))
+	}
+}
+
+// run запускает веб-сервер. stop закрывается, когда служба Windows останавливается.
+func run(stop <-chan struct{}) {
+	setupLog()
+	if startupUpdateCheck() {
+		exitProcess(3) // откат на прежнюю версию: служба перезапустит её
+	}
+	mustInit()
+	log.Printf("Qoldau %s запускается, папка %s", Version, baseDir)
+	go confirmUpdateHealthy()
+
+	go backgroundLoop()
+
+	srv := &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.Port),
+		Handler:           securityHeaders(lanOnly(routes())),
+		ReadHeaderTimeout: 20 * time.Second,
+	}
+	go func() {
+		if stop != nil {
+			<-stop
+			srv.Close()
+		}
+	}()
+	printAddresses()
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Printf("Ошибка сервера: %v", err)
+		if stop == nil {
+			fmt.Println("Нажмите Enter, чтобы закрыть окно.")
+			fmt.Scanln()
+		}
+		os.Exit(1)
+	}
+}
+
+func loadConfig() {
+	cfg = Config{Port: 8080, AllowOnlyLAN: true}
+	p := filepath.Join(dataDir, "config.json")
+	b, err := os.ReadFile(p)
+	if err == nil {
+		json.Unmarshal(b, &cfg)
+	} else {
+		os.MkdirAll(dataDir, 0o755)
+		b, _ := json.MarshalIndent(cfg, "", "  ")
+		os.WriteFile(p, b, 0o644)
+	}
+	if cfg.Port == 0 {
+		cfg.Port = 8080
+	}
+}
+
+func lanIPs() []string {
+	var out []string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok || ipn.IP.To4() == nil || ipn.IP.IsLoopback() || ipn.IP.IsLinkLocalUnicast() {
+			continue
+		}
+		out = append(out, ipn.IP.String())
+	}
+	sort.Strings(out)
+	return out
+}
+
+func printAddresses() {
+	fmt.Println("")
+	fmt.Println("Адрес программы для сотрудников (вводить в браузере):")
+	for _, ip := range lanIPs() {
+		fmt.Printf("    http://%s:%d\n", ip, cfg.Port)
+	}
+	fmt.Printf("На самом сервере: http://localhost:%d\n\n", cfg.Port)
+}
+
+// ---------- безопасность ----------
+
+var privateNets []*net.IPNet
+
+func init() {
+	for _, c := range []string{"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7", "fe80::/10"} {
+		_, n, _ := net.ParseCIDR(c)
+		privateNets = append(privateNets, n)
+	}
+}
+
+func clientIP(r *http.Request) net.IP {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return net.ParseIP(host)
+}
+
+func lanOnly(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if cfg.AllowOnlyLAN {
+			ip := clientIP(r)
+			ok := false
+			for _, n := range privateNets {
+				if ip != nil && n.Contains(ip) {
+					ok = true
+					break
+				}
+			}
+			if !ok {
+				http.Error(w, "Доступ только из сети офиса", http.StatusForbidden)
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func securityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if !strings.HasPrefix(r.URL.Path, "/api/docs/") {
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src 'self'; object-src 'self'")
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func routes() http.Handler {
+	mux := http.NewServeMux()
+	sub, _ := fs.Sub(webFS, "web")
+	static := http.FileServer(http.FS(sub))
+	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		static.ServeHTTP(w, r)
+	}))
+
+	// без входа
+	mux.HandleFunc("GET /api/state", hState)
+	mux.HandleFunc("POST /api/setup", hSetup)
+	mux.HandleFunc("POST /api/login", hLogin)
+	mux.HandleFunc("POST /api/register", hRegister)
+	mux.HandleFunc("POST /api/logout", hLogout)
+
+	// все сотрудники
+	a := func(p string, f func(http.ResponseWriter, *http.Request, *User)) { mux.Handle(p, auth(f, false)) }
+	d := func(p string, f func(http.ResponseWriter, *http.Request, *User)) { mux.Handle(p, auth(f, true)) }
+
+	a("GET /api/meta", hMeta)
+	a("POST /api/password", hChangePassword)
+	a("GET /api/students", hStudents)
+	a("POST /api/students", hCreateStudent)
+	a("GET /api/students/{id}", hStudent)
+	a("PATCH /api/students/{id}", hUpdateStudent)
+	a("POST /api/students/{id}/check", hCheck)
+	a("POST /api/students/{id}/sub", hSub)
+	a("POST /api/students/{id}/done", hDone)
+	a("POST /api/students/{id}/return", hReturn)
+	a("POST /api/students/{id}/graduate", hGraduate)
+	a("POST /api/students/{id}/comments", hComment)
+	a("POST /api/students/{id}/docs", hUpload)
+	a("GET /api/docs/{id}", hDownload)
+	a("GET /api/returns", hReturns)
+	a("POST /api/returns/{id}/{act}", hReturnResolve)
+	a("GET /api/groups", hGroups)
+	a("POST /api/groups", hCreateGroup)
+	a("PATCH /api/groups/{id}", hUpdateGroup)
+	a("DELETE /api/groups/{id}", hDeleteGroup)
+	a("GET /api/time/me", hMyTime)
+	a("POST /api/time/{act}", hTimeAct)
+	a("GET /api/me/stats", hMyStats)
+
+	// только директор
+	d("POST /api/students/{id}/move", hMove)
+	d("DELETE /api/students/{id}", hDeleteStudent)
+	d("GET /api/users", hUsers)
+	d("POST /api/users", hCreateUser)
+	d("PATCH /api/users/{id}", hUpdateUser)
+	d("DELETE /api/users/{id}", hDeleteUser)
+	d("GET /api/summary", hSummary)
+	d("GET /api/time/day", hTimeDay)
+	d("GET /api/payroll", hPayroll)
+	d("POST /api/violations/{id}/excuse", hExcuse)
+	d("GET /api/settings", hSettings)
+	d("POST /api/settings", hSaveSettings)
+	d("POST /api/backup", hBackupNow)
+	d("GET /api/update", hUpdateInfo)
+	d("POST /api/update/check", hUpdateCheck)
+	d("POST /api/update/apply", hUpdateApply)
+	d("POST /api/update/settings", hUpdateSettings)
+	return mux
+}
+
+// ---------- утилиты ----------
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func readJSON(r *http.Request, v any) error {
+	return json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(v)
+}
+
+const tsLayout = "2006-01-02 15:04:05"
+const dayLayout = "2006-01-02"
+
+func now() time.Time { return time.Now() }
+func nowS() string   { return now().Format(tsLayout) }
+func todayS() string { return now().Format(dayLayout) }
+func parseTS(s string) time.Time {
+	t, _ := time.ParseInLocation(tsLayout, s, time.Local)
+	return t
+}
+func parseDay(s string) (time.Time, bool) {
+	t, err := time.ParseInLocation(dayLayout, s, time.Local)
+	return t, err == nil
+}

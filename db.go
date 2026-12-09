@@ -1,0 +1,195 @@
+package main
+
+import (
+	"database/sql"
+	"strconv"
+)
+
+func openDB(path string) (*sql.DB, error) {
+	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	d, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	d.SetMaxOpenConns(4)
+	return d, d.Ping()
+}
+
+var schema = []string{
+	`CREATE TABLE IF NOT EXISTS users(
+		id INTEGER PRIMARY KEY,
+		login TEXT UNIQUE NOT NULL COLLATE NOCASE,
+		name TEXT NOT NULL,
+		role TEXT NOT NULL,
+		pass TEXT NOT NULL DEFAULT '',
+		active INTEGER NOT NULL DEFAULT 1,
+		salary INTEGER NOT NULL DEFAULT 280000,
+		bonus INTEGER NOT NULL DEFAULT 70000,
+		failed INTEGER NOT NULL DEFAULT 0,
+		locked_until TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS sessions(
+		token TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL,
+		created_at TEXT NOT NULL,
+		last_seen TEXT NOT NULL,
+		ip TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS students(
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		phone TEXT NOT NULL DEFAULT '',
+		mother_name TEXT NOT NULL DEFAULT '',
+		mother_phone TEXT NOT NULL DEFAULT '',
+		father_name TEXT NOT NULL DEFAULT '',
+		father_phone TEXT NOT NULL DEFAULT '',
+		university TEXT NOT NULL DEFAULT '',
+		wish TEXT NOT NULL DEFAULT '',
+		manager TEXT NOT NULL DEFAULT '',
+		kandas INTEGER NOT NULL DEFAULT 0,
+		minor INTEGER NOT NULL DEFAULT 0,
+		stage INTEGER NOT NULL DEFAULT 0,
+		sub INTEGER NOT NULL DEFAULT 0,
+		owner_id INTEGER,
+		collector_id INTEGER,
+		stage_since TEXT NOT NULL,
+		deadline TEXT NOT NULL DEFAULT '',
+		checks TEXT NOT NULL DEFAULT '{}',
+		inv_univ TEXT NOT NULL DEFAULT '',
+		inv_no TEXT NOT NULL DEFAULT '',
+		inv_reg TEXT NOT NULL DEFAULT '',
+		inv_pay TEXT NOT NULL DEFAULT '',
+		inv_arr TEXT NOT NULL DEFAULT '',
+		flight TEXT NOT NULL DEFAULT '',
+		group_id INTEGER,
+		graduated INTEGER,
+		archived INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS students_owner ON students(owner_id)`,
+	`CREATE TABLE IF NOT EXISTS docs(
+		id INTEGER PRIMARY KEY,
+		student_id INTEGER NOT NULL,
+		slot TEXT NOT NULL,
+		version INTEGER NOT NULL,
+		orig_name TEXT NOT NULL,
+		path TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		mime TEXT NOT NULL DEFAULT '',
+		uploaded_by INTEGER NOT NULL,
+		uploaded_at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS docs_student ON docs(student_id)`,
+	`CREATE TABLE IF NOT EXISTS comments(
+		id INTEGER PRIMARY KEY,
+		student_id INTEGER NOT NULL,
+		user_id INTEGER NOT NULL,
+		text TEXT NOT NULL,
+		created_at TEXT NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS history(
+		id INTEGER PRIMARY KEY,
+		student_id INTEGER NOT NULL,
+		user_id INTEGER NOT NULL,
+		action TEXT NOT NULL,
+		created_at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS history_student ON history(student_id)`,
+	`CREATE TABLE IF NOT EXISTS returns(
+		id INTEGER PRIMARY KEY,
+		student_id INTEGER NOT NULL,
+		from_user INTEGER NOT NULL,
+		to_user INTEGER NOT NULL,
+		from_stage INTEGER NOT NULL,
+		to_stage INTEGER NOT NULL,
+		reason TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'pending',
+		created_at TEXT NOT NULL,
+		resolved_at TEXT NOT NULL DEFAULT '',
+		resolved_by INTEGER)`,
+	`CREATE TABLE IF NOT EXISTS groups_(
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		route TEXT NOT NULL DEFAULT '',
+		flight_date TEXT NOT NULL DEFAULT '',
+		owner_id INTEGER NOT NULL,
+		created_at TEXT NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS workdays(
+		user_id INTEGER NOT NULL,
+		day TEXT NOT NULL,
+		came TEXT NOT NULL DEFAULT '',
+		left_at TEXT NOT NULL DEFAULT '',
+		last_ping TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY(user_id, day))`,
+	`CREATE TABLE IF NOT EXISTS aways(
+		id INTEGER PRIMARY KEY,
+		user_id INTEGER NOT NULL,
+		day TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		start TEXT NOT NULL,
+		end_at TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS violations(
+		id INTEGER PRIMARY KEY,
+		user_id INTEGER NOT NULL,
+		day TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		minutes INTEGER NOT NULL DEFAULT 0,
+		student_id INTEGER,
+		ref TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		excused INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS violations_user ON violations(user_id, day)`,
+	`CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS handoffs(
+		id INTEGER PRIMARY KEY,
+		student_id INTEGER NOT NULL,
+		stage INTEGER NOT NULL,
+		owner_id INTEGER,
+		at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS handoffs_student ON handoffs(student_id)`,
+}
+
+func migrate() error {
+	for _, s := range schema {
+		if _, err := db.Exec(s); err != nil {
+			return err
+		}
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n)
+	if n == 0 {
+		// Сотрудники регистрируются сами, директор подтверждает и назначает должность.
+		if _, err := db.Exec(`INSERT INTO users(login,name,role,created_at) VALUES('director','Директор','director',?)`, nowS()); err != nil {
+			return err
+		}
+	}
+	for k, v := range DefaultSettings {
+		db.Exec(`INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)`, k, v)
+	}
+	return nil
+}
+
+func setting(k string) string {
+	var v string
+	if err := db.QueryRow(`SELECT value FROM settings WHERE key=?`, k).Scan(&v); err != nil {
+		return DefaultSettings[k]
+	}
+	return v
+}
+
+func settingInt(k string) int {
+	n, err := strconv.Atoi(setting(k))
+	if err != nil {
+		n, _ = strconv.Atoi(DefaultSettings[k])
+	}
+	return n
+}
+
+func settingFloat(k string) float64 {
+	f, err := strconv.ParseFloat(setting(k), 64)
+	if err != nil {
+		f, _ = strconv.ParseFloat(DefaultSettings[k], 64)
+	}
+	return f
+}
+
+func addHistory(studentID, userID int64, action string) {
+	db.Exec(`INSERT INTO history(student_id,user_id,action,created_at) VALUES(?,?,?,?)`, studentID, userID, action, nowS())
+}

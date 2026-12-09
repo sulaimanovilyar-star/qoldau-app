@@ -1,0 +1,165 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNewerVersion(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{{"v1.1.0", "1.0.0", true}, {"1.0.0", "1.0.0", false}, {"1.0.9", "1.0.10", false}, {"v2.0.0", "1.9.9", true}, {"1.10.0", "1.9.0", true}, {"v1.0.0-rc1", "1.0.0", false}}
+	for _, c := range cases {
+		if got := newerVersion(c.a, c.b); got != c.want {
+			t.Errorf("newerVersion(%s,%s)=%v", c.a, c.b, got)
+		}
+	}
+}
+
+// фальшивый GitHub с релизом
+func fakeGitHub(t *testing.T, tag string, exe, sig []byte) *httptest.Server {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/repos/me/qoldau/releases/latest":
+			json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "body": "Что нового: тест", "assets": []map[string]any{
+				{"name": "qoldau.exe", "url": srv.URL + "/a/1"}, {"name": "qoldau.exe.sig", "url": srv.URL + "/a/2"}}})
+		case "/a/1":
+			w.Write(exe)
+		case "/a/2":
+			w.Write(sig)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestUpdateFlow(t *testing.T) {
+	setupServer(t)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	oldKey := updatePublicKey
+	updatePublicKey = base64.StdEncoding.EncodeToString(pub)
+	t.Cleanup(func() { updatePublicKey = oldKey; exePath = os.Executable; githubAPI = "https://api.github.com" })
+
+	// «установленная» программа — временный файл
+	exeDir := t.TempDir()
+	cur := filepath.Join(exeDir, "qoldau.exe")
+	os.WriteFile(cur, []byte("OLD"), 0o755)
+	exePath = func() (string, error) { return cur, nil }
+
+	newBin := []byte("NEW VERSION BINARY")
+	goodSig := []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, newBin)))
+	next := "v9.0.0"
+
+	// 1) подпись чужим ключом — отказ, файл не тронут
+	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
+	badSig := []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(otherPriv, newBin)))
+	gh := fakeGitHub(t, next, newBin, badSig)
+	githubAPI = gh.URL
+	setSetting("update_repo", "me/qoldau")
+	setSetting("update_token", "wrong")
+	if err := checkUpdate(); err == nil {
+		t.Fatal("неверный ключ доступа должен дать ошибку")
+	}
+	setSetting("update_token", "tok")
+	if err := checkUpdate(); err != nil || setting("update_available") != "9.0.0" {
+		t.Fatalf("ожидали доступную 9.0.0: %v %q", err, setting("update_available"))
+	}
+	if _, err := applyUpdate(); err == nil {
+		t.Fatal("чужая подпись должна отклоняться")
+	}
+	if b, _ := os.ReadFile(cur); string(b) != "OLD" {
+		t.Fatal("при неверной подписи exe не должен меняться")
+	}
+
+	// 2) правильная подпись — ставится, старая версия отложена, сделана копия
+	gh2 := fakeGitHub(t, next, newBin, goodSig)
+	githubAPI = gh2.URL
+	to, err := applyUpdate()
+	if err != nil || to != "9.0.0" {
+		t.Fatalf("обновление не прошло: %v", err)
+	}
+	if b, _ := os.ReadFile(cur); string(b) != string(newBin) {
+		t.Fatal("новая версия не на месте")
+	}
+	if b, _ := os.ReadFile(filepath.Join(exeDir, "qoldau.old.exe")); string(b) != "OLD" {
+		t.Fatal("старая версия должна лежать рядом")
+	}
+	if setting("last_backup") == "" {
+		t.Fatal("перед обновлением должна быть резервная копия")
+	}
+	st := readUpdateState()
+	if st == nil || st.Status != "pending" || st.To != "9.0.0" {
+		t.Fatalf("неверное состояние обновления: %+v", st)
+	}
+
+	// 3) новая версия дважды падает → на третий запуск откат
+	oldVersion := Version
+	Version = "9.0.0"
+	t.Cleanup(func() { Version = oldVersion })
+	for i := 1; i <= 2; i++ {
+		if startupUpdateCheck() {
+			t.Fatalf("на запуске %d откат рано", i)
+		}
+	}
+	if !startupUpdateCheck() {
+		t.Fatal("на третьем запуске должен быть откат")
+	}
+	if b, _ := os.ReadFile(cur); string(b) != "OLD" {
+		t.Fatal("после отката должна стоять старая версия")
+	}
+	// старая версия запускается и видит, что был откат
+	Version = oldVersion
+	if startupUpdateCheck() {
+		t.Fatal("старая версия не должна завершаться")
+	}
+	if pendingUpdateNote == "" || readUpdateState() != nil {
+		t.Fatal("старая версия должна сообщить об откате и убрать состояние")
+	}
+	pendingUpdateNote = ""
+}
+
+func TestUpdateAPI(t *testing.T) {
+	srv := setupServer(t)
+	dir := newClient(t, srv)
+	dir.ok("POST", "/api/setup", map[string]string{"password": "director1"})
+	dir.no("POST", "/api/update/settings", map[string]any{"repo": "bad repo name/x/y"})
+	info := dir.ok("POST", "/api/update/settings", map[string]any{"repo": "https://github.com/me/qoldau", "token": "secret-token"})
+	if info["repo"] != "me/qoldau" || info["token_set"] != true {
+		t.Fatalf("настройки обновления не сохранились: %v", info)
+	}
+	b, _ := json.Marshal(dir.ok("GET", "/api/update", nil))
+	if string(b) == "" || contains(string(b), "secret-token") {
+		t.Fatal("ключ GitHub не должен уходить в браузер")
+	}
+	dir.no("POST", "/api/update/apply", nil) // не служба Windows
+	e := newClient(t, srv)
+	dir.ok("POST", "/api/users", map[string]any{"login": "e1", "name": "С", "role": "docs", "password": "secret1"})
+	e.ok("POST", "/api/login", map[string]string{"login": "e1", "password": "secret1"})
+	e.no("GET", "/api/update", nil)
+	e.no("POST", "/api/update/apply", nil)
+}
+
+func contains(s, sub string) bool { return len(sub) > 0 && len(s) >= len(sub) && (s == sub || indexOf(s, sub) >= 0) }
+func indexOf(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}

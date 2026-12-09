@@ -1,0 +1,535 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"log"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+type User struct {
+	ID      int64  `json:"id"`
+	Login   string `json:"login"`
+	Name    string `json:"name"`
+	Label   string `json:"label"`
+	Role    string `json:"role"`
+	Active  bool   `json:"active"`
+	HasPass bool   `json:"has_pass"`
+	Created string `json:"created_at"`
+	Salary  int    `json:"salary,omitempty"`
+	Bonus   int    `json:"bonus,omitempty"`
+}
+
+func (u *User) IsDirector() bool { return u.Role == "director" }
+
+// Public — копия для отправки самому сотруднику: без зарплаты (её видит только директор).
+func (u *User) Public() *User {
+	if u == nil {
+		return nil
+	}
+	c := *u
+	if !c.IsDirector() {
+		c.Salary, c.Bonus = 0, 0
+	}
+	return &c
+}
+
+// Этап, который ведёт сотрудник (-1 у директора).
+func (u *User) Stage() int {
+	for i, r := range StageRole {
+		if r == u.Role {
+			return i
+		}
+	}
+	return -1
+}
+
+const cookieName = "qoldau_session"
+
+func newToken() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func loadUser(id int64) (*User, error) {
+	u := &User{}
+	var pass string
+	var active int
+	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created)
+	u.Active = active == 1
+	u.HasPass = pass != ""
+	if err == nil {
+		u.Label = userLabel(&u.ID)
+	}
+	return u, err
+}
+
+// Подпись сотрудника для других: должность, а имя — только если на должности несколько человек.
+func labels() map[int64]string {
+	type r struct {
+		id         int64
+		name, role string
+		active     bool
+	}
+	var all []r
+	rows, err := db.Query(`SELECT id,name,role,active FROM users`)
+	if err != nil {
+		return map[int64]string{}
+	}
+	cnt := map[string]int{}
+	for rows.Next() {
+		var x r
+		var a int
+		rows.Scan(&x.id, &x.name, &x.role, &a)
+		x.active = a == 1
+		all = append(all, x)
+		if x.active {
+			cnt[x.role]++
+		}
+	}
+	rows.Close()
+	out := map[int64]string{}
+	for _, x := range all {
+		t := RoleNames[x.role]
+		if t == "" {
+			t = x.name
+		}
+		if cnt[x.role] > 1 || !x.active {
+			t += " (" + x.name + ")"
+		}
+		out[x.id] = t
+	}
+	return out
+}
+
+func userLabel(id *int64) string {
+	if id == nil {
+		return "не назначен"
+	}
+	if l, ok := labels()[*id]; ok {
+		return l
+	}
+	return "?"
+}
+
+func sessionUser(r *http.Request) *User {
+	c, err := r.Cookie(cookieName)
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	var uid int64
+	var last string
+	if db.QueryRow(`SELECT user_id,last_seen FROM sessions WHERE token=?`, c.Value).Scan(&uid, &last) != nil {
+		return nil
+	}
+	hours := settingInt("session_hours")
+	if hours <= 0 {
+		hours = 8
+	}
+	if now().Sub(parseTS(last)) > time.Duration(hours)*time.Hour {
+		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+		return nil
+	}
+	u, err := loadUser(uid)
+	if err != nil || !u.Active || !u.HasPass || u.Role == "pending" {
+		return nil
+	}
+	// не трогаем last_seen чаще раза в минуту
+	if now().Sub(parseTS(last)) > time.Minute {
+		db.Exec(`UPDATE sessions SET last_seen=? WHERE token=?`, nowS(), c.Value)
+	}
+	return u
+}
+
+// auth проверяет вход; для изменяющих запросов требует JSON или multipart с нашего же сайта.
+func auth(f func(http.ResponseWriter, *http.Request, *User), directorOnly bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := sessionUser(r)
+		if u == nil {
+			fail(w, 401, "Нужно войти заново")
+			return
+		}
+		if directorOnly && !u.IsDirector() {
+			fail(w, 403, "Это доступно только директору")
+			return
+		}
+		if r.Method != "GET" && r.Header.Get("X-Qoldau") != "1" {
+			fail(w, 403, "Запрос отклонён")
+			return
+		}
+		f(w, r, u)
+	})
+}
+
+func setSession(w http.ResponseWriter, r *http.Request, uid int64) {
+	t := newToken()
+	db.Exec(`INSERT INTO sessions(token,user_id,created_at,last_seen,ip) VALUES(?,?,?,?,?)`, t, uid, nowS(), nowS(), clientIP(r).String())
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: t, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+}
+
+func hState(w http.ResponseWriter, r *http.Request) {
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='director' AND pass<>''`).Scan(&n)
+	u := sessionUser(r)
+	writeJSON(w, map[string]any{"setup": n == 0, "user": u.Public(), "version": Version, "company": setting("company")})
+}
+
+func validPassword(p string) string {
+	if utf8.RuneCountInString(p) < 6 {
+		return "Пароль должен быть не короче 6 символов"
+	}
+	return ""
+}
+
+func hashPass(p string) string {
+	h, _ := bcrypt.GenerateFromPassword([]byte(p), bcrypt.DefaultCost)
+	return string(h)
+}
+
+func hSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Qoldau") != "1" {
+		fail(w, 403, "Запрос отклонён")
+		return
+	}
+	var in struct{ Name, Password string }
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='director' AND pass<>''`).Scan(&n)
+	if n > 0 {
+		fail(w, 400, "Директор уже настроен")
+		return
+	}
+	if m := validPassword(in.Password); m != "" {
+		fail(w, 400, m)
+		return
+	}
+	var id int64
+	if db.QueryRow(`SELECT id FROM users WHERE role='director' ORDER BY id LIMIT 1`).Scan(&id) != nil {
+		res, _ := db.Exec(`INSERT INTO users(login,name,role,created_at) VALUES('director','Директор','director',?)`, nowS())
+		id, _ = res.LastInsertId()
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = "Директор"
+	}
+	db.Exec(`UPDATE users SET pass=?, name=?, active=1, failed=0, locked_until='' WHERE id=?`, hashPass(in.Password), name, id)
+	setSession(w, r, id)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func hLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Qoldau") != "1" {
+		fail(w, 403, "Запрос отклонён")
+		return
+	}
+	var in struct{ Login, Password string }
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	var id int64
+	var pass, locked, role string
+	var active, failed int
+	err := db.QueryRow(`SELECT id,pass,active,failed,locked_until,role FROM users WHERE login=?`, strings.TrimSpace(in.Login)).Scan(&id, &pass, &active, &failed, &locked, &role)
+	if err == nil && role == "pending" && pass != "" && bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) == nil {
+		fail(w, 400, "Учётка ещё не подтверждена. Попроси директора подтвердить её в разделе «Сотрудники».")
+		return
+	}
+	if err != nil || active != 1 || pass == "" || role == "pending" {
+		time.Sleep(400 * time.Millisecond)
+		fail(w, 400, "Неверный логин или пароль")
+		return
+	}
+	if locked != "" && now().Before(parseTS(locked)) {
+		fail(w, 400, "Слишком много неудачных попыток. Попробуй через 15 минут или попроси директора сбросить пароль.")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) != nil {
+		failed++
+		lock := ""
+		if failed >= 5 {
+			lock = now().Add(15 * time.Minute).Format(tsLayout)
+			failed = 0
+		}
+		db.Exec(`UPDATE users SET failed=?, locked_until=? WHERE id=?`, failed, lock, id)
+		time.Sleep(400 * time.Millisecond)
+		fail(w, 400, "Неверный логин или пароль")
+		return
+	}
+	db.Exec(`UPDATE users SET failed=0, locked_until='' WHERE id=?`, id)
+	setSession(w, r, id)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+var loginRe = regexp.MustCompile(`^[a-z0-9._-]{3,30}$`)
+
+// Сотрудник сам создаёт учётку. Войти можно только после подтверждения директором.
+func hRegister(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Qoldau") != "1" {
+		fail(w, 403, "Запрос отклонён")
+		return
+	}
+	var in struct{ Name, Login, Password string }
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	name := strings.TrimSpace(in.Name)
+	login := strings.ToLower(strings.TrimSpace(in.Login))
+	if utf8.RuneCountInString(name) < 2 || utf8.RuneCountInString(name) > 60 {
+		fail(w, 400, "Напиши имя и фамилию")
+		return
+	}
+	if !loginRe.MatchString(login) {
+		fail(w, 400, "Логин: от 3 до 30 латинских букв или цифр, без пробелов. Например: aigerim")
+		return
+	}
+	if m := validPassword(in.Password); m != "" {
+		fail(w, 400, m)
+		return
+	}
+	var pending int
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='pending'`).Scan(&pending)
+	if pending >= 20 {
+		fail(w, 400, "Слишком много неподтверждённых заявок. Попроси директора разобрать их.")
+		return
+	}
+	if _, err := db.Exec(`INSERT INTO users(login,name,role,pass,active,created_at) VALUES(?,?,'pending',?,0,?)`, login, name, hashPass(in.Password), nowS()); err != nil {
+		fail(w, 400, "Такой логин уже занят, придумай другой")
+		return
+	}
+	log.Printf("Новая заявка на учётку: %s (%s)", login, name)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func hLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(cookieName); err == nil {
+		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1})
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct{ Old, New string }
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	var pass string
+	db.QueryRow(`SELECT pass FROM users WHERE id=?`, u.ID).Scan(&pass)
+	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Old)) != nil {
+		fail(w, 400, "Старый пароль неверный")
+		return
+	}
+	if m := validPassword(in.New); m != "" {
+		fail(w, 400, m)
+		return
+	}
+	db.Exec(`UPDATE users SET pass=? WHERE id=?`, hashPass(in.New), u.ID)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
+	users := []map[string]any{}
+	lb := labels()
+	rows, _ := db.Query(`SELECT id,name,role,active FROM users WHERE role<>'pending' ORDER BY id`)
+	for rows.Next() {
+		var id int64
+		var name, role string
+		var active int
+		rows.Scan(&id, &name, &role, &active)
+		m := map[string]any{"id": id, "role": role, "active": active == 1, "label": lb[id]}
+		if u.IsDirector() {
+			m["name"] = name
+		}
+		users = append(users, m)
+	}
+	rows.Close()
+	writeJSON(w, map[string]any{
+		"stages": StageNames, "stageRole": StageRole, "roles": RoleNames, "cols": StageCols,
+		"slots": Slots, "checks": Checks, "away": AwayKinds, "violations": ViolationNames,
+		"users": users, "me": u.Public(),
+		"work":   map[string]string{"start": setting("work_start"), "end": setting("work_end"), "lunch_start": setting("lunch_start"), "lunch_end": setting("lunch_end"), "late_after": setting("late_after")},
+		"limits": map[string]int{"wc": settingInt("limit_wc"), "brk": settingInt("limit_brk"), "dl_docs": settingInt("dl_docs"), "dl_visa": settingInt("dl_visa"), "dl_travel": settingInt("dl_travel")},
+	})
+}
+
+// ---------- сотрудники (директор) ----------
+
+func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
+	var out []*User
+	rows, _ := db.Query(`SELECT id FROM users ORDER BY id`)
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		x, _ := loadUser(id)
+		out = append(out, x)
+	}
+	writeJSON(w, out)
+}
+
+type userIn struct {
+	Login    *string `json:"login"`
+	Name     *string `json:"name"`
+	Role     *string `json:"role"`
+	Active   *bool   `json:"active"`
+	Salary   *int    `json:"salary"`
+	Bonus    *int    `json:"bonus"`
+	Password *string `json:"password"`
+}
+
+func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
+	var in userIn
+	if readJSON(r, &in) != nil || in.Login == nil || in.Name == nil || in.Role == nil {
+		fail(w, 400, "Заполни логин, имя и роль")
+		return
+	}
+	login := strings.ToLower(strings.TrimSpace(*in.Login))
+	if login == "" || strings.ContainsAny(login, " \t") {
+		fail(w, 400, "Логин без пробелов, например: aigerim")
+		return
+	}
+	if _, ok := RoleNames[*in.Role]; !ok {
+		fail(w, 400, "Неизвестная должность")
+		return
+	}
+	if in.Password == nil || *in.Password == "" {
+		fail(w, 400, "Задай пароль")
+		return
+	}
+	res, err := db.Exec(`INSERT INTO users(login,name,role,created_at) VALUES(?,?,?,?)`, login, strings.TrimSpace(*in.Name), *in.Role, nowS())
+	if err != nil {
+		fail(w, 400, "Такой логин уже есть")
+		return
+	}
+	id, _ := res.LastInsertId()
+	r2 := &userIn{Salary: in.Salary, Bonus: in.Bonus, Password: in.Password}
+	if msg := applyUser(id, r2, u); msg != "" {
+		fail(w, 400, msg)
+		return
+	}
+	writeJSON(w, map[string]any{"id": id})
+}
+
+func hUpdateUser(w http.ResponseWriter, r *http.Request, u *User) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var in userIn
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	if msg := applyUser(id, &in, u); msg != "" {
+		fail(w, 400, msg)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// Удалить можно только неподтверждённую заявку; работавших сотрудников отключают, чтобы не потерять историю.
+func hDeleteUser(w http.ResponseWriter, r *http.Request, u *User) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	res, _ := db.Exec(`DELETE FROM users WHERE id=? AND role='pending'`, id)
+	if n, _ := res.RowsAffected(); n == 0 {
+		fail(w, 400, "Удалить можно только неподтверждённую заявку. Уволенного сотрудника отключи галочкой.")
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func applyUser(id int64, in *userIn, me *User) string {
+	var oldRole string
+	var oldActive int
+	db.QueryRow(`SELECT role,active FROM users WHERE id=?`, id).Scan(&oldRole, &oldActive)
+	defer func() {
+		var role string
+		var active int
+		if db.QueryRow(`SELECT role,active FROM users WHERE id=?`, id).Scan(&role, &active) != nil {
+			return
+		}
+		if oldActive == 1 && (active == 0 || role != oldRole) {
+			reassignFrom(id, me.ID)
+		}
+		if active == 1 && (oldActive == 0 || role != oldRole) {
+			assignOrphans(id, role, me.ID)
+		}
+	}()
+	if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
+		db.Exec(`UPDATE users SET name=? WHERE id=?`, strings.TrimSpace(*in.Name), id)
+	}
+	if in.Login != nil {
+		l := strings.ToLower(strings.TrimSpace(*in.Login))
+		if l == "" || strings.ContainsAny(l, " \t") {
+			return "Логин без пробелов"
+		}
+		if _, err := db.Exec(`UPDATE users SET login=? WHERE id=?`, l, id); err != nil {
+			return "Такой логин уже есть"
+		}
+	}
+	if in.Role != nil {
+		if _, ok := RoleNames[*in.Role]; !ok {
+			return "Неизвестная должность"
+		}
+		var cur string
+		db.QueryRow(`SELECT role FROM users WHERE id=?`, id).Scan(&cur)
+		if cur == "pending" {
+			// подтверждение заявки: должность назначена — учётка включается
+			db.Exec(`UPDATE users SET active=1 WHERE id=?`, id)
+		}
+		if id == me.ID && *in.Role != "director" {
+			return "Нельзя снять роль директора с самого себя"
+		}
+		db.Exec(`UPDATE users SET role=? WHERE id=?`, *in.Role, id)
+	}
+	if in.Active != nil {
+		if id == me.ID && !*in.Active {
+			return "Нельзя отключить самого себя"
+		}
+		var cur string
+		db.QueryRow(`SELECT role FROM users WHERE id=?`, id).Scan(&cur)
+		if cur == "pending" && *in.Active && (in.Role == nil || *in.Role == "pending") {
+			return "Сначала выбери должность"
+		}
+		a := 0
+		if *in.Active {
+			a = 1
+		}
+		db.Exec(`UPDATE users SET active=? WHERE id=?`, a, id)
+		if a == 0 {
+			db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
+		}
+	}
+	if in.Salary != nil && *in.Salary >= 0 {
+		db.Exec(`UPDATE users SET salary=? WHERE id=?`, *in.Salary, id)
+	}
+	if in.Bonus != nil && *in.Bonus >= 0 {
+		db.Exec(`UPDATE users SET bonus=? WHERE id=?`, *in.Bonus, id)
+	}
+	if in.Password != nil && *in.Password != "" {
+		if m := validPassword(*in.Password); m != "" {
+			return m
+		}
+		db.Exec(`UPDATE users SET pass=?, failed=0, locked_until='' WHERE id=?`, hashPass(*in.Password), id)
+		if id != me.ID {
+			db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
+		}
+	}
+	return ""
+}

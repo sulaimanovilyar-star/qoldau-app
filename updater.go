@@ -1,0 +1,414 @@
+package main
+
+// Обновление программы из закрытого репозитория GitHub (раздел Releases).
+//
+// Как это работает:
+//  1. Раз в день программа спрашивает GitHub, какая версия последняя. Если новее текущей,
+//     директор видит в «Настройках» кнопку «Обновить». Сама программа ничего не ставит.
+//  2. По кнопке: скачивает qoldau.exe и qoldau.exe.sig, проверяет подпись ed25519
+//     (секретный ключ есть только у того, кто собирает версии), делает резервную копию,
+//     кладёт новую версию на место старой (старая остаётся как qoldau.old.exe) и
+//     перезапускается. Служба Windows поднимает программу снова через 5 секунд.
+//  3. Если новая версия дважды не смогла запуститься, она сама возвращает старую.
+
+import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Публичный ключ подписи сборок. Подделать подпись без секретного ключа нельзя.
+var updatePublicKey = "+c0b9VMzk6lFiVueKf09tNA33f2cUiLucKJH4CDBuPg="
+
+var (
+	updateMu    sync.Mutex
+	githubAPI   = "https://api.github.com"
+	isService   bool
+	exitProcess = os.Exit
+	httpClient  = &http.Client{Timeout: 10 * time.Minute}
+)
+
+type ghRelease struct {
+	Tag    string `json:"tag_name"`
+	Name   string `json:"name"`
+	Body   string `json:"body"`
+	Draft  bool   `json:"draft"`
+	Pre    bool   `json:"prerelease"`
+	Assets []struct {
+		Name string `json:"name"`
+		URL  string `json:"url"`
+		Size int64  `json:"size"`
+	} `json:"assets"`
+}
+
+// newerVersion: true, если a новее b (формат 1.2.3, «v» в начале допускается).
+func newerVersion(a, b string) bool {
+	pa, pb := verParts(a), verParts(b)
+	for i := 0; i < 3; i++ {
+		if pa[i] != pb[i] {
+			return pa[i] > pb[i]
+		}
+	}
+	return false
+}
+
+func verParts(v string) [3]int {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	v = strings.SplitN(v, "-", 2)[0]
+	var out [3]int
+	for i, p := range strings.SplitN(v, ".", 3) {
+		out[i], _ = strconv.Atoi(p)
+	}
+	return out
+}
+
+func ghGet(url, accept string) (*http.Response, error) {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", accept)
+	req.Header.Set("User-Agent", "qoldau-updater")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if t := strings.TrimSpace(setting("update_token")); t != "" {
+		req.Header.Set("Authorization", "Bearer "+t)
+	}
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("нет связи с GitHub (есть ли на сервере интернет?): %v", err)
+	}
+	if res.StatusCode != 200 {
+		res.Body.Close()
+		switch res.StatusCode {
+		case 401:
+			return nil, errors.New("GitHub не принял ключ доступа: проверь его в настройках")
+		case 404:
+			return nil, errors.New("репозиторий не найден или у ключа нет к нему доступа")
+		}
+		return nil, fmt.Errorf("GitHub ответил ошибкой %d", res.StatusCode)
+	}
+	return res, nil
+}
+
+func fetchLatest() (*ghRelease, error) {
+	repo := strings.Trim(strings.TrimSpace(setting("update_repo")), "/")
+	if repo == "" || strings.Count(repo, "/") != 1 {
+		return nil, errors.New("не указан репозиторий обновлений (вида владелец/название)")
+	}
+	res, err := ghGet(githubAPI+"/repos/"+repo+"/releases/latest", "application/vnd.github+json")
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	var rel ghRelease
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&rel); err != nil {
+		return nil, fmt.Errorf("непонятный ответ GitHub: %v", err)
+	}
+	return &rel, nil
+}
+
+// checkUpdate спрашивает GitHub и запоминает результат в настройках.
+func checkUpdate() error {
+	setSetting("update_checked", nowS())
+	rel, err := fetchLatest()
+	if err != nil {
+		setSetting("update_check_error", err.Error())
+		return err
+	}
+	setSetting("update_check_error", "")
+	if newerVersion(rel.Tag, Version) {
+		setSetting("update_available", strings.TrimPrefix(rel.Tag, "v"))
+		setSetting("update_notes", rel.Body)
+	} else {
+		setSetting("update_available", "")
+		setSetting("update_notes", "")
+	}
+	return nil
+}
+
+func maybeCheckUpdate() {
+	if strings.TrimSpace(setting("update_repo")) == "" {
+		return
+	}
+	if last := setting("update_checked"); last != "" && now().Sub(parseTS(last)) < 20*time.Hour {
+		return
+	}
+	if err := checkUpdate(); err != nil {
+		log.Printf("Проверка обновлений: %v", err)
+	}
+}
+
+func downloadAsset(rel *ghRelease, name, dst string, max int64) error {
+	for _, a := range rel.Assets {
+		if a.Name != name {
+			continue
+		}
+		res, err := ghGet(a.URL, "application/octet-stream")
+		if err != nil {
+			return err
+		}
+		defer res.Body.Close()
+		f, err := os.Create(dst)
+		if err != nil {
+			return err
+		}
+		n, err := io.Copy(f, io.LimitReader(res.Body, max+1))
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("скачивание прервалось: %v", err)
+		}
+		if n > max {
+			return errors.New("файл обновления слишком большой")
+		}
+		return nil
+	}
+	return fmt.Errorf("в версии %s нет файла %s", rel.Tag, name)
+}
+
+func verifySignature(exe, sigFile string) error {
+	pub, err := base64.StdEncoding.DecodeString(updatePublicKey)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return errors.New("в программе нет ключа проверки")
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(sigFile)
+	if err != nil {
+		return err
+	}
+	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil || !ed25519.Verify(pub, data, sig) {
+		return errors.New("подпись не совпала: файл не наш или испорчен, обновление отменено")
+	}
+	return nil
+}
+
+type updateState struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	At       string `json:"at"`
+	Attempts int    `json:"attempts"`
+	Status   string `json:"status"` // pending / rolledback
+}
+
+func updateDir() string       { return filepath.Join(dataDir, "update") }
+func updateStatePath() string { return filepath.Join(updateDir(), "state.json") }
+
+var exePath = os.Executable
+
+func readUpdateState() *updateState {
+	b, err := os.ReadFile(updateStatePath())
+	if err != nil {
+		return nil
+	}
+	var s updateState
+	if json.Unmarshal(b, &s) != nil {
+		return nil
+	}
+	return &s
+}
+
+func writeUpdateState(s *updateState) {
+	os.MkdirAll(updateDir(), 0o755)
+	b, _ := json.Marshal(s)
+	os.WriteFile(updateStatePath(), b, 0o644)
+}
+
+// applyUpdate скачивает, проверяет и ставит новую версию. Возвращает номер версии.
+func applyUpdate() (string, error) {
+	if !updateMu.TryLock() {
+		return "", errors.New("обновление уже идёт")
+	}
+	defer updateMu.Unlock()
+	rel, err := fetchLatest()
+	if err != nil {
+		return "", err
+	}
+	if !newerVersion(rel.Tag, Version) {
+		return "", fmt.Errorf("новее версии нет (сейчас %s, последняя %s)", Version, rel.Tag)
+	}
+	os.MkdirAll(updateDir(), 0o755)
+	newExe := filepath.Join(updateDir(), "qoldau.new.exe")
+	sig := newExe + ".sig"
+	os.Remove(newExe)
+	os.Remove(sig)
+	if err := downloadAsset(rel, "qoldau.exe", newExe, 200<<20); err != nil {
+		return "", err
+	}
+	if err := downloadAsset(rel, "qoldau.exe.sig", sig, 4096); err != nil {
+		return "", err
+	}
+	if err := verifySignature(newExe, sig); err != nil {
+		os.Remove(newExe)
+		return "", err
+	}
+	if err := doBackup(); err != nil {
+		return "", fmt.Errorf("резервная копия перед обновлением не получилась, обновление отменено: %v", err)
+	}
+	cur, err := exePath()
+	if err != nil {
+		return "", err
+	}
+	old := filepath.Join(filepath.Dir(cur), "qoldau.old.exe")
+	os.Remove(old)
+	// Windows разрешает переименовать запущенный exe, но не перезаписать его.
+	if err := os.Rename(cur, old); err != nil {
+		return "", fmt.Errorf("не получилось отложить текущую версию: %v", err)
+	}
+	if err := moveFile(newExe, cur); err != nil {
+		os.Rename(old, cur)
+		return "", fmt.Errorf("не получилось поставить новую версию: %v", err)
+	}
+	to := strings.TrimPrefix(rel.Tag, "v")
+	writeUpdateState(&updateState{From: Version, To: to, At: nowS(), Status: "pending"})
+	setSetting("update_available", "")
+	log.Printf("Обновление %s → %s установлено, перезапуск", Version, to)
+	return to, nil
+}
+
+func moveFile(src, dst string) error {
+	if err := os.Rename(src, dst); err == nil {
+		return nil
+	}
+	if err := copyFile(src, dst); err != nil {
+		return err
+	}
+	return os.Remove(src)
+}
+
+// startupUpdateCheck вызывается при каждом запуске до открытия базы.
+// Возвращает true, если программа должна сразу завершиться (идёт откат).
+func startupUpdateCheck() bool {
+	s := readUpdateState()
+	if s == nil {
+		return false
+	}
+	switch {
+	case s.Status == "pending" && s.To == Version:
+		s.Attempts++
+		if s.Attempts > 2 {
+			// новая версия дважды не запустилась — возвращаем старую
+			cur, err := exePath()
+			if err == nil {
+				old := filepath.Join(filepath.Dir(cur), "qoldau.old.exe")
+				if _, err := os.Stat(old); err == nil {
+					failed := filepath.Join(filepath.Dir(cur), "qoldau.failed.exe")
+					os.Remove(failed)
+					if os.Rename(cur, failed) == nil && os.Rename(old, cur) == nil {
+						s.Status = "rolledback"
+						writeUpdateState(s)
+						log.Printf("Версия %s не запускается, возвращаю %s", s.To, s.From)
+						return true
+					}
+				}
+			}
+		}
+		writeUpdateState(s)
+	case s.Status == "rolledback" || (s.Status == "pending" && s.To != Version):
+		// мы — старая версия после отката (или новую так и не поставили)
+		pendingUpdateNote = fmt.Sprintf("Обновление до %s не запустилось, программа вернулась к версии %s. Пришлите файл data\\log.txt.", s.To, Version)
+		os.Remove(updateStatePath())
+	}
+	return false
+}
+
+var pendingUpdateNote string
+
+// confirmUpdateHealthy: новая версия проработала минуту — обновление удачное.
+func confirmUpdateHealthy() {
+	if pendingUpdateNote != "" {
+		setSetting("update_error", pendingUpdateNote)
+		pendingUpdateNote = ""
+	}
+	s := readUpdateState()
+	if s == nil || s.Status != "pending" || s.To != Version {
+		return
+	}
+	time.Sleep(time.Minute)
+	os.Remove(updateStatePath())
+	setSetting("update_error", "")
+	setSetting("update_done", fmt.Sprintf("%s: обновлено с %s до %s", now().Format("02.01.2006 15:04"), s.From, s.To))
+	log.Printf("Обновление до %s прошло успешно", s.To)
+}
+
+// ---------- API для директора ----------
+
+func updateInfo() map[string]any {
+	return map[string]any{
+		"current": Version, "repo": setting("update_repo"), "token_set": strings.TrimSpace(setting("update_token")) != "",
+		"available": setting("update_available"), "notes": setting("update_notes"), "checked": setting("update_checked"),
+		"check_error": setting("update_check_error"), "error": setting("update_error"), "done": setting("update_done"),
+		"service": isService,
+	}
+}
+
+func hUpdateInfo(w http.ResponseWriter, r *http.Request, u *User) { writeJSON(w, updateInfo()) }
+
+func hUpdateCheck(w http.ResponseWriter, r *http.Request, u *User) {
+	if err := checkUpdate(); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, updateInfo())
+}
+
+func hUpdateApply(w http.ResponseWriter, r *http.Request, u *User) {
+	if !isService {
+		fail(w, 400, "Программа запущена не как служба Windows, автообновление недоступно. Обновите через Obnovit.bat.")
+		return
+	}
+	to, err := applyUpdate()
+	if err != nil {
+		setSetting("update_error", now().Format("02.01.2006 15:04")+": "+err.Error())
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "to": to})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		db.Close()
+		exitProcess(3) // служба Windows сама запустит новую версию
+	}()
+}
+
+func hUpdateSettings(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct {
+		Repo  *string `json:"repo"`
+		Token *string `json:"token"`
+	}
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	if in.Repo != nil {
+		repo := strings.Trim(strings.TrimSpace(*in.Repo), "/")
+		repo = strings.TrimPrefix(strings.TrimPrefix(repo, "https://github.com/"), "github.com/")
+		if repo != "" && strings.Count(repo, "/") != 1 {
+			fail(w, 400, "Репозиторий пишется так: владелец/название, например iliyar/qoldau")
+			return
+		}
+		setSetting("update_repo", repo)
+		setSetting("update_checked", "")
+	}
+	if in.Token != nil {
+		setSetting("update_token", strings.TrimSpace(*in.Token))
+		setSetting("update_checked", "")
+	}
+	writeJSON(w, updateInfo())
+}
