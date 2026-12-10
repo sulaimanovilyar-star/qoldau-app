@@ -185,11 +185,7 @@ func doInstall() error {
 			}
 			// Перезаписать exe, пока он запущен (открыто окно Qoldau с ярлыка), Windows не даёт,
 			// а переименовать даёт. Поэтому прежнюю версию откладываем в qoldau.old.exe.
-			if os.Remove(old) != nil {
-				if _, err := os.Stat(old); err == nil { // прежний old.exe ещё открыт — берём другое имя
-					old = filepath.Join(installDir, "qoldau.old-"+time.Now().Format("150405")+".exe")
-				}
-			}
+			old = freeOldExe(installDir) // прежний old.exe может быть ещё открыт (updater.go)
 			if err := os.Rename(target, old); err != nil {
 				return fmt.Errorf("не получилось отложить прежнюю версию, установка отменена: %v", err)
 			}

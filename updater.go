@@ -299,8 +299,7 @@ func applyUpdate() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	old := filepath.Join(filepath.Dir(cur), "qoldau.old.exe")
-	os.Remove(old)
+	old := freeOldExe(filepath.Dir(cur))
 	// Windows разрешает переименовать запущенный exe, но не перезаписать его.
 	if err := os.Rename(cur, old); err != nil {
 		return "", fmt.Errorf("не получилось отложить текущую версию: %v", err)
@@ -314,6 +313,25 @@ func applyUpdate() (string, error) {
 	setSetting("update_available", "")
 	log.Printf("Обновление %s → %s установлено, перезапуск", Version, to)
 	return to, nil
+}
+
+// freeOldExe освобождает имя qoldau.old.exe (туда ляжет текущая версия на случай отката).
+// Прежний qoldau.old.exe может быть запущен: окно Qoldau, открытое ещё до прошлого обновления.
+// Удалить запущенный файл Windows не даёт, а переименовать даёт, поэтому он отодвигается
+// в qoldau.old-<время>.exe. Отодвинутые раньше копии, которые уже никто не держит, удаляются.
+func freeOldExe(dir string) string {
+	if names, _ := filepath.Glob(filepath.Join(dir, "qoldau.old-*.exe")); len(names) > 0 {
+		for _, n := range names {
+			os.Remove(n) // занятые останутся до следующего раза
+		}
+	}
+	old := filepath.Join(dir, "qoldau.old.exe")
+	if os.Remove(old) != nil {
+		if _, err := os.Stat(old); err == nil {
+			os.Rename(old, filepath.Join(dir, "qoldau.old-"+time.Now().Format("20060102-150405")+".exe"))
+		}
+	}
+	return old
 }
 
 func moveFile(src, dst string) error {
