@@ -17,15 +17,35 @@ func num(v any) int64 {
 
 func (c *client) importDeals(name string, data []byte, commit bool) (int, map[string]any) {
 	c.t.Helper()
+	return c.importTo("/api/deals/import", name, data, commit)
+}
+
+func (c *client) importTo(path, name string, data []byte, commit bool) (int, map[string]any) {
+	c.t.Helper()
+	f := map[string]string{}
+	if commit {
+		f["commit"] = "1"
+	}
+	return c.importForm(path, name, data, f)
+}
+
+// importCreate: перенос поступления с галочкой «завести недостающих студентов».
+func (c *client) importCreate(data []byte) (int, map[string]any) {
+	c.t.Helper()
+	return c.importForm("/api/admissions/import", "client_admissions.csv", data, map[string]string{"commit": "1", "create": "1"})
+}
+
+func (c *client) importForm(path, name string, data []byte, fields map[string]string) (int, map[string]any) {
+	c.t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	if commit {
-		w.WriteField("commit", "1")
+	for k, v := range fields {
+		w.WriteField(k, v)
 	}
 	fw, _ := w.CreateFormFile("file", name)
 	fw.Write(data)
 	w.Close()
-	req, _ := http.NewRequest("POST", c.srv.URL+"/api/deals/import", &buf)
+	req, _ := http.NewRequest("POST", c.srv.URL+path, &buf)
 	req.Header.Set("X-Qoldau", "1")
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	res, err := c.h.Do(req)

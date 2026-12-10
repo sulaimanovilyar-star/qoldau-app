@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.4.1"
+var Version = "1.5.0"
 
 var (
 	baseDir  string
@@ -378,6 +378,13 @@ func routes() http.Handler {
 	d("POST /api/deals/{id}/items", hDealItem)
 	d("DELETE /api/deals/{id}/items/{kind}/{iid}", hDealItemDelete)
 	d("POST /api/deals/{id}/link", hDealLink)
+	d("GET /api/expenses", hExpenses)
+	d("POST /api/expenses", hCreateExpense)
+	d("POST /api/expenses/import", hExpensesImport)
+	d("PATCH /api/expenses/{id}", hUpdateExpense)
+	d("DELETE /api/expenses/{id}", hDeleteExpense)
+	d("GET /api/admissions", hAdmissions)
+	d("POST /api/admissions/import", hAdmissionsImport)
 	return mux
 }
 

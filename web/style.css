@@ -235,3 +235,30 @@ body.webv .main{flex:1;min-height:0;max-width:none;padding:0;display:flex;flex-d
 body.webv .toast{bottom:auto;top:8px}
 @media (max-width:900px){body.webv .shell{grid-template-rows:auto minmax(0,1fr)}}
 .cmdl{display:inline-block;font:600 15px/1.4 Consolas,monospace;background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;user-select:all}
+.gptwarn{font-size:12.5px;color:var(--mut)}
+/* Расходы: месяцы и группы */
+.exmonths{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;margin-top:10px}
+.exmonths .btn{white-space:nowrap}
+.exgroups h3{margin:0 0 8px}
+.exg{display:grid;grid-template-columns:minmax(150px,230px) 1fr 130px 44px;gap:10px;align-items:center;padding:3px 4px;border-radius:6px;cursor:pointer}
+.exg:hover{background:var(--hov,rgba(127,127,127,.08))}
+.exg b{text-align:right;font-variant-numeric:tabular-nums}
+.exg .sub{text-align:right}
+.exbar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.exbar i{display:block;height:100%;background:var(--acc)}
+/* Поступление */
+.seg{display:inline-flex}
+.seg .btn{border-radius:0}
+.seg .btn:first-child{border-radius:8px 0 0 8px}
+.seg .btn:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
+.admsteps{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:4px}
+.admsteps .tile,.admunis .tile{font:inherit;color:inherit;text-align:left;cursor:pointer;border-width:2px;padding:8px 10px}
+.admsteps .tile b{font-size:20px}
+.admsteps .tile.on,.admunis .tile.on{background:var(--acc2)}
+.admunis{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.admunis .tile{border-width:1px;display:flex;flex-direction:column;gap:2px}
+.admkb{grid-auto-columns:minmax(230px,1fr)}
+.admc b{display:block}
+.admdoc{display:inline-block;width:90px}
+td.warnt{color:var(--warn);font-weight:600}
+a.btn:not(.p){color:var(--ink)}

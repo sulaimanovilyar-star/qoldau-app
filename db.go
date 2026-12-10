@@ -216,6 +216,24 @@ var schema = []string{
 		amount INTEGER NOT NULL,
 		note TEXT NOT NULL DEFAULT '')`,
 	`CREATE INDEX IF NOT EXISTS deal_plan_deal ON deal_plan(deal_id)`,
+	// Расходы компании (перенос из Бугмашины). Только директор.
+	`CREATE TABLE IF NOT EXISTS expenses(
+		id INTEGER PRIMARY KEY,
+		ext_id TEXT NOT NULL DEFAULT '',
+		date TEXT NOT NULL DEFAULT '',
+		period TEXT NOT NULL DEFAULT '',
+		category TEXT NOT NULL DEFAULT '',
+		item TEXT NOT NULL DEFAULT '',
+		amount INTEGER NOT NULL DEFAULT 0,
+		vendor TEXT NOT NULL DEFAULT '',
+		department TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		imported_at TEXT NOT NULL DEFAULT '',
+		edited INTEGER NOT NULL DEFAULT 0)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS expenses_ext ON expenses(ext_id) WHERE ext_id<>''`,
+	`CREATE INDEX IF NOT EXISTS expenses_period ON expenses(period)`,
 }
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
@@ -224,6 +242,9 @@ var addColumns = [][3]string{
 	{"students", "dir_note", "TEXT NOT NULL DEFAULT ''"},
 	{"docs", "enc", "INTEGER NOT NULL DEFAULT 0"},
 	{"users", "deleted", "INTEGER NOT NULL DEFAULT 0"}, // удалённая директором учётка: скрыта, вход закрыт, история осталась
+	{"students", "city", "TEXT NOT NULL DEFAULT ''"},
+	{"students", "program", "TEXT NOT NULL DEFAULT ''"},
+	{"students", "intake", "TEXT NOT NULL DEFAULT ''"},
 }
 
 func addColumn(table, col, def string) error {

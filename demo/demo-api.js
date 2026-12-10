@@ -586,6 +586,11 @@
   route('GET', '/api/deals/control', () => [], dir);
   route('POST', '/api/deals', () => fail(400, 'В демо продажи не сохраняются'), dir);
   route('POST', '/api/deals/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  route('GET', '/api/expenses', q => ({ mode: q.get('mode') || 'month', month: q.get('month') || '', rows: [], total: 0, count: 0, no_dept: 0, undated: 0, by_group: [], other_warn: false, months: [], departments: [], categories: [], groups: ['Аренда', 'Маркетинг', 'Зарплата', 'Прочее'], prev_total: 0 }), dir);
+  route('POST', '/api/expenses', () => fail(400, 'В демо расходы не сохраняются'), dir);
+  route('POST', '/api/expenses/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  route('GET', '/api/admissions', () => ({ steps: [['prep', 'Подготовка'], ['docs', 'Сбор документов'], ['applied', 'Документы поданы'], ['invited', 'Приглашение'], ['jw202', 'JW202'], ['visa', 'Виза'], ['tickets', 'Билеты и вылет'], ['departed', 'Вылетел'], ['refused', 'Отказ']].map(([key, label]) => ({ key, label, next: '' })), counts: {}, rows: [], kpi: { total: 0, active: 0, enrolled: 0, departed: 0, refused: 0, rate: 0, stale: 0, overdue: 0, nouni: 0, nodocs: 0 }, universities: [], intakes: [], stale_days: 14 }), dir);
+  route('POST', '/api/admissions/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {

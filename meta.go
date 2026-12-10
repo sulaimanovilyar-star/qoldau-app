@@ -18,6 +18,7 @@ var StageRole = []string{"docs", "apply", "visa", "travel", "study"}
 
 var RoleNames = map[string]string{
 	"director": "Директор",
+	"admin":    "Администратор",
 	"docs":     "Сбор документов",
 	"apply":    "Подача в вузы",
 	"visa":     "Визовый отдел",

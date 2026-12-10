@@ -27,7 +27,10 @@ type User struct {
 	Bonus   int    `json:"bonus,omitempty"`
 }
 
-func (u *User) IsDirector() bool { return u.Role == "director" }
+// IsDirector: полный доступ — директор или администратор. Учётки директора меняет только сам директор (applyUser).
+func (u *User) IsDirector() bool { return fullRole(u.Role) }
+
+func fullRole(r string) bool { return r == "director" || r == "admin" }
 
 // Public — копия для отправки самому сотруднику: без зарплаты (её видит только директор).
 func (u *User) Public() *User {
@@ -488,6 +491,10 @@ func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Задай пароль")
 		return
 	}
+	if fullRole(*in.Role) && u.Role != "director" {
+		fail(w, 403, "Учётки директора и администраторов заводит только директор")
+		return
+	}
 	res, err := db.Exec(`INSERT INTO users(login,name,role,created_at) VALUES(?,?,?,?)`, login, strings.TrimSpace(*in.Name), *in.Role, nowS())
 	if err != nil {
 		fail(w, 400, "Такой логин уже есть")
@@ -530,6 +537,10 @@ func hDeleteUser(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Учётку директора удалить нельзя")
 		return
 	}
+	if role == "admin" && u.Role != "director" {
+		fail(w, 403, "Учётку администратора удаляет только директор")
+		return
+	}
 	if role == "pending" {
 		db.Exec(`DELETE FROM users WHERE id=? AND role='pending'`, id)
 		writeJSON(w, map[string]any{"ok": true})
@@ -549,6 +560,16 @@ func applyUser(id int64, in *userIn, me *User) string {
 	var oldRole string
 	var oldActive int
 	db.QueryRow(`SELECT role,active FROM users WHERE id=?`, id).Scan(&oldRole, &oldActive)
+	// Учётки директора и администраторов (кроме своей) меняет только директор: администратор не может
+	// сменить директору пароль, роль или выключить его, и не может сделать себя или другого директором.
+	if me.Role != "director" {
+		if id != me.ID && fullRole(oldRole) {
+			return "Учётки директора и администраторов меняет только директор"
+		}
+		if in.Role != nil && *in.Role == "director" {
+			return "Сделать директором может только директор"
+		}
+	}
 	defer func() {
 		var role string
 		var active int
@@ -584,8 +605,16 @@ func applyUser(id int64, in *userIn, me *User) string {
 			// подтверждение заявки: должность назначена — учётка включается
 			db.Exec(`UPDATE users SET active=1 WHERE id=?`, id)
 		}
-		if id == me.ID && *in.Role != "director" {
-			return "Нельзя снять роль директора с самого себя"
+		if id == me.ID && *in.Role != me.Role {
+			// директор может стать администратором, только если в программе есть другой директор
+			var others int
+			db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='director' AND active=1 AND deleted=0 AND pass<>'' AND id<>?`, id).Scan(&others)
+			if !(me.Role == "director" && *in.Role == "admin" && others > 0) {
+				if me.Role == "director" && *in.Role == "admin" {
+					return "Сначала заведи учётку нового директора (с паролем), потом смени себе роль на «Администратор»: без директора программа останется без хозяина"
+				}
+				return "Нельзя сменить роль самому себе"
+			}
 		}
 		db.Exec(`UPDATE users SET role=? WHERE id=?`, *in.Role, id)
 	}

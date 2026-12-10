@@ -58,6 +58,13 @@ var auditNames = map[string]string{
 	"POST /api/deals/{id}/items":                "Добавил оплату, возврат или пункт графика",
 	"DELETE /api/deals/{id}/items/{kind}/{iid}": "Удалил оплату, возврат или пункт графика",
 	"POST /api/deals/{id}/link":                 "Связал сделку со студентом",
+	"GET /api/expenses":                         "Смотрел расходы",
+	"POST /api/expenses":                        "Добавил расход",
+	"POST /api/expenses/import":                 "Перенёс расходы из Бугмашины",
+	"PATCH /api/expenses/{id}":                  "Изменил расход",
+	"DELETE /api/expenses/{id}":                 "Удалил расход",
+	"GET /api/admissions":                       "Смотрел поступление",
+	"POST /api/admissions/import":               "Перенёс поступление из Бугмашины",
 	"POST /api/deals/import":                    "Переносил сделки из Бугмашины",
 }
 
@@ -123,6 +130,13 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				if no != "" {
 					dealDetail += " · №" + no
 				}
+			}
+		}
+		if strings.Contains(r.Pattern, "/api/expenses/{id}") {
+			var c string
+			var a int64
+			if db.QueryRow(`SELECT category,amount FROM expenses WHERE id=?`, pathID(r)).Scan(&c, &a) == nil {
+				dealDetail = c + " · " + fmtMoney(a) // для расхода sid не нужен: он не про студента
 			}
 		}
 		f(rec, r, u)

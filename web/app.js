@@ -6,6 +6,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => (Math.round(n || 0)).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
 const pad = n => String(n).padStart(2, '0');
+const fullRole = r => r === 'director' || r === 'admin'; // полный доступ: директор или администратор
 const fd = s => { if (!s) return ''; const [y, m, d] = s.slice(0, 10).split('-'); return `${d}.${m}.${y}`; };
 const ft = s => s ? s.slice(11, 16) : '';
 const fdt = s => s ? `${fd(s)} ${ft(s)}` : '';
@@ -106,11 +107,11 @@ async function boot() {
   if (!st.user) return renderLogin();
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
-  document.body.classList.toggle('emp', S.me.role !== 'director');
+  document.body.classList.toggle('emp', !fullRole(S.me.role));
   // после обновления возвращаем сотрудника в тот же раздел
   if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
-  if (!S.view) S.view = S.me.role === 'director' ? 'summary' : 'mine';
-  if (S.me.role !== 'director') { await refreshStatus(); }
+  if (!S.view) S.view = fullRole(S.me.role) ? 'summary' : 'mine';
+  if (!fullRole(S.me.role)) { await refreshStatus(); }
   webProfile(true);
   render();
   if (afterUpdate) { afterUpdate = null; toast('Программа обновлена до версии ' + pageVersion); }
@@ -182,7 +183,7 @@ function renderSetup(st) {
 function navItems() {
   const r = S.me.role;
   const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
-  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ['sales', 'Продажи'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['sales', 'Продажи'], ['admissions', 'Поступление'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   n.push(...web);
@@ -199,6 +200,8 @@ const NAV_ICON = {
   time: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', mytime: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   sales: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
+  expenses: 'M3 6h18v12H3zM3 10h18M7 15h3',
+  admissions: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
   groups: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
   archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
   partners: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
@@ -207,6 +210,7 @@ const NAV_ICON = {
   settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
   stats: 'M3 3v18h18M7 15l4-4 3 3 5-6',
   wa: 'M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.5A8.5 8.5 0 1 1 21 11.5z',
+  gpt: 'M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   web: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9s1.1-6.4 3.6-9z',
 };
 const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k] || ''}"/></svg>`;
@@ -225,13 +229,13 @@ const setBadge = (k, n) => { if ((S.badges[k] || 0) !== n) { S.badges[k] = n; dr
 const initials = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
 
 function render() {
-  const isDir = S.me.role === 'director';
+  const isDir = fullRole(S.me.role);
   const title = (navItems().find(([k]) => k === S.view) || [])[1] || '';
   document.body.classList.toggle('webv', !!WEBV[S.view]);
   $('#app').innerHTML = `<div class="shell"><aside class="side">
       <div class="brand"><span class="bico">Q</span><span><b>Qoldau</b><small>Отдел исполнения</small></span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
-      <div class="sfoot">${isDir ? 'Директор · полный доступ' : `${esc(S.meta.roles[S.me.role] || '')}<br>Видишь только своих студентов`}</div></aside>
+      <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>Видишь только своих студентов`}</div></aside>
     <div class="mainw"><header class="top"><div class="crumb">${esc(title)}</div>
     <div class="who">${isDir ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span>`}
       <span style="position:relative">${themeButton()}</span>
@@ -239,7 +243,7 @@ function render() {
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindThemeButton();
-  $('#meBtn').onclick = e => menu(e.currentTarget, [...(S.me.role === 'director' ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  $('#meBtn').onclick = e => menu(e.currentTarget, [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#awayBtn')) $('#awayBtn').onclick = e => menu(e.target, Object.entries(S.meta.away).map(([k, t]) => [t + (k === 'wc' ? ` (до ${S.meta.limits.wc} мин)` : k === 'brk' ? ` (осталось ${Math.max(0, S.meta.limits.brk - (S.status?.break_used || 0))} мин)` : ''), run(() => goAway(k))]));
   renderAwayOverlay();
   const v = VIEWS[S.view] || VIEWS[isDir ? 'summary' : 'mine'];
@@ -284,8 +288,8 @@ function changePassword() {
 // ---------- блокировка компьютера сотрудника (только в окне программы Qoldau для Windows) ----------
 // window.qoldauKiosk — это заблокированная учётка «Сотрудник»; window.qoldauPC — обычное окно программы.
 function pcMenu() {
-  if (window.qoldauKiosk) return [...(S.me?.role === 'director' ? [['Выйти из Windows', () => window.qoldauPower('logoff')]] : []), ['Выключить компьютер', powerOff]];
-  if (window.qoldauPC && S.me?.role === 'director') return [['Блокировка этого компьютера', run(lockPC)]];
+  if (window.qoldauKiosk) return [...(fullRole(S.me?.role) ? [['Выйти из Windows', () => window.qoldauPower('logoff')]] : []), ['Выключить компьютер', powerOff]];
+  if (window.qoldauPC && fullRole(S.me?.role)) return [['Блокировка этого компьютера', run(lockPC)]];
   return [];
 }
 
@@ -339,9 +343,9 @@ function changeLogin() {
 // Сами страницы показывает программа (webpane_windows.go) поверх места #webpane. Здесь решаем, когда
 // их показать: открыт раздел WhatsApp или «Браузер» и сверху нет окна, меню или «Ты отошёл».
 // У каждого сотрудника свой вход в WhatsApp и Google; сайты для сотрудников задаёт директор в настройках.
-const WEBV = { wa: 'WhatsApp', web: 'Браузер' };
+const WEBV = { wa: 'WhatsApp', gpt: 'ChatGPT', web: 'Браузер' };
 const hasWeb = () => typeof window.qoldauWeb === 'function';
-const webState = { wa: {}, web: {} };
+const webState = { wa: {}, gpt: {}, web: {} };
 let webLast = '', webRaf = 0;
 function webCall(o) { if (hasWeb()) window.qoldauWeb(o).catch(() => { }); }
 
@@ -350,7 +354,7 @@ function webProfile(start) {
   if (!hasWeb()) return;
   webLast = '';
   if (!S.me) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; return; }
-  webCall({ op: 'profile', profile: 'u' + S.me.id, free: S.me.role === 'director', allow: (S.meta.web && S.meta.web.allow) || [] });
+  webCall({ op: 'profile', profile: 'u' + S.me.id, free: fullRole(S.me.role), allow: (S.meta.web && S.meta.web.allow) || [] });
   if (start) setTimeout(() => S.me && webCall({ op: 'start', pane: 'wa' }), 2000);
   webSoon();
 }
@@ -393,6 +397,14 @@ window.qoldauWebEvent = ev => {
 function viewWA() {
   $('#main').innerHTML = `<div id="webpane" class="webpane"><p><b>Открываю WhatsApp…</b></p>
     <p class="sub">В первый раз WhatsApp покажет QR-код. На телефоне открой WhatsApp → «Настройки» → «Связанные устройства» → «Привязка устройства» и наведи камеру на код.</p></div>`;
+  webLast = ''; webSoon();
+}
+
+// ChatGPT: у каждого сотрудника свой вход (бесплатный аккаунт подходит). Ссылки из ответов открываются во вкладке «Браузер».
+function viewGPT() {
+  $('#main').innerHTML = `<div class="wbar gptwarn">Не вставляй в ChatGPT паспорта, ИИН, телефоны и документы клиентов: всё, что пишешь сюда, уходит на серверы OpenAI.</div>
+    <div id="webpane" class="webpane"><p><b>Открываю ChatGPT…</b></p>
+    <p class="sub">В первый раз нажми «Войти» и войди в свой аккаунт ChatGPT (можно через Google). Программа запомнит вход.</p></div>`;
   webLast = ''; webSoon();
 }
 
@@ -454,9 +466,9 @@ function renderAwayOverlay() {
   awayTimer = setInterval(tick, 1000);
 }
 
-setInterval(() => { if (S.me && S.me.role !== 'director') api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { }); }, 60000);
+setInterval(() => { if (S.me && !fullRole(S.me.role)) api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { }); }, 60000);
 // при первом входе за день отмечаем приход
-const firstPing = () => S.me && S.me.role !== 'director' && api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { });
+const firstPing = () => S.me && !fullRole(S.me.role) && api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { });
 
 // ---------- новая версия программы ----------
 // Раз в минуту сверяем версию на сервере. Если сервер обновили, страница сама переходит на новую версию,
@@ -572,22 +584,24 @@ function studentFields(s = {}, withFlags = true) {
   return `<div class="grid2">${f('name', 'Имя и фамилия студента *', 'text', 'Имя Фамилия')}${f('phone', 'Номер студента', 'tel', '+7 7__ ___ __ __')}
     ${f('mother_name', 'Как зовут маму')}${f('mother_phone', 'Номер мамы', 'tel', '+7 7__ ___ __ __')}
     ${f('father_name', 'Как зовут отца')}${f('father_phone', 'Номер отца', 'tel', '+7 7__ ___ __ __')}
-    ${f('university', 'Вуз, куда хочет', 'text', 'Например: Пекинский ун-т, бакалавр')}${f('manager', 'Продажник')}</div>
+    ${f('university', 'Вуз, куда хочет', 'text', 'Например: Пекинский ун-т')}${f('city', 'Город вуза', 'text', 'Например: Ухань')}
+    ${f('program', 'Программа', 'text', 'Языковой, бакалавриат, магистратура…')}${f('intake', 'Набор', 'text', 'Например: сентябрь 2027')}
+    ${f('manager', 'Продажник')}</div>
     <label class="f" style="margin-top:10px">Пожелание студента (необязательно)<input type="text" name="wish" value="${esc(s.wish || '')}" placeholder="Например: общежитие на 2 человека"></label>
     ${withFlags ? `<label class="chk"><input type="checkbox" name="kandas" ${s.kandas ? 'checked' : ''}> Студент кандас (нужна прописка в Китае)</label>
     <label class="chk"><input type="checkbox" name="minor" ${s.minor ? 'checked' : ''}> Студенту нет 18 лет (нужно свидетельство о рождении)</label>` : ''}`;
 }
 function readStudentForm(form) {
   const f = new FormData(form), o = {};
-  ['name', 'phone', 'mother_name', 'mother_phone', 'father_name', 'father_phone', 'university', 'manager', 'wish'].forEach(k => { if (f.has(k)) o[k] = f.get(k); });
+  ['name', 'phone', 'mother_name', 'mother_phone', 'father_name', 'father_phone', 'university', 'city', 'program', 'intake', 'manager', 'wish'].forEach(k => { if (f.has(k)) o[k] = f.get(k); });
   if (form.kandas) o.kandas = form.kandas.checked;
   if (form.minor) o.minor = form.minor.checked;
   return o;
 }
 
 function addStudentForm() {
-  const isDir = S.me.role === 'director';
-  const users = S.meta.users.filter(u => u.active && u.role !== 'director');
+  const isDir = fullRole(S.me.role);
+  const users = S.meta.users.filter(u => u.active && !fullRole(u.role));
   modal(`<h2>Новый студент</h2><form id="nf">${studentFields()}
     ${isDir ? `<div class="grid2" style="margin-top:10px"><label class="f">Этап<select name="stage">${S.meta.stages.map((t, i) => `<option value="${i}">${t}</option>`).join('')}</select></label>
       <label class="f">Ответственный<select name="owner"><option value="">автоматически</option>${users.map(u => `<option value="${u.id}">${uopt(u)}</option>`).join('')}</select></label></div>
@@ -679,7 +693,7 @@ function drawWM(ctx, w, h, text) {
 }
 let pdfjsLib = null;
 async function viewDoc(id) {
-  const isDir = S.me.role === 'director';
+  const isDir = fullRole(S.me.role);
   const doc = S.card.docs.find(x => x.id === id); if (!doc) return;
   const sl = slot(doc.slot), kind = docKind(doc.mime), url = '/api/docs/' + id;
   const v = document.createElement('div');
@@ -740,7 +754,7 @@ async function viewDoc(id) {
 }
 
 function drawCard() {
-  const d = S.card, s = d.student, me = S.me, isDir = me.role === 'director';
+  const d = S.card, s = d.student, me = S.me, isDir = fullRole(me.role);
   const act = d.can_act, stage = s.stage, myStage = S.meta.stageRole.indexOf(me.role);
   const asOwner = act && (isDir || stage === myStage);
   const canInfo = isDir || (me.role === 'docs' && (s.owner_id === me.id || s.collector_id === me.id));
@@ -802,7 +816,7 @@ function drawCard() {
   const dirCtl = isDir ? `<div class="panel"><b>Управление (видит только директор)</b>
       <div class="grid2" style="margin-top:8px"><label class="f">Этап<select id="mvStage">${S.meta.stages.map((t, i) => `<option value="${i}" ${i === stage ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="f">Колонка<select id="mvSub"></select></label>
-      <label class="f">Ответственный<select id="mvOwner"><option value="">не назначен</option>${S.meta.users.filter(u => u.active && u.role !== 'director').map(u => `<option value="${u.id}" ${u.id === s.owner_id ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select></label></div>
+      <label class="f">Ответственный<select id="mvOwner"><option value="">не назначен</option>${S.meta.users.filter(u => u.active && !fullRole(u.role)).map(u => `<option value="${u.id}" ${u.id === s.owner_id ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select></label></div>
       <div class="grid2" style="margin-top:8px"><label class="f">Сумма договора, ₸<input type="number" id="dPrice" min="0" step="1" value="${s.price || ''}" placeholder="видит только директор" ${d.deals && d.deals.length ? 'disabled title="Считается по сделкам: вкладка «Договор и оплаты»"' : ''}></label>
       <label class="f">Заметка директора<input type="text" id="dNote" value="${esc(s.dir_note || '')}" placeholder="видит только директор"></label></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="mvBtn">Применить</button><button class="btn" id="dSave">Сохранить сумму и заметку</button><button class="btn bad sm" id="delBtn" style="margin-left:auto">Удалить студента</button></div>
@@ -829,7 +843,7 @@ function drawCard() {
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
 
   // слева: главное о студенте и, у директора, путь по этапам
-  const info = [['Телефон', s.phone], ['Вуз', s.inv_univ || s.university], ['Продажник', s.manager],
+  const info = [['Телефон', s.phone], ['Вуз', [s.inv_univ || s.university, s.city].filter(Boolean).join(' · ')], ['Программа', [s.program, s.intake].filter(Boolean).join(' · ')], ['Продажник', s.manager],
     ...(isDir ? [['Сейчас ведёт', d.owner_name], ['Сумма договора', s.price ? money(s.price) : ''], ['Долг по договору', debtText(d.deals)], ['Заезд', fd(s.inv_arr)], ['Группа вылета', d.group]] : [])].filter(([, v]) => v);
   const path = isDir && !s.archived ? `<b>Путь студента</b><div class="path">${S.meta.stages.map((t, i) => `<div class="${i < stage ? 'd' : i === stage ? 'c' : 'f'}"><span>${i < stage ? '✓ ' : ''}${esc(t)}</span><span>${i === stage ? since(s.days) : ''}</span></div>`).join('')}</div>` : '';
   const html = `<div class="ctb" id="ctb"><div class="t"><span class="ico"></span>Карточка студента — ${esc(s.name)}</div><button id="closeCard" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></div>
@@ -962,7 +976,7 @@ async function viewAll() {
     let L = applyFilters(list);
     if (S.ownerFlt) L = L.filter(s => String(s.owner_id) === S.ownerFlt);
     L.sort((a, b) => urgency(a) - urgency(b) || b.id - a.id);
-    const users = S.meta.users.filter(u => u.role !== 'director');
+    const users = S.meta.users.filter(u => !fullRole(u.role));
     $('#main').innerHTML = `<div class="bar"><div><h1>Цепочка: у кого сейчас каждый студент</h1><p class="sub">${L.length} студентов · ${L.filter(fltFn.bad).length} с просроченным сроком</p></div>
       <div class="row"><button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button><select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
       <p class="sub" style="margin:-4px 0 10px">Нажми на карточку, чтобы открыть, или перетащи её мышкой на другой этап.</p>
@@ -993,7 +1007,7 @@ async function viewAll() {
 }
 
 function moveDialog(s, st) {
-  const cands = S.meta.users.filter(u => u.active && u.role !== 'director');
+  const cands = S.meta.users.filter(u => u.active && !fullRole(u.role));
   const def = cands.find(u => u.role === S.meta.stageRole[st]);
   modal(`<h2>Перенести на этап «${esc(S.meta.stages[st])}»?</h2>
     <p><b>${esc(s.name)}</b> сейчас на этапе «${esc(S.meta.stages[s.stage])}». При переносе чек-листы и документы этапа не проверяются, поэтому переноси, только если студент правда уже там.</p>
@@ -1193,7 +1207,7 @@ async function viewPay() {
 
 // ---------- группы вылета ----------
 async function viewGroups() {
-  const isDir = S.me.role === 'director';
+  const isDir = fullRole(S.me.role);
   const [gs, mine] = await Promise.all([api('GET', '/api/groups'), api('GET', isDir ? '/api/students' : '/api/students?scope=mine')]);
   const free = mine.filter(s => s.stage === 3 && !s.group_id);
   const pick = (name) => free.map(s => `<label class="chk"><input type="checkbox" name="${name}" value="${s.id}"> <span>${esc(s.name)}<br><span class="sub">${s.inv_arr ? 'заезд ' + fd(s.inv_arr) + ' · ' : ''}${esc(s.inv_univ || s.university)}</span></span></label>`).join('') || '<p class="sub">Все студенты на этапе вылета уже в группах</p>';
@@ -1277,17 +1291,19 @@ async function viewStats() {
 async function viewUsers() {
   const all = await api('GET', '/api/users');
   const pend = all.filter(u => u.role === 'pending'), list = all.filter(u => u.role !== 'pending');
-  const roles = Object.entries(S.meta.roles);
+  const roles = Object.entries(S.meta.roles), amDirector = S.me.role === 'director';
+  const locked = u => !amDirector && u.id !== S.me.id && fullRole(u.role); // учётки директора и администраторов меняет только директор
   $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам создал учётку на странице входа. Проверь, что это ваш сотрудник, выбери должность и подтверди. Чужую заявку удали.</p>
       ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b> · логин ${esc(u.login)} · ${fdt(u.created_at)}</span>
-        <select data-prole="${u.id}" style="width:240px"><option value="">— выбери должность —</option>${roles.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+        <select data-prole="${u.id}" style="width:240px"><option value="">— выбери должность —</option>${roles.filter(([k]) => !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
         <button class="btn ok sm" data-pok="${u.id}">Подтвердить</button><button class="btn bad sm" data-pdel="${u.id}">Удалить заявку</button></div>`).join('')}</div>` : ''}
     <div class="bar"><div><h1>Сотрудники</h1><p class="sub">Добавь сотрудника сам кнопкой справа или подтверди заявку, которую он создал на странице входа. Логин, пароль, должность и оклад меняются кнопками в строке сотрудника. Студенты этапа сами достаются сотруднику этой должности (если их несколько, тому, у кого меньше студентов).</p></div><button class="btn p" id="uNew">+ Добавить сотрудника</button></div>
     <div class="tablewrap"><table><tr><th>Должность</th><th>Имя</th><th>Логин</th><th class="n">Оклад</th><th class="n">Премия</th><th>Статус</th><th></th></tr>
     ${list.map(u => `<tr><td>${esc(S.meta.roles[u.role] || u.role)}</td><td>${esc(u.name)}</td><td>${esc(u.login)}</td>
-      <td class="n">${u.role === 'director' ? '' : money(u.salary)}</td><td class="n">${u.role === 'director' ? '' : money(u.bonus)}</td><td>${u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'}</td>
-      <td class="n"><button class="btn sm" data-ue="${u.id}">Изменить</button> <button class="btn sm" data-up="${u.id}">Пароль</button>${u.role === 'director' || u.id === S.me.id ? '' : ` <button class="btn sm bad" data-udel="${u.id}">Удалить</button>`}</td></tr>`).join('')}</table></div>`;
-  const roleSel = r => `<select name="role">${roles.map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+      <td class="n">${fullRole(u.role) ? '' : money(u.salary)}</td><td class="n">${fullRole(u.role) ? '' : money(u.bonus)}</td><td>${u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'}</td>
+      <td class="n">${locked(u) ? '<span class="sub">меняет только директор</span>' : `<button class="btn sm" data-ue="${u.id}">Изменить</button> <button class="btn sm" data-up="${u.id}">Пароль</button>`}${u.role === 'director' || u.id === S.me.id || locked(u) ? '' : ` <button class="btn sm bad" data-udel="${u.id}">Удалить</button>`}</td></tr>`).join('')}</table></div>`;
+  // директора и администратора может назначить только директор
+  const roleSel = r => `<select name="role">${roles.filter(([k]) => k === r || !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const form = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
     <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
     <label class="f">Должность${roleSel(u.role || 'docs')}</label>
@@ -1300,7 +1316,9 @@ async function viewUsers() {
     $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...read(e.target), password: e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
   });
   $$('[data-ue]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.ue); modal('<h2>Изменить сотрудника</h2>' + form(u), (el, close) => {
-    $('#uf', el).onsubmit = run(async e => { e.preventDefault(); const o = read(e.target); if (u.id !== S.me.id) o.active = e.target.active.checked; else delete o.role; await api('PATCH', '/api/users/' + u.id, o); close(); await refresh('Сохранено'); });
+    $('#uf', el).onsubmit = run(async e => { e.preventDefault(); const o = read(e.target); if (u.id !== S.me.id) o.active = e.target.active.checked; else if (o.role === u.role) delete o.role;
+      if (u.id === S.me.id && o.role && !confirm(`Сменить себе должность на «${S.meta.roles[o.role]}»?${o.role === 'admin' ? ' Учётки директора после этого сможет менять только директор.' : ''}`)) return;
+      await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await refresh('Сохранено'); });
   }); });
   $$('[data-up]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.up); modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. Скажи пароль сотруднику лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).</p>
     <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="6" value="${genPass()}"></label><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
@@ -1370,7 +1388,7 @@ async function viewSettings() {
     <div class="panel"><h3>Безопасность</h3><div class="grid2">${f('session_hours', 'Выход из программы после бездействия, часов', 'number')}</div></div>
     <div class="panel"><h3>Браузер и WhatsApp в программе</h3>
       <label class="f">Какие сайты можно открывать сотрудникам, по одному в строке<textarea name="web_allow" rows="5" placeholder="Например:&#10;cucas.cn&#10;visa.kz">${esc(s.web_allow)}</textarea></label>
-      <p class="sub">Пусто — можно все сайты. WhatsApp и Google (поиск, почта, вход в аккаунт) открыты всегда. Настройки общего аккаунта Google (пароль, телефон, выгрузка данных) сотрудникам закрыты всегда. На тебя ограничения не действуют. Сайт открывается вместе со всеми его разделами: cucas.cn — это и www.cucas.cn, и apply.cucas.cn.</p>
+      <p class="sub">Пусто — можно все сайты. WhatsApp, ChatGPT (в своей вкладке) и Google (поиск, почта, вход в аккаунт) открыты всегда. Настройки общего аккаунта Google (пароль, телефон, выгрузка данных) сотрудникам закрыты всегда. На тебя ограничения не действуют. Сайт открывается вместе со всеми его разделами: cucas.cn — это и www.cucas.cn, и apply.cucas.cn.</p>
       <p class="sub">Общий аккаунт Google: на каждом компьютере сотрудника открой «Браузер» под его входом в Qoldau и войди в Google сам. Пароль сотрудникам не говори: браузер его не запоминает, а вход сохраняется.</p></div>
     <button class="btn p">Сохранить настройки</button></form>`;
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
@@ -1631,6 +1649,235 @@ function importDealsDialog() {
   });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, web: viewWeb };
+// ---------- Расходы (перенос из Бугмашины): затраты компании по категориям, только директор ----------
+const MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const monthLabel = ym => { const [y, m] = (ym || '').split('-'); return MONTHS_RU[+m - 1] ? `${MONTHS_RU[+m - 1]} ${y}` : ym || ''; };
+const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+const EXP_TABS = [['month', 'За месяц'], ['all', 'За всё время'], ['range', 'Свой период']];
+
+async function viewExpenses() {
+  const F = S.exp || (S.exp = { mode: 'month', month: thisMonth(), from: '', to: '', q: '', group: '', dept: '', min: '', max: '', nodate: '' });
+  const qs = new URLSearchParams(Object.entries(F).filter(([, v]) => v !== ''));
+  const d = await api('GET', '/api/expenses?' + qs);
+  const tile = (cls, name, v, sub = '', attr = '') => `<div class="tile ${cls}" ${attr}><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
+  const period = F.nodate ? 'без даты' : F.mode === 'month' ? monthLabel(F.month) : F.mode === 'all' ? 'за всё время' : `${fd(F.from) || '…'} — ${fd(F.to) || '…'}`;
+  let cmp = '';
+  if (d.prev_total != null && d.prev_total > 0) { const p = Math.round((d.total - d.prev_total) * 100 / d.prev_total); cmp = `${p > 0 ? '+' : ''}${p}% к ${monthLabel(shiftMonth(F.month, -1))}`; }
+  const cash = d.cash ? d.cash.received - d.cash.refunded : null;
+  const tiles = tile('', `Итого · ${esc(period)}`, money(d.total), cmp) + tile('', 'Записей', d.count)
+    + tile(d.no_dept ? 'warn' : '', 'Без отдела', d.no_dept, d.no_dept ? 'общие расходы фирмы' : 'все распределены')
+    + tile(d.undated ? 'bad' : '', 'Без даты', d.undated, d.undated ? '<a href="#" id="exNoDate">показать и исправить</a>' : 'всё в порядке')
+    + (cash != null ? tile('ok', 'Получено от клиентов', money(cash), 'за месяц, за вычетом возвратов') + tile(cash - d.total >= 0 ? 'ok' : 'bad', 'Поступления − расходы', money(cash - d.total)) : '');
+  const groups = d.by_group.map(g => `<div class="exg" data-grp="${esc(g.group)}" title="Показать только «${esc(g.group)}»"><span>${esc(g.group)}</span><span class="exbar"><i style="width:${Math.max(g.pct, 1)}%"></i></span><b>${money(g.sum)}</b><span class="sub">${g.pct}%</span></div>`).join('');
+  const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+  $('#main').innerHTML = `<div class="bar"><div><h1>Расходы</h1><p class="sub">Затраты компании по категориям. Видит только директор.</p></div>
+    <div class="row"><button class="btn" id="exImp">Перенести из Бугмашины</button><a class="btn" href="/api/expenses?${qs}&csv=1" download>Скачать для Excel</a><button class="btn p" id="exAdd">+ Расход</button></div></div>
+    <div class="tabs" style="margin-bottom:12px;padding:0">${EXP_TABS.map(([k, t]) => `<button data-em="${k}" class="${F.mode === k && !F.nodate ? 'on' : ''}">${t}</button>`).join('')}</div>
+    ${F.mode === 'month' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><button class="btn ic" id="exPrev" aria-label="Прошлый месяц">‹</button><input type="month" id="exMonth" value="${esc(F.month)}" style="width:170px"><button class="btn ic" id="exNext" aria-label="Следующий месяц">›</button></div>` : ''}
+    ${F.mode === 'range' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><label class="row sub" style="gap:4px">с <input type="date" id="exFrom" value="${esc(F.from)}"></label><label class="row sub" style="gap:4px">по <input type="date" id="exTo" value="${esc(F.to)}"></label></div>` : ''}
+    ${F.nodate ? `<div class="banner warn">Показаны расходы без даты: открой каждый и поставь дату. <a href="#" id="exAll">Вернуться</a></div>` : ''}
+    <div class="tiles">${tiles}</div>
+    ${d.months.length ? `<div class="exmonths">${d.months.slice(0, 18).map(m => `<button class="btn sm ${m.period === F.month && F.mode === 'month' ? 'p' : ''}" data-mon="${m.period}">${monthLabel(m.period)} <span class="sub">${money(m.total)}</span></button>`).join('')}</div>` : ''}
+    <form id="exF" class="row" style="margin:12px 0">
+      <input type="text" name="q" value="${esc(F.q)}" placeholder="Категория, что куплено, получатель" style="width:260px">
+      <select name="group" style="width:200px"><option value="">Все группы</option>${d.groups.map(g => opt(g, F.group)).join('')}</select>
+      <select name="dept" style="width:170px"><option value="">Все отделы</option>${opt('-', F.dept, 'Без отдела')}${d.departments.map(x => opt(x, F.dept)).join('')}</select>
+      <input type="number" name="min" value="${esc(F.min)}" placeholder="Сумма от" min="0" step="1" style="width:120px">
+      <input type="number" name="max" value="${esc(F.max)}" placeholder="Сумма до" min="0" step="1" style="width:120px">
+      <button class="btn">Показать</button><button type="button" class="btn" id="exReset">Сбросить</button></form>
+    ${d.other_warn ? '<div class="banner warn">Больше 5% расходов попало в «Прочее». Открой их и укажи понятную категорию: так итоги по группам будут точнее.</div>' : ''}
+    ${groups ? `<div class="panel exgroups"><h3>По группам</h3>${groups}</div>` : ''}
+    <div class="tablewrap"><table><tr><th>Дата</th><th>Категория</th><th>Что куплено</th><th>Получатель</th><th>Отдел</th><th class="n">Сумма</th><th>Примечание</th></tr>
+    ${d.rows.map(e => `<tr data-exp="${e.id}" style="cursor:pointer"><td>${e.date ? fd(e.date) : '<span class="tag bad">нет даты</span>'}</td>
+      <td><b>${esc(e.category)}</b>${e.group !== e.category ? `<br><span class="sub">${esc(e.group)}</span>` : ''}</td><td>${esc(e.item || '')}</td><td>${esc(e.vendor || '')}</td>
+      <td>${e.department ? esc(e.department) : '<span class="sub">без отдела</span>'}</td><td class="n"><b>${money(e.amount)}</b></td><td class="sub">${esc(e.note || '')}</td></tr>`).join('')
+      || `<tr><td colspan="7" class="sub">${d.months.length ? `Расходов ${F.mode === 'month' ? 'за ' + esc(monthLabel(F.month)) : ''} нет. Измени фильтр или нажми «+ Расход».` : 'Расходов пока нет. Нажми «+ Расход» или «Перенести из Бугмашины».'}</td></tr>`}
+    ${d.rows.length ? `<tr><td colspan="5"><b>Итого по фильтру</b></td><td class="n"><b>${money(d.total)}</b></td><td></td></tr>` : ''}</table></div>`;
+  const go = ch => { Object.assign(F, ch); viewExpenses(); };
+  $$('[data-em]').forEach(b => b.onclick = () => go({ mode: b.dataset.em, nodate: '' }));
+  $$('[data-mon]').forEach(b => b.onclick = () => go({ mode: 'month', month: b.dataset.mon, nodate: '' }));
+  $$('[data-grp]').forEach(b => b.onclick = () => go({ group: F.group === b.dataset.grp ? '' : b.dataset.grp }));
+  if ($('#exPrev')) { $('#exPrev').onclick = () => go({ month: shiftMonth(F.month, -1) }); $('#exNext').onclick = () => go({ month: shiftMonth(F.month, 1) }); $('#exMonth').onchange = e => e.target.value && go({ month: e.target.value }); }
+  if ($('#exFrom')) { $('#exFrom').onchange = e => go({ from: e.target.value }); $('#exTo').onchange = e => go({ to: e.target.value }); }
+  if ($('#exNoDate')) $('#exNoDate').onclick = e => { e.preventDefault(); go({ nodate: '1' }); };
+  if ($('#exAll')) $('#exAll').onclick = e => { e.preventDefault(); go({ nodate: '' }); };
+  $('#exF').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); go(Object.fromEntries(['q', 'group', 'dept', 'min', 'max'].map(k => [k, (f.get(k) || '').trim()]))); };
+  $('#exReset').onclick = () => go({ q: '', group: '', dept: '', min: '', max: '', nodate: '' });
+  $('#exAdd').onclick = () => expenseDialog(null, d);
+  $('#exImp').onclick = () => importExpensesDialog();
+  $$('[data-exp]').forEach(r => r.onclick = () => expenseDialog(d.rows.find(x => x.id === +r.dataset.exp), d));
+}
+
+function expenseDialog(e, d) {
+  const v = e || { date: today(), category: '', item: '', amount: '', vendor: '', department: '', note: '' };
+  const cats = [...new Set([...d.groups, ...d.categories])];
+  modal(`<h2>${e ? 'Изменить расход' : 'Новый расход'}</h2><form id="exD" style="display:grid;gap:10px;grid-template-columns:1fr 1fr">
+    <label class="f">Дата *<input type="date" name="date" value="${esc(v.date)}" required></label>
+    <label class="f">Сумма, ₸ *<input type="number" name="amount" value="${esc(v.amount)}" min="1" step="1" required></label>
+    <label class="f" style="grid-column:1/-1">Категория *<input type="text" name="category" value="${esc(v.category)}" list="exCats" placeholder="Аренда, Маркетинг, Общежитие…" required maxlength="100"></label>
+    <datalist id="exCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label class="f" style="grid-column:1/-1">Что куплено<input type="text" name="item" value="${esc(v.item)}" maxlength="300"></label>
+    <label class="f">Получатель<input type="text" name="vendor" value="${esc(v.vendor)}" maxlength="200"></label>
+    <label class="f">Отдел<input type="text" name="department" value="${esc(v.department)}" list="exDeps" placeholder="пусто — общий расход" maxlength="100"></label>
+    <datalist id="exDeps">${d.departments.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label class="f" style="grid-column:1/-1">Примечание<textarea name="note" rows="2" maxlength="1000">${esc(v.note)}</textarea></label>
+    <p class="sub" style="grid-column:1/-1">Поля со звёздочкой обязательны. Группа для итогов («Аренда», «Маркетинг»…) определяется по категории сама.</p>
+    <div class="row" style="grid-column:1/-1"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button>${e ? '<button type="button" class="btn bad" id="exDel" style="margin-left:auto">Удалить</button>' : ''}</div></form>`, (el, close) => {
+    el.style.width = 'min(640px,95vw)';
+    $('#exD', el).onsubmit = run(async ev => {
+      ev.preventDefault(); const f = new FormData(ev.target);
+      const body = Object.fromEntries(['date', 'category', 'item', 'vendor', 'department', 'note'].map(k => [k, (f.get(k) || '').trim()]));
+      body.amount = Math.round(+f.get('amount'));
+      await api(e ? 'PATCH' : 'POST', e ? `/api/expenses/${e.id}` : '/api/expenses', body);
+      close(); toast(e ? 'Расход изменён' : 'Расход добавлен'); viewExpenses();
+    });
+    if (e) $('#exDel', el).onclick = run(async () => {
+      if (!confirm(`Удалить расход «${e.category}» на ${money(e.amount)}?`)) return;
+      await api('DELETE', `/api/expenses/${e.id}`); close(); toast('Расход удалён'); viewExpenses();
+    });
+  });
+}
+
+function importExpensesDialog() {
+  let file = null;
+  modal(`<h2>Перенос расходов из Бугмашины</h2>
+    <p>Нужна та же выгрузка таблицы <b>app_state</b>, что и для сделок (Supabase: Table Editor → app_state → Export → CSV или JSON).</p>
+    <p class="sub">Сначала программа покажет, что будет перенесено, и ничего не запишет. Повторный перенос не создаёт дублей и не трогает расходы, которые уже изменили здесь. Саму Бугмашину перенос не меняет.</p>
+    <div class="row"><label class="btn p upl">Выбрать файл<input type="file" id="bmFile" accept=".csv,.json"></label><span class="sub" id="bmName"></span></div>
+    <div id="bmRes" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    const send = async commit => {
+      const fdata = new FormData(); fdata.append('file', file); if (commit) fdata.append('commit', '1');
+      const r = await fetch('/api/expenses/import', { method: 'POST', headers: { 'X-Qoldau': '1' }, body: fdata, credentials: 'same-origin' });
+      const res = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(res.error || 'Не получилось прочитать файл');
+      return res;
+    };
+    $('#bmFile', el).onchange = run(async ev => {
+      file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+      $('#bmName', el).textContent = file.name + ' · читаю…';
+      const r = await send(false).finally(() => { $('#bmName', el).textContent = file.name; });
+      $('#bmRes', el).innerHTML = `<div class="tiles"><div class="tile"><span class="sub">Расходов в файле</span><b>${r.total}</b><span class="sub">${money(r.sum)}</span></div><div class="tile ok"><span class="sub">Новых</span><b>${r.new}</b></div>
+        <div class="tile"><span class="sub">Обновятся</span><b>${r.update}</b></div>${r.kept ? `<div class="tile warn"><span class="sub">Изменены здесь — не трогаем</span><b>${r.kept}</b></div>` : ''}${r.undated ? `<div class="tile bad"><span class="sub">Без даты</span><b>${r.undated}</b></div>` : ''}</div>
+        ${r.problems.length ? `<div class="banner warn">${r.problems.map(esc).join('<br>')}</div>` : ''}
+        <button class="btn p" id="bmGo" ${r.new + r.update ? '' : 'disabled'}>Перенести</button>`;
+      $('#bmGo', el).onclick = run(async () => {
+        $('#bmGo', el).disabled = true;
+        const res = await send(true).catch(err => { $('#bmGo', el).disabled = false; throw err; });
+        close(); toast(`Перенесено расходов: новых ${res.new}, обновлено ${res.update}${res.kept ? `, не тронуто ${res.kept}` : ''}`);
+        S.exp = null; if (S.view === 'expenses') viewExpenses();
+      });
+    });
+  });
+}
+
+// ---------- Поступление (перенос из Бугмашины): воронка от продажи до вылета, только директор ----------
+// Этап считается сам по этапу студента в цепочке; менять его — в карточке студента или на «Студентах».
+const ADM_FLT = [['all', 'Все'], ['problems', 'Требуют внимания'], ['stale', 'Застряли'], ['overdue', 'Просрочен шаг'], ['nodocs', 'Неполные документы'], ['nouni', 'Без вуза']];
+const ADM_COLOR = { prep: 'var(--mut)', docs: '#0ea5e9', applied: '#0b5cd5', invited: '#7c3aed', jw202: '#7c3aed', visa: '#9333ea', tickets: '#a855f7', departed: 'var(--ok)', refused: 'var(--bad)' };
+const admActive = r => !['prep', 'departed', 'refused'].includes(r.step);
+const admNoDocs = r => admActive(r) && r.docs_have < r.docs_need;
+const admFltFn = {
+  all: () => true, stale: r => r.stale, overdue: r => r.overdue, nodocs: admNoDocs, nouni: r => r.kind === 'student' && !r.university,
+  problems: r => r.stale || r.overdue || admNoDocs(r) || (admActive(r) && !r.university),
+};
+
+async function viewAdmissions() {
+  const F = S.adm || (S.adm = { view: 'board', q: '', uni: '', intake: '', country: '', flt: 'all', step: '' });
+  const d = await api('GET', '/api/admissions');
+  const draw = () => {
+    const q = F.q.trim().toLowerCase();
+    const L = d.rows.filter(r => admFltFn[F.flt](r) && (!F.uni || r.university === F.uni) && (!F.intake || r.intake === F.intake) && (!F.country || r.country === F.country)
+      && (!F.step || r.step === F.step) && (!q || [r.name, r.university, r.city, r.program, r.intake, r.manager].join(' ').toLowerCase().includes(q)));
+    const k = d.kpi, steps = d.steps;
+    const kt = (name, v, cls = '', flt = '', hint = '') => `<div class="tile ${cls}" ${flt ? `data-aflt="${flt}" style="cursor:pointer"` : ''} title="${esc(hint)}"><span class="sub">${name}</span><b>${v}</b></div>`;
+    const docBar = r => r.docs_need ? `<span class="exbar admdoc" title="Документы сбора: ${r.docs_have} из ${r.docs_need}"><i style="width:${Math.round(r.docs_have * 100 / r.docs_need)}%;background:${r.docs_have < r.docs_need ? 'var(--warn)' : 'var(--ok)'}"></i></span><span class="sub">${r.docs_have}/${r.docs_need}</span>` : '';
+    const card = r => `<div class="card admc" data-ar="${r.kind}:${r.id}" style="cursor:pointer"><b>${esc(r.name || 'без имени')}</b>
+      <div class="sub">${esc([r.university, r.city].filter(Boolean).join(' · ') || (r.kind === 'deal' ? 'продано, студента ещё нет' : 'вуз не выбран'))}</div>
+      ${r.program || r.intake ? `<div class="sub">${esc([r.program, r.intake].filter(Boolean).join(' · '))}</div>` : ''}
+      ${r.kind === 'student' && admActive(r) ? `<div class="row" style="gap:6px;margin-top:4px">${docBar(r)}</div>` : ''}
+      <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap"><span class="sub">${r.kind === 'deal' ? `продано ${since(r.days)}` : r.step === 'departed' ? (r.graduated === 1 ? 'окончил' : r.graduated === 0 ? 'не окончил' : 'учится') : r.step === 'refused' ? '' : `на этапе ${since(r.days)}`}</span>
+        ${r.stale ? '<span class="tag warn">застрял</span>' : ''}${r.overdue ? '<span class="tag bad">срок прошёл</span>' : ''}${r.kind === 'student' && !r.university && r.step !== 'refused' ? '<span class="tag">без вуза</span>' : ''}
+        ${r.kind === 'deal' ? `<button class="btn sm" data-mkstu="${r.id}">+ студент</button>` : ''}</div>
+      ${r.owner ? `<div class="sub">ведёт: ${esc(r.owner)}</div>` : ''}</div>`;
+    const board = `<div class="kb admkb">${steps.map(s => { const C = L.filter(r => r.step === s.key); return `<div class="col"><h3 style="border-top:3px solid ${ADM_COLOR[s.key]}"><span>${esc(s.label)}<small>${esc(s.next)}</small></span><span>${C.length}</span></h3>${C.map(card).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`;
+    const table = `<div class="tablewrap"><table><tr><th>Студент</th><th>Этап</th><th>Вуз</th><th>Программа</th><th>Набор</th><th>Документы</th><th>Ведёт</th><th class="n">Дней</th></tr>
+      ${L.map(r => `<tr data-ar="${r.kind}:${r.id}" style="cursor:pointer"><td><b>${esc(r.name)}</b>${r.kind === 'deal' ? ' <span class="tag">нет студента</span>' : ''}</td><td>${esc(steps.find(s => s.key === r.step).label)}${r.overdue ? ' <span class="tag bad">срок прошёл</span>' : ''}</td>
+        <td>${esc(r.university || '—')}${r.city ? `<span class="sub"> · ${esc(r.city)}</span>` : ''}</td><td>${esc(r.program || '—')}</td><td>${esc(r.intake || '—')}</td>
+        <td>${r.kind === 'student' ? `<div class="row" style="gap:6px">${docBar(r)}</div>` : ''}</td><td>${esc(r.owner || '—')}</td><td class="n ${r.stale ? 'warnt' : ''}">${r.days}</td></tr>`).join('') || '<tr><td colspan="8" class="sub">Ничего не найдено</td></tr>'}</table></div>`;
+    const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+    $('#main').innerHTML = `<div class="bar"><div><h1>Поступление</h1><p class="sub">Кто куда поступает, на каком этапе и что сделать дальше. Этап считается сам по цепочке Qoldau; вуз, город, программа и набор — в карточке студента.</p></div>
+      <div class="row"><button class="btn" id="adImp">Перенести из Бугмашины</button><div class="seg"><button class="btn ${F.view === 'board' ? 'p' : ''}" data-av="board">Доска</button><button class="btn ${F.view === 'table' ? 'p' : ''}" data-av="table">Таблица</button></div></div></div>
+      <div class="tiles">${kt('Всего студентов', k.total)}${kt('В процессе', k.active)}${kt('Зачислены', k.enrolled, 'ok', '', 'Дошли до приглашения и дальше')}${kt('Вылетели', k.departed, 'ok')}
+        ${kt('Конверсия', k.rate + '%', '', '', 'Зачислены среди всех, кто начал (не в «Подготовке»)')}${kt('Отказы', k.refused, k.refused ? 'bad' : '')}${kt('Застряли', k.stale, k.stale ? 'warn' : '', 'stale', `На одном этапе больше ${d.stale_days} дней`)}${kt('Просрочен шаг', k.overdue, k.overdue ? 'bad' : '', 'overdue', 'Срок этапа прошёл')}</div>
+      <div class="admsteps">${steps.map(s => `<button class="tile ${F.step === s.key ? 'on' : ''}" data-astep="${s.key}" style="border-color:${ADM_COLOR[s.key]}"><span class="sub">${esc(s.label)}</span><b>${d.counts[s.key] || 0}</b></button>`).join('')}</div>
+      <form id="adF" class="row" style="margin:12px 0">
+        <input type="text" name="q" value="${esc(F.q)}" placeholder="Поиск: ФИО, вуз, город, программа" style="width:260px">
+        <select name="uni" style="width:200px"><option value="">Все вузы</option>${d.universities.map(u => opt(u.name, F.uni)).join('')}</select>
+        <select name="intake" style="width:160px"><option value="">Все наборы</option>${d.intakes.map(x => opt(x, F.intake)).join('')}</select>
+        <select name="country" style="width:140px"><option value="">Все страны</option>${opt('Китай', F.country)}${opt('Турция', F.country)}</select>
+        <button class="btn">Показать</button></form>
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap">${ADM_FLT.map(([key, t]) => { const n = key === 'all' ? d.rows.length : d.rows.filter(admFltFn[key]).length; return `<button class="btn sm ${F.flt === key ? 'p' : ''}" data-aflt="${key}">${t} (${n})</button>`; }).join('')}
+        ${F.step ? `<button class="btn sm" id="adStepX">Этап: ${esc(steps.find(s => s.key === F.step).label)} ✕</button>` : ''}</div>
+      ${F.view === 'board' ? board : table}
+      ${d.universities.length ? `<div class="panel" style="margin-top:14px"><h3>Вузы</h3><div class="admunis">${d.universities.slice(0, 12).map(u => `<button class="tile ${F.uni === u.name ? 'on' : ''}" data-auni="${esc(u.name)}"><b style="font-size:14px">${esc(u.name)}</b><span class="sub">Студентов: ${u.total} · зачислено: ${u.enrolled}</span></button>`).join('')}</div></div>` : ''}`;
+    $$('[data-av]').forEach(b => b.onclick = () => { F.view = b.dataset.av; draw(); });
+    $$('[data-aflt]').forEach(b => b.onclick = () => { F.flt = F.flt === b.dataset.aflt ? 'all' : b.dataset.aflt; draw(); });
+    $$('[data-astep]').forEach(b => b.onclick = () => { F.step = F.step === b.dataset.astep ? '' : b.dataset.astep; draw(); });
+    $$('[data-auni]').forEach(b => b.onclick = () => { F.uni = F.uni === b.dataset.auni ? '' : b.dataset.auni; draw(); });
+    if ($('#adStepX')) $('#adStepX').onclick = () => { F.step = ''; draw(); };
+    $('#adF').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); ['q', 'uni', 'intake', 'country'].forEach(k => F[k] = f.get(k) || ''); draw(); };
+    $('#adImp').onclick = () => importAdmissionsDialog();
+    $$('[data-ar]').forEach(c => c.onclick = e => {
+      if (e.target.closest('button')) return;
+      const [kind, id] = c.dataset.ar.split(':');
+      if (kind === 'deal') dealDialog(+id, viewAdmissions); else openStudent(+id);
+    });
+    $$('[data-mkstu]').forEach(b => b.onclick = run(async () => {
+      b.disabled = true; const r = await api('POST', `/api/deals/${b.dataset.mkstu}/link`, { new: true });
+      toast('Студент заведён на «Сбор документов»'); openStudent(r.student_id);
+    }));
+  };
+  draw();
+}
+
+function importAdmissionsDialog() {
+  let file = null;
+  modal(`<h2>Перенос поступления из Бугмашины</h2>
+    <p>Нужна выгрузка таблицы <b>client_admissions</b> из Supabase: Table Editor → client_admissions → Export → CSV (или JSON).</p>
+    <p class="sub">Этапы в Qoldau не меняются: их ведут сотрудники. В пустые поля студентов переносятся вуз, город, программа и набор. Сначала программа покажет, что будет сделано, и ничего не запишет. Саму Бугмашину перенос не меняет.</p>
+    <div class="row"><label class="btn p upl">Выбрать файл<input type="file" id="bmFile" accept=".csv,.json"></label><span class="sub" id="bmName"></span></div>
+    <div id="bmRes" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    el.style.width = 'min(820px,95vw)'; el.style.maxWidth = '820px';
+    const send = async (commit, create) => {
+      const fdata = new FormData(); fdata.append('file', file); if (commit) fdata.append('commit', '1'); if (create) fdata.append('create', '1');
+      const r = await fetch('/api/admissions/import', { method: 'POST', headers: { 'X-Qoldau': '1' }, body: fdata, credentials: 'same-origin' });
+      const res = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(res.error || 'Не получилось прочитать файл');
+      return res;
+    };
+    $('#bmFile', el).onchange = run(async ev => {
+      file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+      $('#bmName', el).textContent = file.name + ' · читаю…';
+      const r = await send(false).finally(() => { $('#bmName', el).textContent = file.name; });
+      $('#bmRes', el).innerHTML = `<div class="tiles"><div class="tile"><span class="sub">Записей в файле</span><b>${r.total}</b></div><div class="tile ok"><span class="sub">Нашлись в Qoldau</span><b>${r.matched}</b></div>
+        <div class="tile"><span class="sub">Заполнятся пустые поля</span><b>${r.fill}</b></div><div class="tile warn"><span class="sub">Нет в Qoldau</span><b>${r.create}</b></div></div>
+        ${r.create ? `<label class="chk"><input type="checkbox" id="bmCreate"> Завести этих ${r.create} студентов на их этап (сбор документов, подача, виза, вылет или «Учится»): ответственный назначится по очереди, как обычно</label>` : ''}
+        ${r.mismatch.length ? `<details style="margin-top:8px"><summary>Этап в Бугмашине и в Qoldau различается: ${r.mismatch.length}</summary><div class="tablewrap"><table><tr><th>Студент</th><th>В Бугмашине</th><th>В Qoldau</th></tr>${r.mismatch.map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.bm)}</td><td>${esc(m.qoldau)}</td></tr>`).join('')}</table></div><p class="sub">Программа их не двигает: проверь и при необходимости передвинь студента вручную в карточке.</p></details>` : ''}
+        ${r.skipped.length ? `<details style="margin-top:8px"><summary>Не переносятся: ${r.skipped.length}</summary><p class="sub">${r.skipped.map(esc).join('<br>')}</p></details>` : ''}
+        <button class="btn p" id="bmGo" style="margin-top:10px" ${r.fill + r.create ? '' : 'disabled'}>Перенести</button>`;
+      $('#bmGo', el).onclick = run(async () => {
+        $('#bmGo', el).disabled = true;
+        const create = !!($('#bmCreate', el) && $('#bmCreate', el).checked);
+        const res = await send(true, create).catch(err => { $('#bmGo', el).disabled = false; throw err; });
+        close(); toast(`Готово: заполнены данные у ${res.filled}${res.created ? `, заведено студентов ${res.created}` : ''}`);
+        if (S.view === 'admissions') viewAdmissions();
+      });
+    });
+  });
+}
+
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb };
 
 boot();

@@ -20,6 +20,9 @@ type Student struct {
 	FatherName  string          `json:"father_name"`
 	FatherPhone string          `json:"father_phone"`
 	University  string          `json:"university"`
+	City        string          `json:"city"`    // город вуза
+	Program     string          `json:"program"` // программа обучения: языковой, бакалавриат …
+	Intake      string          `json:"intake"`  // набор: «сентябрь 2027»
 	Wish        string          `json:"wish"`
 	Manager     string          `json:"manager"`
 	Kandas      bool            `json:"kandas"`
@@ -58,7 +61,7 @@ type Student struct {
 	Forgotten  bool     `json:"forgotten"` // «забытый клиент»
 }
 
-const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at,price,dir_note`
+const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at,price,dir_note,city,program,intake`
 
 type scanner interface{ Scan(...any) error }
 
@@ -70,7 +73,7 @@ func scanStudent(r scanner) (*Student, error) {
 	var grad sql.NullInt64
 	err := r.Scan(&s.ID, &s.Name, &s.Phone, &s.MotherName, &s.MotherPhone, &s.FatherName, &s.FatherPhone, &s.University, &s.Wish, &s.Manager,
 		&kandas, &minor, &s.Stage, &s.Sub, &owner, &collector, &s.StageSince, &s.Deadline, &checks, &s.InvUniv, &s.InvNo, &s.InvReg, &s.InvPay, &s.InvArr,
-		&s.Flight, &group, &grad, &archived, &s.CreatedAt, &s.UpdatedAt, &s.Price, &s.DirNote)
+		&s.Flight, &group, &grad, &archived, &s.CreatedAt, &s.UpdatedAt, &s.Price, &s.DirNote, &s.City, &s.Program, &s.Intake)
 	if err != nil {
 		return nil, err
 	}
@@ -102,8 +105,8 @@ func scanStudent(r scanner) (*Student, error) {
 // Какие поля студента видит каждая должность. Всё остальное приходит пустым.
 // Директор видит всё. Главный принцип: каждый знает только то, что нужно для его работы.
 var roleFields = map[string][]string{
-	"docs":   {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "wish", "manager"},
-	"apply":  {"phone", "university", "wish", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr"},
+	"docs":   {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "city", "program", "intake", "wish", "manager"},
+	"apply":  {"phone", "university", "city", "program", "intake", "wish", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr"},
 	"visa":   {"phone", "inv_univ", "inv_no", "inv_reg", "inv_arr"},
 	"travel": {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_arr", "flight"},
 	"study":  {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_arr"},
@@ -111,7 +114,7 @@ var roleFields = map[string][]string{
 
 func visibleFields(u *User) []string {
 	if u.IsDirector() {
-		return []string{"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "wish", "manager", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr", "flight", "price", "dir_note"}
+		return []string{"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "city", "program", "intake", "wish", "manager", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr", "flight", "price", "dir_note"}
 	}
 	f := roleFields[u.Role]
 	if f == nil {
@@ -139,6 +142,9 @@ func redact(u *User, s *Student) {
 	clr("father_name", &s.FatherName)
 	clr("father_phone", &s.FatherPhone)
 	clr("university", &s.University)
+	clr("city", &s.City)
+	clr("program", &s.Program)
+	clr("intake", &s.Intake)
 	clr("wish", &s.Wish)
 	clr("manager", &s.Manager)
 	clr("inv_univ", &s.InvUniv)
@@ -573,6 +579,9 @@ type studentIn struct {
 	FatherName  *string `json:"father_name"`
 	FatherPhone *string `json:"father_phone"`
 	University  *string `json:"university"`
+	City        *string `json:"city"`
+	Program     *string `json:"program"`
+	Intake      *string `json:"intake"`
 	Wish        *string `json:"wish"`
 	Manager     *string `json:"manager"`
 	Kandas      *bool   `json:"kandas"`
@@ -658,7 +667,10 @@ func applyStudent(id int64, in *studentIn, u *User, isNew bool) string {
 	set("mother_phone", in.MotherPhone, info)
 	set("father_name", in.FatherName, info)
 	set("father_phone", in.FatherPhone, info)
-	set("university", in.University, info)
+	set("university", in.University, info || inv)
+	set("city", in.City, info || inv)
+	set("program", in.Program, info || inv)
+	set("intake", in.Intake, info || inv)
 	set("wish", in.Wish, info)
 	set("manager", in.Manager, info)
 	if in.Kandas != nil && info {
@@ -1173,7 +1185,7 @@ func hSummary(w http.ResponseWriter, r *http.Request, u *User) {
 		Forgot  int    `json:"forgot"`
 	}
 	var users []*row
-	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND role<>'director' ORDER BY id`)
+	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND role NOT IN ('director','admin') ORDER BY id`)
 	for rows.Next() {
 		x := &row{}
 		rows.Scan(&x.ID, &x.Name, &x.Role)

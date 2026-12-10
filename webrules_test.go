@@ -57,6 +57,27 @@ func TestWaOwn(t *testing.T) {
 	}
 }
 
+func TestGptOwn(t *testing.T) {
+	for u, want := range map[string]bool{
+		"https://chatgpt.com/":                      true,
+		"https://chatgpt.com/c/123":                 true,
+		"https://auth.openai.com/log-in":            true,
+		"https://cdn.oaistatic.com/x.js":            true,
+		"https://accounts.google.com/o/oauth2/auth": true,
+		"blob:https://chatgpt.com/abc":              true,
+		"about:blank":                               true,
+		"https://cucas.cn/":                         false,
+		"https://chatgpt.com.evil.com/":             false,
+		"https://mail.google.com/":                  false,
+		"https://www.google.com/url?q=chatgpt.com":  false,
+		"file:///C:/Qoldau/data/qoldau.db":          false,
+	} {
+		if gptOwn(u) != want {
+			t.Errorf("%s: ждали %v", u, want)
+		}
+	}
+}
+
 func TestWebAddress(t *testing.T) {
 	for in, want := range map[string]string{
 		"":                      "https://www.google.com/",

@@ -172,7 +172,7 @@ func newPaneWindow(parent uintptr) uintptr {
 // ---------- WhatsApp и браузер ----------
 
 type webPane struct {
-	name    string // "wa" или "web"
+	name    string // "wa", "gpt" или "web"
 	host    uintptr
 	ctl, wv *comObj
 	url     string // открыть, когда движок будет готов
@@ -376,6 +376,10 @@ func (h *webHost) setup(p *webPane) {
 			// ссылка из чата: открываем в браузере, WhatsApp остаётся на месте
 			args.call(navArgsPutCancel, 1)
 			h.openInBrowser(u)
+		case p.name == "gpt" && !gptOwn(u):
+			// ссылка из ответа ChatGPT: открываем в браузере (там действуют правила директора)
+			args.call(navArgsPutCancel, 1)
+			h.openInBrowser(u)
 		case p.name == "web" && !webAllowed(u, h.free, h.allow):
 			args.call(navArgsPutCancel, 1)
 			h.emit(p, map[string]any{"blocked": siteHost(u)})
@@ -391,7 +395,7 @@ func (h *webHost) setup(p *webPane) {
 			popup = f.flag(featHasSize) // маленькое окно входа (например «Войти через Google») — пусть откроется само
 			f.release()
 		}
-		if popup && webAllowed(u, h.free, h.allow) {
+		if popup && (webAllowed(u, h.free, h.allow) || p.name == "gpt" && gptOwn(u)) {
 			return
 		}
 		args.call(newWinPutHandled, 1) // новые окна и вкладки — в наш браузер

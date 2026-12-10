@@ -1,6 +1,6 @@
 package main
 
-// Правила для браузера и WhatsApp внутри окна Qoldau (webpane_windows.go): какие сайты можно
+// Правила для браузера, WhatsApp и ChatGPT внутри окна Qoldau (webpane_windows.go): какие сайты можно
 // открывать сотрудникам. Список разрешённых сайтов директор задаёт в настройках (web_allow);
 // пустой список — можно все сайты. На директора правила не действуют.
 
@@ -22,6 +22,16 @@ var waSites = []string{"whatsapp.com", "whatsapp.net"}
 func waOwn(raw string) bool {
 	l := strings.ToLower(raw)
 	return hostIn(siteHost(raw), waSites) || l == "about:blank" || strings.HasPrefix(l, "blob:https://web.whatsapp.com/")
+}
+
+// gptSites: что открывается прямо во вкладке ChatGPT: сам ChatGPT и страницы входа в аккаунт
+// (Google, Microsoft, Apple). Остальные ссылки из ответов ChatGPT идут во встроенный браузер.
+var gptSites = []string{"chatgpt.com", "openai.com", "oaistatic.com", "oaiusercontent.com", "accounts.google.com", "login.live.com", "login.microsoftonline.com", "appleid.apple.com"}
+
+// gptOwn: адрес самого ChatGPT или входа в него.
+func gptOwn(raw string) bool {
+	l := strings.ToLower(raw)
+	return hostIn(siteHost(raw), gptSites) || l == "about:blank" || strings.HasPrefix(l, "blob:https://chatgpt.com/")
 }
 
 // hostIn: сайт из списка или его поддомен (mail.google.com входит в google.com).
@@ -75,7 +85,7 @@ func webAddress(s string) string {
 	return "https://www.google.com/search?q=" + url.QueryEscape(s)
 }
 
-var webHome = map[string]string{"wa": "https://web.whatsapp.com/", "web": "https://www.google.com/"}
+var webHome = map[string]string{"wa": "https://web.whatsapp.com/", "gpt": "https://chatgpt.com/", "web": "https://www.google.com/"}
 
 // normSites: «сайты по одному в строке» (можно через запятую, с http:// и www.) → список имён сайтов.
 // bad — то, что на сайт не похоже (например, написано кириллицей).

@@ -361,7 +361,7 @@ func computePay(uid int64, month string) *Pay {
 func hPayroll(w http.ResponseWriter, r *http.Request, u *User) {
 	m := r.URL.Query().Get("month")
 	var ids []int64
-	rows, _ := db.Query(`SELECT id FROM users WHERE role NOT IN ('director','pending') ORDER BY active DESC, id`)
+	rows, _ := db.Query(`SELECT id FROM users WHERE role NOT IN ('director','admin','pending') ORDER BY active DESC, id`)
 	for rows.Next() {
 		var id int64
 		rows.Scan(&id)
@@ -437,7 +437,7 @@ func presenceOn(day string) []map[string]any {
 		name, role string
 	}
 	var us []urow
-	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND role<>'director' ORDER BY id`)
+	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND role NOT IN ('director','admin') ORDER BY id`)
 	for rows.Next() {
 		var x urow
 		rows.Scan(&x.id, &x.name, &x.role)

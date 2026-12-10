@@ -147,7 +147,8 @@ func findDB(v any, depth int) map[string]any {
 	return nil
 }
 
-func parseBugmashina(data []byte) ([]bmSale, map[string]string, error) {
+// bmState читает выгрузку app_state (JSON или CSV со столбцом data) и находит в ней состояние Бугмашины.
+func bmState(data []byte) (map[string]any, error) {
 	data = bytes.TrimPrefix(bytes.TrimSpace(data), []byte{0xEF, 0xBB, 0xBF})
 	data = bytes.TrimSpace(data)
 	var root any
@@ -155,7 +156,7 @@ func parseBugmashina(data []byte) ([]bmSale, map[string]string, error) {
 		d := json.NewDecoder(bytes.NewReader(data))
 		d.UseNumber()
 		if err := d.Decode(&root); err != nil {
-			return nil, nil, errors.New("файл похож на JSON, но прочитать его не получилось: " + err.Error())
+			return nil, errors.New("файл похож на JSON, но прочитать его не получилось: " + err.Error())
 		}
 	} else { // CSV: ищем столбец data
 		rd := csv.NewReader(bytes.NewReader(data))
@@ -165,7 +166,7 @@ func parseBugmashina(data []byte) ([]bmSale, map[string]string, error) {
 		}
 		rows, err := rd.ReadAll()
 		if err != nil || len(rows) < 2 {
-			return nil, nil, errNoSales
+			return nil, errNoSales
 		}
 		col := -1
 		for i, h := range rows[0] {
@@ -174,7 +175,7 @@ func parseBugmashina(data []byte) ([]bmSale, map[string]string, error) {
 			}
 		}
 		if col < 0 {
-			return nil, nil, errNoSales
+			return nil, errNoSales
 		}
 		arr := []any{}
 		for _, r := range rows[1:] {
@@ -189,7 +190,15 @@ func parseBugmashina(data []byte) ([]bmSale, map[string]string, error) {
 	}
 	m := findDB(root, 0)
 	if m == nil {
-		return nil, nil, errNoSales
+		return nil, errNoSales
+	}
+	return m, nil
+}
+
+func parseBugmashina(data []byte) ([]bmSale, map[string]string, error) {
+	m, err := bmState(data)
+	if err != nil {
+		return nil, nil, err
 	}
 	b, _ := json.Marshal(m["sales"])
 	var sales []bmSale
