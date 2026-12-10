@@ -184,18 +184,51 @@ function navItems() {
   return n;
 }
 
+// значки меню слева (рисуются линией, цвет берут от текста)
+const NAV_ICON = {
+  summary: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  all: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z', mine: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
+  collected: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
+  time: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', mytime: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  groups: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
+  archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+  partners: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
+  users: 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  audit: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  stats: 'M3 3v18h18M7 15l4-4 3 3 5-6',
+};
+const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k] || ''}"/></svg>`;
+// красные счётчики в меню: разделы сами обновляют своё число, когда загружают данные
+S.badges = {};
+function navBadge(k) {
+  const n = k === 'mine' ? S.returns.filter(x => x.incoming).length + (S.badges.mine || 0) : (S.badges[k] || 0);
+  return n ? `<span class="cnt">${n}</span>` : '';
+}
+function drawNav() {
+  const nav = $('#nav'); if (!nav) return;
+  nav.innerHTML = navItems().map(([k, t]) => `<button data-nav="${k}" class="${S.view === k ? 'on' : ''}"><span class="nl">${navIcon(k)}<span>${t}</span></span>${navBadge(k)}</button>`).join('');
+  $$('[data-nav]', nav).forEach(b => b.onclick = () => { S.view = b.dataset.nav; S.flt = 'all'; S.q = ''; render(); });
+}
+const setBadge = (k, n) => { if ((S.badges[k] || 0) !== n) { S.badges[k] = n; drawNav(); } };
+const initials = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+
 function render() {
   const isDir = S.me.role === 'director';
-  const inc = S.returns.filter(x => x.incoming).length;
-  $('#app').innerHTML = `<header class="top"><span class="logo">Qoldau</span>
-    <nav class="nav">${navItems().map(([k, t]) => `<button data-nav="${k}" class="${S.view === k ? 'on' : ''}">${t}${k === 'mine' && inc ? `<span class="badge">${inc}</span>` : ''}</button>`).join('')}</nav>
+  const title = (navItems().find(([k]) => k === S.view) || [])[1] || '';
+  $('#app').innerHTML = `<div class="shell"><aside class="side">
+      <div class="brand"><span class="bico">Q</span><span><b>Qoldau</b><small>Отдел исполнения</small></span></div>
+      <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
+      <div class="sfoot">${isDir ? 'Директор · полный доступ' : `${esc(S.meta.roles[S.me.role] || '')}<br>Видишь только своих студентов`}</div></aside>
+    <div class="mainw"><header class="top"><div class="crumb">${esc(title)}</div>
     <div class="who">${isDir ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span>`}
       <span style="position:relative">${themeButton()}</span>
-      <span style="position:relative"><button class="btn" id="meBtn">${esc(S.me.name)} ▾</button></span></div></header>
-    <main class="main" id="main"><p class="sub">Загрузка…</p></main>`;
-  $$('[data-nav]').forEach(b => b.onclick = () => { S.view = b.dataset.nav; S.flt = 'all'; S.q = ''; render(); });
+      <span style="position:relative"><button class="btn me" id="meBtn"><span class="av">${esc(initials(S.me.name))}</span>${esc(S.me.name)} ▾</button></span></div></header>
+    <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
+  drawNav();
   bindThemeButton();
-  $('#meBtn').onclick = e => menu(e.target, [...(S.me.role === 'director' ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  $('#meBtn').onclick = e => menu(e.currentTarget, [...(S.me.role === 'director' ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#awayBtn')) $('#awayBtn').onclick = e => menu(e.target, Object.entries(S.meta.away).map(([k, t]) => [t + (k === 'wc' ? ` (до ${S.meta.limits.wc} мин)` : k === 'brk' ? ` (осталось ${Math.max(0, S.meta.limits.brk - (S.status?.break_used || 0))} мин)` : ''), run(() => goAway(k))]));
   renderAwayOverlay();
   const v = VIEWS[S.view] || VIEWS[isDir ? 'summary' : 'mine'];
@@ -377,6 +410,7 @@ async function viewMine() {
   S.returns = rets;
   const role = S.me.role, stage = S.meta.stageRole.indexOf(role);
   const cols = S.meta.cols[stage];
+  setBadge('mine', list.filter(fltFn.bad).length);
   const draw = () => {
     const L = applyFilters(list).sort((a, b) => urgency(a) - urgency(b) || b.id - a.id);
     const inc = rets.filter(r => r.incoming), out = rets.filter(r => r.mine);
@@ -449,15 +483,17 @@ async function viewCollected() {
 }
 
 // ---------- карточка студента ----------
+// Карточка открывается отдельным окном: слева коротко о студенте, справа вкладки.
 async function openStudent(id) {
+  if (S.open !== id) { S.tab = ''; S.cpos = null; }
   S.open = id;
   let ov = $('.ov');
   if (!ov) {
     ov = document.createElement('div');
     ov.className = 'ov';
-    ov.innerHTML = '<div class="drawer"><div class="db"><p class="sub">Загрузка…</p></div></div>';
+    ov.innerHTML = '<div class="cwin" role="dialog" aria-label="Карточка студента"><div class="ctb"><div class="t"><span class="ico"></span>Карточка студента</div></div><p class="sub" style="padding:18px">Загрузка…</p></div>';
     document.body.appendChild(ov);
-    ov.addEventListener('click', e => { if (e.target === ov) closeStudent(); });
+    ov.addEventListener('mousedown', e => { if (e.target === ov) closeStudent(); });
   }
   const d = await api('GET', '/api/students/' + id).catch(e => { toast(e.message, true); closeStudent(); });
   if (!d) return;
@@ -586,7 +622,7 @@ function drawCard() {
       const cols = S.meta.cols[1];
       const ck = S.meta.checks.filter(c => c.stage === 1 && c.key !== 'achk');
       let body = '';
-      if (s.sub === 0) body = `<p>Посмотри документы во вкладке «Все документы» ниже и возьми студента в работу.</p><button class="btn p" data-sub="1">Взять в работу</button>`;
+      if (s.sub === 0) body = `<p>Посмотри документы во вкладке «Документы» и возьми студента в работу.</p><button class="btn p" data-sub="1">Взять в работу</button>`;
       else if (s.sub === 1) body = `<p>Подготовь и отправь заявки в основной вуз <b>${esc(s.university || '—')}</b> и запасной (если есть).</p>
         ${ck.map(c => `<label class="chk"><input type="checkbox" data-ck="${c.key}" ${s.checks[c.key] ? 'checked' : ''}> ${esc(c.title)}</label>`).join('')}
         <div class="row" style="margin-top:10px"><button class="btn p" data-sub="2" ${ck.every(c => s.checks[c.key]) ? '' : 'disabled'}>Подала документы в вузы</button></div>
@@ -599,7 +635,7 @@ function drawCard() {
         ${s.sub > 0 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-sub="${s.sub - 1}">← Назад в «${esc(cols[s.sub - 1].title)}»</button></div>` : ''}`;
     } else if (stage === 2) {
       const cols = S.meta.cols[2];
-      const hints = ['Проверь приглашение и JW202 во вкладке «Все документы» и возьми студента в работу.', 'Собери то, чего не хватает для визы: анкета, фото, запись.', 'Анкета подана онлайн. Когда назначат дату, переходи к офлайн-подаче.', 'Документы сданы в визовый центр. Ждём визу.', 'Загрузи скан визы, проверь данные и отправь дальше.'];
+      const hints = ['Проверь приглашение и JW202 во вкладке «Документы» и возьми студента в работу.', 'Собери то, чего не хватает для визы: анкета, фото, запись.', 'Анкета подана онлайн. Когда назначат дату, переходи к офлайн-подаче.', 'Документы сданы в визовый центр. Ждём визу.', 'Загрузи скан визы, проверь данные и отправь дальше.'];
       work = `<h2>Виза</h2><div class="steps">${cols.map((c, i) => `<span class="${i === s.sub ? 'on' : i < s.sub ? 'done' : ''}">${esc(c.title)}</span>`).join('')}</div>
         <p>${hints[s.sub] || ''}</p>${invView(s)}
         ${docBlock(d, ['v0', 'v1', 'v2', 'v3', 'v4', 'vx'], true, { markNeed: s.sub === 4 })}
@@ -637,25 +673,56 @@ function drawCard() {
       <p class="sub" style="margin:6px 0 0">Сейчас: ${esc(S.meta.stages[stage])} · ${esc(d.owner_name)} · на этапе ${since(s.days)}${s.deadline ? ' · срок ' + fd(s.deadline) : ''}</p></div>` : '';
 
   const allKeys = S.meta.slots.map(x => x.key).filter(k => d.docs.some(x => x.slot === k) || (slot(k).stage === 0 && (!slot(k).cond || s[slot(k).cond])));
-  const html = `<div class="dh"><div><h1>${esc(s.name)}</h1><div class="sub">${[s.inv_univ || s.university, s.phone].filter(Boolean).map(esc).join(' · ')}</div>
-      <div class="row" style="margin-top:4px">${!s.archived && (isDir || s.owner_id === me.id) ? `<span class="tag">${isDir ? 'на этапе' : 'у тебя'} ${since(s.days)}</span>` : ''}${s.owner_id === me.id || isDir ? dlTag(s) : ''}${s.ret_pending ? '<span class="tag warn">ждёт ответа на возврат</span>' : ''}</div></div>
-      <button class="btn" id="closeCard">✕ Закрыть</button></div>
-    <div class="db">${dirCtl}${work}${actions}
-      <h2>Данные студента и родителей</h2>
-      ${canInfo ? `<form id="infoF" class="panel">${studentFields(s, false)}<div class="row" style="margin-top:10px"><button class="btn">Сохранить данные</button></div></form>`
-      : `<div class="panel grid2">${[['phone', 'Телефон студента', s.phone], ['mother_phone', 'Мама', s.mother_name + (s.mother_phone ? ', ' + s.mother_phone : '')], ['father_phone', 'Отец', s.father_name + (s.father_phone ? ', ' + s.father_phone : '')], ['university', 'Вуз (пожелание)', s.university], ['wish', 'Пожелание', s.wish], ['manager', 'Продажник', s.manager]].filter(([k]) => (d.fields || []).includes(k)).map(([, a, b]) => `<div><span class="sub">${a}</span><br>${esc(b || '—')}</div>`).join('')}</div>`}
-      ${!asOwner || stage !== 1 ? (s.inv_no || s.inv_univ ? `<h2>Приглашение</h2>${invView(s)}` : '') : ''}
-      <h2>Все документы</h2><div class="panel">${docBlock(d, allKeys, false) || '<p class="sub">Документов пока нет</p>'}</div>
-      <h2>Комментарии</h2><div class="panel">${d.comments.map(c => `<div class="cm"><span class="sub">${esc(c.who)} · ${fdt(c.at)}</span><p>${esc(c.text)}</p></div>`).join('') || '<p class="sub">Пока нет комментариев</p>'}
-        <form id="cmF" style="margin-top:10px"><textarea name="t" placeholder="Написать комментарий для коллег"></textarea><button class="btn" style="margin-top:6px">Отправить</button></form></div>
-      ${isDir && d.history ? `<h2>История</h2><div class="panel">${d.history.map(h => `<div class="cm"><span class="sub">${fdt(h.at)} · ${esc(h.who)}</span><p>${esc(h.text)}</p></div>`).join('') || '<p class="sub">Пусто</p>'}</div>` : ''}
-    </div>`;
-  const dr = $('.ov .drawer');
-  const scroll = dr.scrollTop;
+  const hasInv = !!(s.inv_no || s.inv_univ || s.inv_arr);
+
+  // вкладки: содержимое всех вкладок в окне сразу, видна одна (формы не теряют введённое при переключении)
+  const tabs = [];
+  if (dirCtl || work || actions) tabs.push(['work', isDir ? 'Этап' : S.meta.stages[stage], `${dirCtl}${work}${actions}`]);
+  tabs.push(['info', 'Студент и родители', canInfo ? `<form id="infoF" class="panel">${studentFields(s, false)}<div class="row" style="margin-top:10px"><button class="btn">Сохранить данные</button></div></form>`
+    : `<div class="panel grid2">${[['phone', 'Телефон студента', s.phone], ['mother_phone', 'Мама', s.mother_name + (s.mother_phone ? ', ' + s.mother_phone : '')], ['father_phone', 'Отец', s.father_name + (s.father_phone ? ', ' + s.father_phone : '')], ['university', 'Вуз (пожелание)', s.university], ['wish', 'Пожелание', s.wish], ['manager', 'Продажник', s.manager]].filter(([k]) => (d.fields || []).includes(k)).map(([, a, b]) => `<div><span class="sub">${a}</span><br>${esc(b || '—')}</div>`).join('') || '<p class="sub">Данные студента тебе не видны</p>'}</div>`]);
+  if (hasInv && !(asOwner && stage === 1)) tabs.push(['inv', 'Приглашение', invView(s)]);
+  tabs.push(['docs', 'Документы', `<div class="panel">${docBlock(d, allKeys, false) || '<p class="sub">Документов пока нет</p>'}</div>`]);
+  tabs.push(['notes', `Комментарии${d.comments.length ? ` <span class="tn">${d.comments.length}</span>` : ''}`, `<form id="cmF" style="margin:6px 0 12px"><textarea name="t" placeholder="Что сделано по студенту, что дальше: увидят коллеги"></textarea><button class="btn" style="margin-top:6px">Отправить</button></form>
+    ${d.comments.map(c => `<div class="cm"><span class="sub">${esc(c.who)} · ${fdt(c.at)}</span><p>${esc(c.text)}</p></div>`).join('') || '<p class="sub">Пока нет комментариев</p>'}`]);
+  if (isDir && d.history) tabs.push(['hist', 'История', d.history.map(h => `<div class="cm"><span class="sub">${fdt(h.at)} · ${esc(h.who)}</span><p>${esc(h.text)}</p></div>`).join('') || '<p class="sub">Пусто</p>']);
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
+
+  // слева: главное о студенте и, у директора, путь по этапам
+  const info = [['Телефон', s.phone], ['Вуз', s.inv_univ || s.university], ['Продажник', s.manager],
+    ...(isDir ? [['Сейчас ведёт', d.owner_name], ['Сумма договора', s.price ? money(s.price) : ''], ['Заезд', fd(s.inv_arr)], ['Группа вылета', d.group]] : [])].filter(([, v]) => v);
+  const path = isDir && !s.archived ? `<b>Путь студента</b><div class="path">${S.meta.stages.map((t, i) => `<div class="${i < stage ? 'd' : i === stage ? 'c' : 'f'}"><span>${i < stage ? '✓ ' : ''}${esc(t)}</span><span>${i === stage ? since(s.days) : ''}</span></div>`).join('')}</div>` : '';
+  const html = `<div class="ctb" id="ctb"><div class="t"><span class="ico"></span>Карточка студента — ${esc(s.name)}</div><button id="closeCard" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></div>
+    <div class="cbody"><div class="info"><h1>${esc(s.name)}</h1>
+      <div class="row" style="margin-top:6px">${s.archived ? '<span class="tag">в архиве</span>' : ''}${!s.archived && (isDir || s.owner_id === me.id) ? `<span class="tag">${isDir ? 'на этапе' : 'у тебя'} ${since(s.days)}</span>` : ''}${s.owner_id === me.id || isDir ? dlTag(s) : ''}${s.ret_pending ? '<span class="tag warn">ждёт ответа на возврат</span>' : ''}</div>
+      <dl>${info.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${path}</div>
+    <div class="cright"><div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="pane">${tabs.map(([k, , body]) => `<div class="tp" data-tp="${k}" ${S.tab === k ? '' : 'hidden'}>${body}</div>`).join('')}</div></div></div>`;
+  const dr = $('.ov .cwin');
+  const pane = $('.pane', dr), scroll = pane ? pane.scrollTop : 0;
   dr.innerHTML = html;
-  dr.scrollTop = scroll;
+  $('.pane', dr).scrollTop = scroll;
+  if (S.cpos) dr.style.transform = `translate(${S.cpos.x}px,${S.cpos.y}px)`;
   if (s.ret_pending) $$('[data-sub]', dr).forEach(b => { b.disabled = true; b.title = 'Ждём ответа на возврат'; });
+  $$('[data-tab]', dr).forEach(b => b.onclick = () => {
+    S.tab = b.dataset.tab;
+    $$('[data-tab]', dr).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); });
+    $$('[data-tp]', dr).forEach(x => { x.hidden = x.dataset.tp !== S.tab; });
+    $('.pane', dr).scrollTop = 0;
+  });
+  dragWindow(dr, $('#ctb', dr));
   bindCard(dr);
+}
+
+// окно карточки можно сдвинуть за заголовок, как обычное окно Windows
+function dragWindow(win, bar) {
+  bar.onmousedown = e => {
+    if (e.button !== 0 || e.target.closest('button') || matchMedia('(max-width:900px)').matches) return;
+    e.preventDefault();
+    const p0 = S.cpos || { x: 0, y: 0 }, x0 = e.clientX, y0 = e.clientY;
+    const mv = ev => { S.cpos = { x: p0.x + ev.clientX - x0, y: Math.max(-20, p0.y + ev.clientY - y0) }; win.style.transform = `translate(${S.cpos.x}px,${S.cpos.y}px)`; };
+    const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+  };
 }
 
 function invForm(s, editable) {
@@ -705,7 +772,7 @@ function bindCard(dr) {
     $('#rf', el).onsubmit = run(async e => { e.preventDefault(); const r = await api('POST', `/api/students/${id}/return`, { reason: e.target.r.value }); close(); await reload('Запрос отправлен: ' + r.to); });
   });
   if ($('#infoF', dr)) $('#infoF', dr).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/students/' + id, readStudentForm(e.target)); await reload('Данные сохранены'); });
-  $('#cmF', dr).onsubmit = run(async e => { e.preventDefault(); const t = e.target.t.value.trim(); if (!t) return; await api('POST', `/api/students/${id}/comments`, { text: t }); await reload(); });
+  if ($('#cmF', dr)) $('#cmF', dr).onsubmit = run(async e => { e.preventDefault(); const t = e.target.t.value.trim(); if (!t) return; await api('POST', `/api/students/${id}/comments`, { text: t }); await reload(); });
   // директор
   const fillSub = () => { const st = +$('#mvStage', dr).value, cols = S.meta.cols[st] || [{ title: '—' }]; $('#mvSub', dr).innerHTML = cols.map((c, i) => `<option value="${i}" ${st === s.stage && i === s.sub ? 'selected' : ''}>${esc(c.title)}</option>`).join(''); };
   if ($('#mvStage', dr)) {
@@ -752,14 +819,46 @@ async function viewAll() {
     const users = S.meta.users.filter(u => u.role !== 'director');
     $('#main').innerHTML = `<div class="bar"><div><h1>Цепочка: у кого сейчас каждый студент</h1><p class="sub">${L.length} студентов · ${L.filter(fltFn.bad).length} с просроченным сроком</p></div>
       <div class="row"><button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button><select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
-      <div class="kb">${S.meta.stages.map((t, i) => { const C = L.filter(s => s.stage === i); return `<div class="col"><h3><span>${t}<small>${users.some(u => u.role === S.meta.stageRole[i] && u.active) ? '' : '<span style="color:var(--bad)">нет сотрудника на этой должности</span>'}</small></span><span>${C.length}</span></h3>
+      <p class="sub" style="margin:-4px 0 10px">Нажми на карточку, чтобы открыть, или перетащи её мышкой на другой этап.</p>
+      <div class="kb">${S.meta.stages.map((t, i) => { const C = L.filter(s => s.stage === i); return `<div class="col" data-col="${i}"><h3><span>${t}<small>${users.some(u => u.role === S.meta.stageRole[i] && u.active) ? '' : '<span style="color:var(--bad)">нет сотрудника на этой должности</span>'}</small></span><span>${C.length}</span></h3>
         ${C.map(s => studentCard(s, { owner: true, stageText: `${i === 4 ? 'учится' : 'на этапе'} ${since(s.days)}` })).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`;
     bindFilters(draw); bindOpen();
     $('#addSt').onclick = () => addStudentForm();
     $('#impBtn').onclick = () => importDialog();
     $('#ownF').onchange = e => { S.ownerFlt = e.target.value; draw(); };
+    // перетаскивание карточки на другой этап (с подтверждением)
+    $$('.kb .card[data-open]').forEach(c => {
+      c.draggable = true;
+      c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.open); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); };
+      c.ondragend = () => { c.classList.remove('dragging'); $$('.col.over').forEach(x => x.classList.remove('over')); };
+    });
+    $$('.kb .col[data-col]').forEach(col => {
+      col.ondragover = e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; col.classList.add('over'); };
+      col.ondragleave = e => { if (!col.contains(e.relatedTarget)) col.classList.remove('over'); };
+      col.ondrop = e => {
+        e.preventDefault(); col.classList.remove('over');
+        const s = list.find(x => x.id === +e.dataTransfer.getData('text/plain')), st = +col.dataset.col;
+        if (s && s.stage !== st) moveDialog(s, st);
+      };
+    });
   };
+  setBadge('all', list.filter(fltFn.bad).length);
   draw();
+}
+
+function moveDialog(s, st) {
+  const cands = S.meta.users.filter(u => u.active && u.role !== 'director');
+  const def = cands.find(u => u.role === S.meta.stageRole[st]);
+  modal(`<h2>Перенести на этап «${esc(S.meta.stages[st])}»?</h2>
+    <p><b>${esc(s.name)}</b> сейчас на этапе «${esc(S.meta.stages[s.stage])}». При переносе чек-листы и документы этапа не проверяются, поэтому переноси, только если студент правда уже там.</p>
+    <label class="f">Ответственный<select id="mvO"><option value="">не назначен</option>${cands.map(u => `<option value="${u.id}" ${def && u.id === def.id ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select></label>
+    <div class="row" style="margin-top:12px"><button class="btn p" id="mvY">Перенести</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    $('#mvY', el).onclick = run(async () => {
+      const o = $('#mvO', el).value;
+      await api('POST', `/api/students/${s.id}/move`, { stage: st, sub: 0, owner_id: o ? +o : null });
+      close(); toast(`${s.name}: «${S.meta.stages[st]}»`); render();
+    });
+  });
 }
 
 async function viewArchive() {
@@ -772,10 +871,21 @@ async function viewArchive() {
 
 // ---------- директор: сводка ----------
 async function viewSummary() {
-  const [d, rets] = await Promise.all([api('GET', '/api/summary'), api('GET', '/api/returns')]);
+  const [d, rets, list] = await Promise.all([api('GET', '/api/summary'), api('GET', '/api/returns'), api('GET', '/api/students')]);
   const b = d.backup;
   const bOld = !b.last || (Date.now() - new Date(b.last.replace(' ', 'T'))) > 48 * 3600e3;
-  $('#main').innerHTML = `<h1>Сводка</h1><p class="sub">${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+  // главные цифры дня
+  const late = list.filter(fltFn.bad).sort((a, x) => a.days_left - x.days_left);
+  const weekAgo = (() => { const t = new Date(Date.now() - 7 * 864e5); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; })();
+  const work = list.filter(s => s.stage < 4).length, soon = list.filter(fltFn.soon).length;
+  const fresh = list.filter(s => (s.created_at || '').slice(0, 10) >= weekAgo).length;
+  const by = S.meta.stages.map((t, i) => d.stages[i] || 0), mx = Math.max(1, ...by);
+  const urow = Object.fromEntries(d.users.map(u => [u.id, u]));
+  const hour = new Date().getHours();
+  setBadge('all', late.length); setBadge('users', d.pending_users || 0);
+  $('#main').innerHTML = `<div class="bar"><div><h1>${hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'}! Вот что происходит сегодня</h1>
+      <p class="sub">${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })} · данные на ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}</p></div>
+      <button class="btn p" data-go="all">Открыть цепочку</button></div>
     ${b.error ? `<div class="banner bad"><b>Резервная копия не сделана.</b> ${esc(b.error)}. Проверь папку в «Настройках».</div>` : bOld ? `<div class="banner warn">Последняя резервная копия: ${b.last ? fdt(b.last) : 'ещё не было'}. Зайди в «Настройки» и нажми «Сделать копию сейчас».</div>` : ''}
     ${b.key_error ? `<div class="banner bad"><b>Документы не открываются.</b> ${esc(b.key_error)}</div>` : !b.key_saved ? `<div class="banner warn">Запиши ключ шифрования документов на бумагу: без него документы не восстановить. <a href="#" id="goKey">Открыть «Настройки»</a></div>` : ''}
     ${b.error2 ? `<div class="banner warn"><b>Вторая копия не сделана.</b> ${esc(b.error2)}</div>` : ''}
@@ -784,13 +894,27 @@ async function viewSummary() {
     ${d.unassigned ? `<div class="banner warn">${d.unassigned} студентов без ответственного. Открой «Студенты» и назначь.</div>` : ''}
     ${rets.length ? `<div class="banner">Запросы на возврат: ${rets.map(r => `<a href="#" data-open="${r.student_id}">${esc(r.student)}</a> (${esc(r.from)} → ${esc(r.to)})`).join(', ')}</div>` : ''}
     ${d.forgotten.length ? `<div class="banner bad"><b>Забытые клиенты: ${d.forgotten.length}.</b> По ним ${d.forgot_days}+ рабочих дней ничего не делали.<br>${d.forgotten.slice(0, 12).map(f => `<a href="#" data-open="${f.id}">${esc(f.name)}</a> <span class="sub">(${esc(f.owner)}, ${days(f.idle)})</span>`).join(', ')}${d.forgotten.length > 12 ? ` и ещё ${d.forgotten.length - 12}. Фильтр «Забытые» в «Студентах».` : ''}</div>` : ''}
-    <div class="tiles">${S.meta.stages.map((t, i) => `<div class="tile"><span class="sub">${t}</span><b>${d.stages[i]}</b></div>`).join('')}<div class="tile"><span class="sub">В архиве</span><b>${d.archived}</b></div></div>
-    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr));align-items:start">
-    <div><h2>Кто сейчас на работе</h2><div class="tablewrap"><table><tr><th>Сотрудник</th><th>Пришёл</th><th>Сейчас</th></tr>
-      ${d.presence.map(p => `<tr><td>${ulabel(p)}</td><td>${p.came ? ft(p.came) + (p.late ? ' <span class="tag bad">опоздал</span>' : '') : '—'}</td><td><span class="dot ${p.status}"></span>${esc(p.status_text)}</td></tr>`).join('')}</table></div></div>
-    <div><h2>Нагрузка и сроки</h2><div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Студентов</th><th class="n">Просрочено</th><th class="n">Срок ≤3 дн</th><th class="n">Забытые</th></tr>
-      ${d.users.map(u => `<tr><td>${ulabel(u)}</td><td class="n">${u.total}</td><td class="n">${u.overdue ? `<span class="tag bad">${u.overdue}</span>` : 0}</td><td class="n">${u.soon ? `<span class="tag warn">${u.soon}</span>` : 0}</td><td class="n">${u.forgot ? `<span class="tag bad">${u.forgot}</span>` : 0}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Сотрудников пока нет. Они регистрируются сами на странице входа, ты подтверждаешь в «Сотрудниках».</td></tr>'}</table></div></div></div>`;
+    <div class="tiles">
+      <div class="tile"><span class="sub">Студентов в работе</span><b>${work}</b></div>
+      <div class="tile ${late.length ? 'bad' : ''}"><span class="sub">Просрочили срок</span><b>${late.length}</b></div>
+      <div class="tile ${soon ? 'warn' : ''}"><span class="sub">Срок в ближайшие 3 дня</span><b>${soon}</b></div>
+      <div class="tile"><span class="sub">Новых за неделю</span><b>${fresh}</b></div>
+      <div class="tile ok"><span class="sub">Уже учатся в Китае</span><b>${by[4] || 0}</b></div>
+      <div class="tile"><span class="sub">В архиве</span><b>${d.archived}</b></div></div>
+    <div class="cols2">
+      <section><h2>Сколько студентов на каждом этапе</h2>${S.meta.stages.map((t, i) => `<button class="hrow" data-go="all"><span>${esc(t)}</span><span class="hbar"><i style="width:${by[i] / mx * 100}%;${i === 4 ? 'background:var(--ok)' : ''}"></i></span><b class="n">${by[i]}</b></button>`).join('')}</section>
+      <section><h2>Сотрудники сейчас</h2>${d.presence.map(p => { const u = urow[p.id] || {}; return `<button class="hrow wide" data-go="time"><span>${ulabel(p)}<br><span class="sub"><span class="dot ${p.status}"></span>${esc(p.status_text)}${p.came ? ` · пришёл ${ft(p.came)}` : ''}${p.late ? ' · <span style="color:var(--bad)">опоздал</span>' : ''}</span></span>
+        <span class="sub">${u.total || 0} студ. ${u.overdue ? `<span class="tag bad">${u.overdue} просроч.</span>` : ''} ${u.soon ? `<span class="tag warn">${u.soon} срок ≤3 дн</span>` : ''} ${u.forgot ? `<span class="tag bad">${u.forgot} забыт.</span>` : ''}</span><b class="n">→</b></button>`; }).join('') || '<p class="sub">Сотрудников пока нет. Они регистрируются сами на странице входа, ты подтверждаешь в «Сотрудниках».</p>'}</section>
+    </div>
+    <div class="cols2">
+      <section><h2>Требуют внимания сейчас</h2>${late.slice(0, 8).map(s => `<div class="alrt" data-open="${s.id}" tabindex="0"><span class="pulse"></span><div><b>${esc(s.name)}</b><div class="sub">${esc(S.meta.stages[s.stage])} · ${esc((S.meta.users.find(u => u.id === s.owner_id) || {}).name || uname(s.owner_id))}</div></div>${dlTag(s)}</div>`).join('') || '<p class="sub">Просрочек нет</p>'}
+        ${late.length > 8 ? `<button class="btn" data-go="all" data-flt-go="bad" style="margin-top:8px">Все просрочки (${late.length})</button>` : ''}</section>
+      <section><h2>Цепочка исполнения</h2>${S.meta.stages.map((t, i) => { const role = S.meta.stageRole[i], us = S.meta.users.filter(u => u.active && u.role === role), n = list.filter(s => s.stage === i), bad = n.filter(fltFn.bad).length;
+        return `<button class="hrow wide" data-go="all"><span><b>${us.length ? us.map(u => esc(u.name)).join(', ') : '<span style="color:var(--bad)">нет сотрудника</span>'}</b><br><span class="sub">${esc(t)}</span></span><span class="sub">${n.length} студ. ${bad ? `<span class="tag bad">${bad} просроч.</span>` : ''}</span><b class="n">${i < 4 ? '↓' : ''}</b></button>`; }).join('')}</section>
+    </div>`;
   bindOpen();
+  $$('.alrt[data-open]').forEach(a => a.onkeydown = e => { if (e.key === 'Enter') openStudent(+a.dataset.open); });
+  $$('[data-go]').forEach(x => x.onclick = () => { S.view = x.dataset.go; S.flt = x.dataset.fltGo || 'all'; S.q = ''; render(); });
   if ($('#goKey')) $('#goKey').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUpd')) $('#goUpd').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUsers')) $('#goUsers').onclick = e => { e.preventDefault(); S.view = 'users'; render(); };
