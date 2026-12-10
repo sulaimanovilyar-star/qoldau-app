@@ -60,6 +60,40 @@ function toast(msg, err) {
 }
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
 
+// ---------- оформление: день, ночь, защита глаз ----------
+// Выбор хранится в браузере этого компьютера, у каждого сотрудника свой.
+const THEMES = [['day', 'День'], ['night', 'Ночь'], ['eye', 'Защита глаз'], ['auto', 'Как в Windows']];
+const THEME_ICON = {
+  day: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  night: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>',
+};
+function getTheme() {
+  let t = 'auto';
+  try { t = localStorage.getItem('qoldau-theme') || 'auto'; } catch (e) { }
+  return THEME_ICON[t] ? t : 'auto';
+}
+function applyTheme(t) {
+  if (t === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+}
+function themeButton() {
+  const t = getTheme(), name = THEMES.find(x => x[0] === t)[1];
+  return `<button class="btn ic" id="themeBtn" title="Оформление: ${name}" aria-label="Оформление: ${name}">${THEME_ICON[t]}</button>`;
+}
+function setTheme(t) {
+  try { localStorage.setItem('qoldau-theme', t); } catch (e) { }
+  applyTheme(t);
+  const b = $('#themeBtn');
+  if (b) { b.parentElement.innerHTML = themeButton(); bindThemeButton(); }
+}
+function bindThemeButton() {
+  const b = $('#themeBtn');
+  if (b) b.onclick = () => { const cur = getTheme(); menu(b, THEMES.map(([k, t]) => [(k === cur ? '✓ ' : '') + t, () => setTheme(k)])); };
+}
+applyTheme(getTheme());
+
 // ---------- запуск ----------
 async function boot() {
   const st = await api('GET', '/api/state').catch(e => ({ error: e.message }));
@@ -148,9 +182,11 @@ function render() {
   $('#app').innerHTML = `<header class="top"><span class="logo">Qoldau</span>
     <nav class="nav">${navItems().map(([k, t]) => `<button data-nav="${k}" class="${S.view === k ? 'on' : ''}">${t}${k === 'mine' && inc ? `<span class="badge">${inc}</span>` : ''}</button>`).join('')}</nav>
     <div class="who">${isDir ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span>`}
+      <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn" id="meBtn">${esc(S.me.name)} ▾</button></span></div></header>
     <main class="main" id="main"><p class="sub">Загрузка…</p></main>`;
   $$('[data-nav]').forEach(b => b.onclick = () => { S.view = b.dataset.nav; S.flt = 'all'; S.q = ''; render(); });
+  bindThemeButton();
   $('#meBtn').onclick = e => menu(e.target, [['Сменить пароль', changePassword], ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#awayBtn')) $('#awayBtn').onclick = e => menu(e.target, Object.entries(S.meta.away).map(([k, t]) => [t + (k === 'wc' ? ` (до ${S.meta.limits.wc} мин)` : k === 'brk' ? ` (осталось ${Math.max(0, S.meta.limits.brk - (S.status?.break_used || 0))} мин)` : ''), run(() => goAway(k))]));
   renderAwayOverlay();
@@ -1012,7 +1048,7 @@ async function viewSettings() {
   });
   $('#keyShow').onclick = run(async () => {
     const r = await api('POST', '/api/security/key', { password: $('#keyPass').value });
-    $('#keyBox').innerHTML = `<p style="font:600 20px monospace;letter-spacing:1px;background:#fff8e1;padding:12px;border-radius:8px">${esc(r.key)}</p>
+    $('#keyBox').innerHTML = `<p style="font:600 20px monospace;letter-spacing:1px;background:#fff8e1;color:#3a2a00;padding:12px;border-radius:8px">${esc(r.key)}</p>
       <p class="sub">Перепиши все 64 символа (цифры и буквы a–f). Не фотографируй и не сохраняй на компьютер.</p>
       <button type="button" class="btn ok" id="keyOk">Я записал ключ</button>`;
     $('#keyOk').onclick = run(async () => { await api('POST', '/api/security/key-saved'); toast('Отмечено'); viewSettings(); });

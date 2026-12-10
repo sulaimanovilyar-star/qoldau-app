@@ -57,6 +57,7 @@ type ghRelease struct {
 }
 
 // newerVersion: true, если a новее b (формат 1.2.3, «v» в начале допускается).
+// Тестовая сборка «1.2.0-test» старше официальной «1.2.0»: сервер с тестовой сборкой увидит официальную.
 func newerVersion(a, b string) bool {
 	pa, pb := verParts(a), verParts(b)
 	for i := 0; i < 3; i++ {
@@ -64,8 +65,10 @@ func newerVersion(a, b string) bool {
 			return pa[i] > pb[i]
 		}
 	}
-	return false
+	return isPrerelease(b) && !isPrerelease(a)
 }
+
+func isPrerelease(v string) bool { return strings.Contains(strings.TrimSpace(v), "-") }
 
 func verParts(v string) [3]int {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")

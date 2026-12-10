@@ -16,7 +16,7 @@ func TestNewerVersion(t *testing.T) {
 	cases := []struct {
 		a, b string
 		want bool
-	}{{"v1.1.0", "1.0.0", true}, {"1.0.0", "1.0.0", false}, {"1.0.9", "1.0.10", false}, {"v2.0.0", "1.9.9", true}, {"1.10.0", "1.9.0", true}, {"v1.0.0-rc1", "1.0.0", false}}
+	}{{"v1.1.0", "1.0.0", true}, {"1.0.0", "1.0.0", false}, {"1.0.9", "1.0.10", false}, {"v2.0.0", "1.9.9", true}, {"1.10.0", "1.9.0", true}, {"v1.0.0-rc1", "1.0.0", false}, {"v1.2.0", "1.2.0-test", true}, {"1.2.0-test", "1.2.0-test", false}, {"v1.1.0", "1.2.0-test", false}}
 	for _, c := range cases {
 		if got := newerVersion(c.a, c.b); got != c.want {
 			t.Errorf("newerVersion(%s,%s)=%v", c.a, c.b, got)
