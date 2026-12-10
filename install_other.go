@@ -29,3 +29,9 @@ func cmdFind(args []string) {
 		fmt.Println(u)
 	}
 }
+
+func cmdConnect(args []string) { cmdApp(args) }
+
+func cmdRemoveServer(args []string) {
+	fmt.Println("Убрать службу можно только в Windows.")
+}

@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.3.2"
+var Version = "1.3.3"
 
 var (
 	baseDir  string
@@ -68,6 +68,14 @@ func main() {
 			return
 		case "find":
 			cmdFind(os.Args[2:])
+			return
+		case "connect":
+			// компьютер сотрудника: подключиться к серверу директора (так запускает строка установки, getapp.go)
+			cmdConnect(os.Args[2:])
+			return
+		case "remove-server":
+			// убрать лишний сервер с компьютера сотрудника (с правами администратора, connect_windows.go)
+			cmdRemoveServer(os.Args[2:])
 			return
 		case "address":
 			loadConfig()

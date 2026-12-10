@@ -14,6 +14,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"strings"
 )
 
 var hostPortRe = regexp.MustCompile(`^[A-Za-z0-9.\-]+(:[0-9]{1,5})?$`)
@@ -30,12 +31,28 @@ func hInstallScript(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	// «connect адрес»: программа сразу знает свой сервер, ничего не ищет в сети и уберёт
+	// лишний сервер, если его здесь по ошибке поставили (connect_windows.go).
 	fmt.Fprintf(w, `$ErrorActionPreference = 'Stop'
-$f = Join-Path $env:TEMP 'Qoldau-setup.exe'
-Write-Host 'Qoldau: downloading from %[1]s ...'
-(New-Object Net.WebClient).DownloadFile('http://%[1]s/qoldau.exe', $f)
-Start-Process -FilePath $f
+try {
+  $f = Join-Path $env:TEMP 'Qoldau-setup.exe'
+  Write-Host 'Qoldau: downloading from %[1]s ...'
+  (New-Object Net.WebClient).DownloadFile('http://%[1]s/qoldau.exe', $f)
+  Start-Process -FilePath $f -ArgumentList 'connect http://%[1]s'
+} catch {
+  (New-Object -ComObject WScript.Shell).Popup("Qoldau: could not download the program from %[1]s.`+"`n`n"+`$($_.Exception.Message)", 0, 'Qoldau', 16) | Out-Null
+}
 `, host)
+}
+
+// connectURL проверяет адрес сервера из «connect» и приводит его к виду http://хост:порт.
+func connectURL(s string) (string, bool) {
+	s = strings.TrimRight(strings.TrimSpace(s), "/")
+	h, ok := strings.CutPrefix(s, "http://")
+	if !ok || !hostPortRe.MatchString(h) {
+		return "", false
+	}
+	return "http://" + h, true
 }
 
 // hAppExe отдаёт программу Qoldau (тот же файл, что работает на сервере).

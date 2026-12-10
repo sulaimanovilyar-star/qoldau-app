@@ -379,8 +379,21 @@ func installKioskExe() (string, error) {
 	return target, nil
 }
 
+// kioskHint: адрес сервера, переданный в «kiosk-on <адрес>».
+var kioskHint string
+
+// saveMachineClient: адрес сервера для всех учёток этого компьютера (нужны права администратора).
+func saveMachineClient(server string) error {
+	b, _ := json.MarshalIndent(clientConfig{Server: server}, "", "  ")
+	os.MkdirAll(filepath.Dir(machineClientPath()), 0o755)
+	return os.WriteFile(machineClientPath(), b, 0o644)
+}
+
 // kioskServer: адрес сервера Qoldau, который запомнит компьютер.
 func kioskServer() string {
+	if kioskHint != "" && reachable(kioskHint) {
+		return kioskHint
+	}
 	if c := loadClient(); c.Server != "" && reachable(c.Server) {
 		return c.Server
 	}
@@ -413,8 +426,7 @@ func kioskOn() error {
 		return fmt.Errorf("не получилось скопировать программу: %v", err)
 	}
 	if s := kioskServer(); s != "" {
-		b, _ := json.MarshalIndent(clientConfig{Server: s}, "", "  ")
-		os.WriteFile(machineClientPath(), b, 0o644)
+		saveMachineClient(s)
 		step("Сервер Qoldau: " + s)
 	} else {
 		step("Сервер Qoldau сейчас не найден: программа поищет его сама, когда сотрудник войдёт.")
@@ -519,6 +531,11 @@ func teeToLog() func() {
 
 // cmdKioskSet: «qoldau.exe kiosk-on» и «kiosk-off» в своём окне с ходом работы.
 func cmdKioskSet(on bool) {
+	if len(os.Args) > 2 { // «kiosk-on http://сервер:8080» — адрес уже известен (строка установки, connect_windows.go)
+		if u, ok := connectURL(os.Args[2]); ok {
+			kioskHint = u
+		}
+	}
 	attachConsole(true)
 	finish := teeToLog()
 	defer finish()

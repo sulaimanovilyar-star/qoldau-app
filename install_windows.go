@@ -64,18 +64,18 @@ func launcher() bool {
 			openApp(clientFind)
 			return true
 		}
-		if found := discoverServers(discoverPort, 2*time.Second); len(found) > 0 {
+		found := discoverServers(discoverPort, 2*time.Second)
+		if len(found) > 0 {
 			if ask(fmt.Sprintf("В сети найдена программа Qoldau: %s\n\n"+
 				"Это компьютер сотрудника? Нажмите «Да», и программа откроется. На рабочем столе появится ярлык «Qoldau».\n\n"+
 				"Если это компьютер директора и программу нужно установить сюда, нажмите «Нет».", found[0])) {
-				setupClient(found[0])
-				if ask("Заблокировать этот компьютер, чтобы сотрудник работал только в Qoldau?\n\n" +
-					"Появится учётка Windows «Сотрудник» без пароля: в ней сразу открывается Qoldau на весь экран, и выйти из программы нельзя. " +
-					"Windows попросит разрешение администратора этого компьютера.\n\n" +
-					"Это можно сделать и позже: войти в Qoldau директором → меню с именем → «Блокировка этого компьютера».") {
-					elevateArg(self, "kiosk-on", "Без разрешения администратора заблокировать компьютер нельзя.\n\nЭто можно сделать позже из меню Qoldau.")
-				}
-				openApp(clientFind)
+				employeeSetup(self, found[0])
+				return true
+			}
+			// второй сервер — своя пустая база: учётки и студенты директора в ней не появятся
+			if !askNo(fmt.Sprintf("В сети уже работает программа Qoldau: %s\n\n"+
+				"Второй сервер сделает на этом компьютере отдельную пустую базу: сотрудники и студенты, которых добавил директор, в ней не появятся.\n\n"+
+				"Всё равно установить отдельный сервер на этот компьютер?", found[0])) {
 				return true
 			}
 		}
@@ -382,6 +382,14 @@ func ask(text string) bool {
 	t, _ := windows.UTF16PtrFromString(text)
 	c, _ := windows.UTF16PtrFromString("Qoldau")
 	r, _ := windows.MessageBox(0, t, c, windows.MB_YESNO|windows.MB_ICONQUESTION|windows.MB_TOPMOST)
+	return r == idYes
+}
+
+// askNo: как ask, но выбрана кнопка «Нет» (Enter не согласится случайно).
+func askNo(text string) bool {
+	t, _ := windows.UTF16PtrFromString(text)
+	c, _ := windows.UTF16PtrFromString("Qoldau")
+	r, _ := windows.MessageBox(0, t, c, windows.MB_YESNO|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2|windows.MB_TOPMOST)
 	return r == idYes
 }
 

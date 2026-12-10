@@ -19,7 +19,7 @@ func TestInstallFromServer(t *testing.T) {
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	host := strings.TrimPrefix(srv.URL, "http://")
-	if res.StatusCode != 200 || !strings.Contains(string(b), "DownloadFile('http://"+host+"/qoldau.exe'") || !strings.Contains(string(b), "Start-Process") {
+	if res.StatusCode != 200 || !strings.Contains(string(b), "DownloadFile('http://"+host+"/qoldau.exe'") || !strings.Contains(string(b), "-ArgumentList 'connect http://"+host+"'") {
 		t.Fatalf("сценарий: %d %s", res.StatusCode, b)
 	}
 	req, _ := http.NewRequest("GET", srv.URL+"/install", nil)
@@ -47,5 +47,22 @@ func TestInstallFromServer(t *testing.T) {
 	fi, _ := os.Stat(self)
 	if res.StatusCode != 200 || n != fi.Size() || !strings.Contains(res.Header.Get("Content-Disposition"), "Qoldau-") {
 		t.Fatalf("программа: %d, %d байт из %d", res.StatusCode, n, fi.Size())
+	}
+}
+
+func TestConnectURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://192.168.0.96:8080":   "http://192.168.0.96:8080",
+		" http://192.168.0.96:8080/": "http://192.168.0.96:8080",
+		"http://server.local":        "http://server.local",
+	} {
+		if got, ok := connectURL(in); !ok || got != want {
+			t.Errorf("%q → %q %v, ждали %q", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"", "192.168.0.96:8080", "https://x.kz", "http://a b", "http://x/../y", "http://x';calc;'", "file:///C:/x"} {
+		if got, ok := connectURL(in); ok {
+			t.Errorf("%q должен отклоняться, а получилось %q", in, got)
+		}
 	}
 }
