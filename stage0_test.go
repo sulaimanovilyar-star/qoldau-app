@@ -1,10 +1,21 @@
 package main
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
+	mrand "math/rand"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Сервер с директором и сотрудником каждой должности.
@@ -112,5 +123,192 @@ func TestAuditAndForgotten(t *testing.T) {
 	emp["docs"].ok("POST", fmt.Sprintf("/api/students/%d/comments", sid), map[string]any{"text": "позвонила"})
 	if stu(student(emp["docs"], sid))["forgotten"] == true {
 		t.Fatal("после комментария студент больше не забытый")
+	}
+}
+
+func (c *client) get(path string, hdr map[string]string) (int, []byte, http.Header) {
+	req, _ := http.NewRequest("GET", c.srv.URL+path, nil)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	res, err := c.h.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, b, res.Header
+}
+
+func TestEncryptionRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	dataDir, filesDir = dir, dir
+	fileKey = nil
+	if err := loadOrCreateKey(); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{1, 100, encChunk - 1, encChunk, encChunk + 1, 3*encChunk + 777, 4 * encChunk} {
+		plain := make([]byte, n)
+		rand.Read(plain)
+		p := filepath.Join(dir, fmt.Sprintf("f%d", n))
+		os.WriteFile(p, plain, 0o644)
+		if err := encryptFile(p); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := os.ReadFile(p)
+		if bytes.Contains(raw, plain[:1]) && n > 1000 && bytes.Contains(raw, plain[:64]) {
+			t.Fatal("на диске виден исходный текст")
+		}
+		rs, size, c, err := openDoc(p)
+		if err != nil || size != int64(n) {
+			t.Fatalf("n=%d size=%d err=%v", n, size, err)
+		}
+		got, err := io.ReadAll(rs)
+		if err != nil || !bytes.Equal(got, plain) {
+			t.Fatalf("n=%d расшифровка не совпала: %v", n, err)
+		}
+		// случайная перемотка
+		for i := 0; i < 20; i++ {
+			off := mrand.Int63n(int64(n))
+			rs.Seek(off, io.SeekStart)
+			buf := make([]byte, 5000)
+			k, _ := io.ReadFull(rs, buf)
+			if !bytes.Equal(buf[:k], plain[off:off+int64(k)]) {
+				t.Fatalf("n=%d перемотка на %d сломана", n, off)
+			}
+		}
+		c.Close()
+		// испорченный файл не открывается
+		raw[len(raw)-1] ^= 1
+		os.WriteFile(p, raw, 0o644)
+		rs, _, c, _ = openDoc(p)
+		if _, err := io.ReadAll(rs); err == nil {
+			t.Fatal("испорченный файл должен давать ошибку")
+		}
+		c.Close()
+	}
+	// без ключа при зашифрованных файлах новый ключ не создаётся
+	os.Remove(keyPath())
+	fileKey = nil
+	if err := loadOrCreateKey(); err == nil {
+		t.Fatal("должна быть ошибка: ключа нет, а файлы зашифрованы")
+	}
+}
+
+func testJPEG() []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 300, 200))
+	for x := 0; x < 300; x++ {
+		for y := 0; y < 200; y++ {
+			img.Set(x, y, color.RGBA{200, 220, 255, 255})
+		}
+	}
+	var b bytes.Buffer
+	jpeg.Encode(&b, img, nil)
+	return b.Bytes()
+}
+
+func TestDocsViewOnly(t *testing.T) {
+	dir, emp := setupTeam(t)
+	docs := emp["docs"]
+	r := docs.ok("POST", "/api/students", map[string]any{"name": "Док"})
+	sid := int64(r["id"].(float64))
+	pdf := []byte("%PDF-1.4 секретный паспорт 1234567")
+	if code, m := docs.upload(sid, "b0", "pass.pdf", pdf); code != 200 {
+		t.Fatal(m)
+	}
+	if code, _ := docs.upload(sid, "b1", "id.docx", []byte("PK...")); code == 200 {
+		t.Fatal("docx не должен загружаться")
+	}
+	if code, m := docs.upload(sid, "b6", "photo.jpg", testJPEG()); code != 200 {
+		t.Fatal(m)
+	}
+	// на диске зашифровано
+	filepath.Walk(filesDir, func(p string, info os.FileInfo, err error) error {
+		if !info.IsDir() {
+			b, _ := os.ReadFile(p)
+			if bytes.Contains(b, []byte("секретный")) || !bytes.HasPrefix(b, []byte(encMagic)) {
+				t.Fatalf("файл %s не зашифрован", p)
+			}
+		}
+		return nil
+	})
+	d := student(docs, sid)
+	var pdfID, jpgID int64
+	for _, x := range d["docs"].([]any) {
+		m := x.(map[string]any)
+		if m["slot"] == "b0" {
+			pdfID = int64(m["id"].(float64))
+		} else {
+			jpgID = int64(m["id"].(float64))
+		}
+	}
+	// сотрудник: прямая ссылка (новая вкладка) не открывает PDF
+	if code, _, _ := docs.get(fmt.Sprintf("/api/docs/%d", pdfID), map[string]string{"Sec-Fetch-Dest": "document"}); code != 403 {
+		t.Fatalf("PDF по прямой ссылке: %d", code)
+	}
+	if code, _, _ := docs.get(fmt.Sprintf("/api/docs/%d?dl=1", pdfID), nil); code != 403 {
+		t.Fatalf("скачивание сотрудником: %d", code)
+	}
+	code, b, _ := docs.get(fmt.Sprintf("/api/docs/%d", pdfID), map[string]string{"Sec-Fetch-Dest": "empty"})
+	if code != 200 || !bytes.Equal(b, pdf) {
+		t.Fatalf("просмотр в программе: %d %q", code, b)
+	}
+	// фото приходит с водяным знаком (другие байты, JPEG)
+	code, b, h := docs.get(fmt.Sprintf("/api/docs/%d", jpgID), map[string]string{"Sec-Fetch-Dest": "document"})
+	if code != 200 || h.Get("Content-Type") != "image/jpeg" || bytes.Equal(b, testJPEG()) {
+		t.Fatalf("фото с водяным знаком: %d %s", code, h.Get("Content-Type"))
+	}
+	// директор скачивает оригинал
+	code, b, h = dir.get(fmt.Sprintf("/api/docs/%d?dl=1", pdfID), nil)
+	if code != 200 || !bytes.Equal(b, pdf) || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("директор: %d %s", code, h.Get("Content-Disposition"))
+	}
+	// перемотка (Range) работает на зашифрованном файле
+	code, b, _ = dir.get(fmt.Sprintf("/api/docs/%d", pdfID), map[string]string{"Range": "bytes=5-7"})
+	if code != 206 || string(b) != string(pdf[5:8]) {
+		t.Fatalf("range: %d %q", code, b)
+	}
+	// просмотры записаны в журнал
+	a := dir.ok("GET", "/api/audit?kind=view", nil)
+	if a["total"].(float64) < 3 {
+		t.Fatalf("журнал просмотров: %v", a["total"])
+	}
+}
+
+func TestBackupHourlyAndSecondCopy(t *testing.T) {
+	dir, _ := setupTeam(t)
+	d2 := t.TempDir()
+	dir.ok("POST", "/api/settings", map[string]string{"backup_dir2": d2})
+	dir.ok("POST", "/api/backup", nil)
+	m, _ := filepath.Glob(filepath.Join(d2, "db", "qoldau-*.db"))
+	if len(m) != 1 {
+		t.Fatalf("во второй папке нет копии: %v", m)
+	}
+	// чистка: свежие все, старые по одной в день, очень старые удаляются
+	pd := t.TempDir()
+	mk := func(t0 time.Time) string {
+		n := "qoldau-" + t0.Format("2006-01-02_15-04") + ".db"
+		os.WriteFile(filepath.Join(pd, n), []byte("x"), 0o644)
+		return n
+	}
+	n := now()
+	fresh := []string{mk(n.Add(-1 * time.Hour)), mk(n.Add(-2 * time.Hour)), mk(n.Add(-30 * time.Hour))}
+	d5a, d5b := mk(n.AddDate(0, 0, -5).Add(-1*time.Hour)), mk(n.AddDate(0, 0, -5).Add(-3*time.Hour))
+	if d5a[7:17] != d5b[7:17] {
+		d5b = mk(n.AddDate(0, 0, -5).Add(-1*time.Hour - time.Minute)) // тот же день
+	}
+	old := mk(n.AddDate(0, 0, -60))
+	pruneBackups(pd, 30)
+	exists := func(f string) bool { _, err := os.Stat(filepath.Join(pd, f)); return err == nil }
+	for _, f := range fresh {
+		if !exists(f) {
+			t.Fatalf("свежая копия удалена: %s", f)
+		}
+	}
+	if !exists(d5a) || exists(d5b) {
+		t.Fatalf("за старый день должна остаться одна (поздняя) копия: %v %v", exists(d5a), exists(d5b))
+	}
+	if exists(old) {
+		t.Fatal("копия старше 30 дней должна удалиться")
 	}
 }

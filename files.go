@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const maxUpload = 1 << 30 // 1 ГБ (видео)
@@ -78,6 +79,14 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 			return
 		}
 		orig := filepath.Base(strings.ReplaceAll(part.FileName(), `\`, "/"))
+		if !allowedExt[safeExt(orig)] {
+			fail(w, 400, "Можно загружать только PDF, фото (JPG, PNG) и видео (MP4). Фото с iPhone (HEIC) сохрани как JPG.")
+			return
+		}
+		if fileKey == nil {
+			fail(w, 500, "Документы сейчас не сохраняются: "+keyErr)
+			return
+		}
 		rb := make([]byte, 6)
 		rand.Read(rb)
 		rel := filepath.Join(strconv.FormatInt(s.ID, 10), slot+"_"+now().Format("20060102-150405")+"_"+hex.EncodeToString(rb)+safeExt(orig))
@@ -91,8 +100,15 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 		head := make([]byte, 512)
 		n, _ := io.ReadFull(part, head)
 		head = head[:n]
-		f.Write(head)
-		size, err := io.Copy(f, part)
+		var size int64
+		ew, err := newEncWriter(f) // на диске документ сразу хранится зашифрованным
+		if err == nil {
+			ew.Write(head)
+			size, err = io.Copy(ew, part)
+			if cerr := ew.Close(); err == nil {
+				err = cerr
+			}
+		}
 		f.Close()
 		size += int64(n)
 		if err != nil {
@@ -111,7 +127,7 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		var ver int
 		db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=?`, s.ID, slot).Scan(&ver)
-		res, err := db.Exec(`INSERT INTO docs(student_id,slot,version,orig_name,path,size,mime,uploaded_by,uploaded_at) VALUES(?,?,?,?,?,?,?,?,?)`,
+		res, err := db.Exec(`INSERT INTO docs(student_id,slot,version,orig_name,path,size,mime,uploaded_by,uploaded_at,enc) VALUES(?,?,?,?,?,?,?,?,?,1)`,
 			s.ID, slot, ver, orig, filepath.ToSlash(rel), size, mt, u.ID, nowS())
 		if err != nil {
 			os.Remove(full)
@@ -134,8 +150,35 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"ok": true, "id": docID})
 }
 
-var inlineTypes = []string{"application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp", "video/mp4", "video/webm", "video/quicktime", "text/plain"}
+// Какие файлы можно загружать: только то, что открывается внутри программы (с водяным знаком).
+var allowedExt = map[string]bool{".pdf": true, ".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".gif": true, ".mp4": true, ".mov": true, ".webm": true}
 
+func docKind(mt string) string {
+	base := strings.Split(mt, ";")[0]
+	switch base {
+	case "image/jpeg", "image/png", "image/gif", "image/webp":
+		return "image"
+	case "application/pdf":
+		return "pdf"
+	case "video/mp4", "video/webm", "video/quicktime":
+		return "video"
+	}
+	return "other"
+}
+
+func wmText(u *User, r *http.Request) string {
+	lb := labels()[u.ID]
+	t := u.Name
+	if lb != "" && lb != u.Name {
+		t += " · " + strings.Split(lb, " (")[0]
+	}
+	return t + " · " + now().Format("02.01.2006 15:04") + " · " + clientIP(r).String()
+}
+
+// hDownload отдаёт документ.
+// Директор: просмотр или скачивание (?dl=1).
+// Сотрудник: только просмотр внутри программы. Фото приходят с водяным знаком, PDF и видео
+// отдаются только окну программы (не открываются отдельной вкладкой и не скачиваются по ссылке).
 func hDownload(w http.ResponseWriter, r *http.Request, u *User) {
 	id := pathID(r)
 	var sid int64
@@ -150,34 +193,79 @@ func hDownload(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	full := filepath.Join(filesDir, filepath.FromSlash(path))
-	f, err := os.Open(full)
-	if err != nil {
+	if _, err := os.Stat(full); err != nil {
 		fail(w, 404, "Файл пропал с диска. Восстановите его из резервной копии.")
 		return
 	}
-	defer f.Close()
-	st, _ := f.Stat()
-	inline := false
-	base := strings.Split(mt, ";")[0]
-	for _, t := range inlineTypes {
-		if base == t {
-			inline = true
+	rs, size, closer, err := openDoc(full)
+	if err != nil {
+		if keyErr != "" {
+			fail(w, 500, "Документы не открываются: "+keyErr)
+		} else {
+			fail(w, 500, "Не удалось открыть документ: "+err.Error())
 		}
+		return
 	}
-	disp := "attachment"
-	if inline && r.URL.Query().Get("dl") == "" {
-		disp = "inline"
-		w.Header().Set("Content-Type", mt)
-	} else {
-		w.Header().Set("Content-Type", "application/octet-stream")
-	}
-	w.Header().Set("Content-Disposition", disp+"; filename*=UTF-8''"+url.PathEscape(orig))
-	if base != "application/pdf" {
-		// PDF-просмотрщик браузера не работает в песочнице, остальное открываем изолированно
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'")
-	}
+	defer closer.Close()
+	kind := docKind(mt)
 	w.Header().Set("Cache-Control", "private, no-store")
-	http.ServeContent(w, r, "", st.ModTime(), f)
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'")
+
+	if u.IsDirector() {
+		disp := "inline"
+		if r.URL.Query().Get("dl") != "" || kind == "other" {
+			disp = "attachment"
+		}
+		ct := mt
+		if disp == "attachment" {
+			ct = "application/octet-stream"
+		}
+		if kind == "pdf" && disp == "inline" {
+			w.Header().Del("Content-Security-Policy") // встроенный PDF-просмотрщик браузера не работает в песочнице
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Content-Disposition", disp+"; filename*=UTF-8''"+url.PathEscape(orig))
+		http.ServeContent(w, r, "", time.Time{}, rs)
+		return
+	}
+
+	dest := r.Header.Get("Sec-Fetch-Dest")
+	switch kind {
+	case "image":
+		if size > 80<<20 {
+			fail(w, 413, "Фото слишком большое для просмотра")
+			return
+		}
+		b, err := readAllLimit(rs, size)
+		if err == nil {
+			b, err = watermarkImage(b, wmText(u, r))
+		}
+		if err != nil {
+			fail(w, 500, "Не удалось открыть фото: "+err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Disposition", "inline")
+		w.Write(b)
+	case "pdf":
+		if dest != "empty" {
+			fail(w, 403, "Документы открываются только внутри программы")
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", "inline")
+		http.ServeContent(w, r, "", time.Time{}, rs)
+	case "video":
+		if dest != "video" && dest != "empty" {
+			fail(w, 403, "Видео открывается только внутри программы")
+			return
+		}
+		w.Header().Set("Content-Type", mt)
+		w.Header().Set("Content-Disposition", "inline")
+		http.ServeContent(w, r, "", time.Time{}, rs)
+	default:
+		fail(w, 403, "Этот формат не открывается в программе. Попроси загрузить PDF или фото.")
+	}
 }
 
 func deleteStudentFiles(sid int64) {

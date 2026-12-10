@@ -62,6 +62,9 @@ func main() {
 		case "restore":
 			cmdRestore()
 			return
+		case "set-key":
+			cmdSetKey()
+			return
 		case "reset-director":
 			// Аварийный сброс пароля директора: следующий вход попросит задать новый.
 			mustInit()
@@ -94,6 +97,12 @@ func mustInit() {
 	if err := migrate(); err != nil {
 		log.Fatal(err)
 	}
+	keyErr = ""
+	if err := loadOrCreateKey(); err != nil {
+		// программа работает, но документы не открываются, пока ключ не вернут
+		keyErr = err.Error()
+		log.Printf("ВНИМАНИЕ: %s", keyErr)
+	}
 }
 
 func setupLog() {
@@ -116,6 +125,7 @@ func run(stop <-chan struct{}) {
 	}
 	mustInit()
 	log.Printf("Qoldau %s запускается, папка %s", Version, baseDir)
+	go encryptExisting()
 	go confirmUpdateHealthy()
 
 	go backgroundLoop()
@@ -295,6 +305,8 @@ func routes() http.Handler {
 	d("POST /api/update/apply", hUpdateApply)
 	d("POST /api/update/settings", hUpdateSettings)
 	d("GET /api/audit", hAudit)
+	d("POST /api/security/key", hShowKey)
+	d("POST /api/security/key-saved", hKeySaved)
 	d("GET /api/partners", hPartners)
 	d("POST /api/partners", hCreatePartner)
 	d("PATCH /api/partners/{id}", hUpdatePartner)

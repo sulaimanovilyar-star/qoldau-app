@@ -45,6 +45,9 @@ if errorlevel 1 (
   )
   sc description QoldauApp "Programma otdela ispolneniya Qoldau Study" >nul
 )
+rem папку с данными (база, документы, ключ шифрования) видят только система и администраторы
+if not exist "%DST%\data" mkdir "%DST%\data"
+icacls "%DST%\data" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F >nul 2>&1
 rem программа сама перезапускается после обновления или сбоя
 sc failure QoldauApp reset= 86400 actions= restart/5000/restart/5000/restart/30000 >nul
 sc failureflag QoldauApp 1 >nul

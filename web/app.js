@@ -68,6 +68,7 @@ async function boot() {
   if (!st.user) return renderLogin();
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
+  document.body.classList.toggle('emp', S.me.role !== 'director');
   if (!S.view) S.view = S.me.role === 'director' ? 'summary' : 'mine';
   if (S.me.role !== 'director') { await refreshStatus(); }
   render();
@@ -383,11 +384,95 @@ function docBlock(d, keys, canUp, opts = {}) {
     const needed = sl.required && (!sl.cond || st[sl.cond]);
     const ext = last ? (last.name.split('.').pop() || '').slice(0, 4).toUpperCase() : '';
     return `<div class="doc"><span class="fi ${last ? '' : needed && opts.markNeed ? 'need' : 'no'}">${last ? esc(ext || 'ФАЙЛ') : '—'}</span>
-      <span><b>${esc(sl.title)}</b>${needed ? '' : ' <span class="tag">необязательно</span>'}<br><span class="sub">${last ? `<a href="/api/docs/${last.id}" target="_blank">${esc(last.name)}</a> · версия ${last.version} · ${esc(last.by)}, ${fdt(last.at)}` : esc(sl.desc)}</span></span>
-      ${canUp ? `<label class="btn sm upl">${last ? 'Новая версия' : 'Загрузить'}<input type="file" data-up="${k}"></label>` : '<span></span>'}
-      ${vs.length > 1 ? `<div class="vers">Старые версии: ${vs.slice(1).map(v => `<a href="/api/docs/${v.id}" target="_blank">v${v.version} (${fd(v.at)})</a>`).join('')}</div>` : ''}
+      <span><b>${esc(sl.title)}</b>${needed ? '' : ' <span class="tag">необязательно</span>'}<br><span class="sub">${last ? `<a href="#" data-view="${last.id}">${esc(last.name)}</a> · версия ${last.version} · ${esc(last.by)}, ${fdt(last.at)}` : esc(sl.desc)}</span></span>
+      ${canUp ? `<label class="btn sm upl">${last ? 'Новая версия' : 'Загрузить'}<input type="file" data-up="${k}" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>` : '<span></span>'}
+      ${vs.length > 1 ? `<div class="vers">Старые версии: ${vs.slice(1).map(v => `<a href="#" data-view="${v.id}">v${v.version} (${fd(v.at)})</a>`).join('')}</div>` : ''}
       <div class="vers prog" data-prog="${k}"></div></div>`;
   }).join('');
+}
+
+// ---------- просмотр документов ----------
+// Сотрудник только смотрит документ внутри программы: без скачивания и печати, с водяным знаком.
+// Фото сервер присылает уже с впечатанным знаком, на PDF и видео знак рисуется поверх.
+const docKind = mt => /^image\/(jpeg|png|gif|webp)/.test(mt) ? 'image' : /^application\/pdf/.test(mt) ? 'pdf' : /^video\//.test(mt) ? 'video' : 'other';
+function wmLine() {
+  const lb = S.meta.roles[S.me.role] || '';
+  return `${S.me.name}${lb && lb !== S.me.name ? ' · ' + lb : ''} · ${new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+}
+function drawWM(ctx, w, h, text) {
+  ctx.save();
+  const size = Math.max(14, Math.round(w / 32));
+  ctx.font = `bold ${size}px sans-serif`;
+  ctx.translate(w / 2, h / 2); ctx.rotate(-Math.PI / 7); ctx.translate(-w, -h);
+  const tw = ctx.measureText(text).width + size * 3;
+  for (let y = 0, row = 0; y < h * 2; y += size * 4, row++) {
+    for (let x = (row % 2) * tw / 2 - tw; x < w * 2; x += tw) {
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillText(text, x + 1, y + 1);
+      ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillText(text, x, y);
+    }
+  }
+  ctx.restore();
+}
+let pdfjsLib = null;
+async function viewDoc(id) {
+  const isDir = S.me.role === 'director';
+  const doc = S.card.docs.find(x => x.id === id); if (!doc) return;
+  const sl = slot(doc.slot), kind = docKind(doc.mime), url = '/api/docs/' + id;
+  const v = document.createElement('div');
+  v.className = 'viewer';
+  v.innerHTML = `<div class="vh"><div><b>${esc(sl ? sl.title : doc.name)}</b> <span class="sub">${esc(doc.name)} · версия ${doc.version}</span></div>
+    <div class="row">${isDir ? `<a class="btn" href="${url}?dl=1">Скачать</a>` : '<span class="sub">Только просмотр. Скачивание и печать отключены.</span>'}<button class="btn" data-x>✕ Закрыть</button></div></div>
+    <div class="vb"><p class="sub" style="color:#ccc">Загрузка…</p></div>`;
+  document.body.appendChild(v);
+  const close = () => { v.remove(); document.removeEventListener('keydown', esc1, true); };
+  const esc1 = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', esc1, true);
+  v.querySelector('[data-x]').onclick = close;
+  v.addEventListener('contextmenu', e => { if (!isDir) e.preventDefault(); });
+  v.addEventListener('dragstart', e => { if (!isDir) e.preventDefault(); });
+  const body = v.querySelector('.vb');
+  const wm = isDir ? '' : wmLine();
+  const overlay = () => {
+    if (!wm) return;
+    const c = document.createElement('canvas'); c.width = 900; c.height = 500;
+    drawWM(c.getContext('2d'), c.width, c.height, wm);
+    const o = document.createElement('div'); o.className = 'wm'; o.style.backgroundImage = `url(${c.toDataURL()})`;
+    body.appendChild(o);
+  };
+  try {
+    if (kind === 'image') {
+      body.innerHTML = `<img src="${url}" alt="">`; // знак уже впечатан сервером
+    } else if (kind === 'video') {
+      body.innerHTML = `<video src="${url}" controls controlsList="nodownload noremoteplayback" disablePictureInPicture></video>`;
+      overlay();
+    } else if (kind === 'pdf') {
+      if (!pdfjsLib) {
+        pdfjsLib = await import('/pdfjs/pdf.min.mjs');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+      }
+      const r = await fetch(url, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Документ не открылся');
+      const pdf = await pdfjsLib.getDocument({ data: await r.arrayBuffer(), cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/', isEvalSupported: false }).promise;
+      body.innerHTML = '';
+      const width = Math.min(body.clientWidth - 40, 1100);
+      for (let i = 1; i <= pdf.numPages; i++) {
+        if (!v.isConnected) return;
+        const page = await pdf.getPage(i);
+        const vp1 = page.getViewport({ scale: 1 });
+        const scale = width / vp1.width, dpr = window.devicePixelRatio || 1;
+        const vp = page.getViewport({ scale: scale * dpr });
+        const c = document.createElement('canvas');
+        c.width = vp.width; c.height = vp.height; c.style.width = (vp.width / dpr) + 'px';
+        body.appendChild(c);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        if (wm) drawWM(c.getContext('2d'), c.width, c.height, wm);
+      }
+    } else {
+      body.innerHTML = isDir ? '<p style="color:#ddd">Этот формат нельзя посмотреть в программе. Нажми «Скачать».</p>' : '<p style="color:#ddd">Этот формат не открывается в программе. Попроси загрузить PDF или фото.</p>';
+    }
+  } catch (e) {
+    body.innerHTML = `<p style="color:#fbb">${esc(e.message || String(e))}</p>`;
+  }
 }
 
 function drawCard() {
@@ -496,6 +581,7 @@ function bindCard(dr) {
   const d = S.card, s = d.student, id = s.id;
   const reload = async msg => { if (msg) toast(msg); await openStudent(id); };
   $('#closeCard', dr).onclick = closeStudent;
+  $$('[data-view]', dr).forEach(a => a.onclick = e => { e.preventDefault(); viewDoc(+a.dataset.view); });
   $$('[data-up]', dr).forEach(inp => inp.onchange = run(async () => {
     const f = inp.files[0]; if (!f) return;
     const pr = $(`[data-prog="${inp.dataset.up}"]`, dr);
@@ -598,6 +684,8 @@ async function viewSummary() {
   const bOld = !b.last || (Date.now() - new Date(b.last.replace(' ', 'T'))) > 48 * 3600e3;
   $('#main').innerHTML = `<h1>Сводка</h1><p class="sub">${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
     ${b.error ? `<div class="banner bad"><b>Резервная копия не сделана.</b> ${esc(b.error)}. Проверь папку в «Настройках».</div>` : bOld ? `<div class="banner warn">Последняя резервная копия: ${b.last ? fdt(b.last) : 'ещё не было'}. Зайди в «Настройки» и нажми «Сделать копию сейчас».</div>` : ''}
+    ${b.key_error ? `<div class="banner bad"><b>Документы не открываются.</b> ${esc(b.key_error)}</div>` : !b.key_saved ? `<div class="banner warn">Запиши ключ шифрования документов на бумагу: без него документы не восстановить. <a href="#" id="goKey">Открыть «Настройки»</a></div>` : ''}
+    ${b.error2 ? `<div class="banner warn"><b>Вторая копия не сделана.</b> ${esc(b.error2)}</div>` : ''}
     ${d.update ? `<div class="banner">Вышла новая версия программы ${esc(d.update)}. <a href="#" id="goUpd">Открыть «Настройки» → «Обновить»</a>.</div>` : ''}
     ${d.pending_users ? `<div class="banner warn">Новые заявки на учётку: ${d.pending_users}. <a href="#" id="goUsers">Открыть «Сотрудники»</a>, подтвердить и выбрать должность.</div>` : ''}
     ${d.unassigned ? `<div class="banner warn">${d.unassigned} студентов без ответственного. Открой «Студенты» и назначь.</div>` : ''}
@@ -610,6 +698,7 @@ async function viewSummary() {
     <div><h2>Нагрузка и сроки</h2><div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Студентов</th><th class="n">Просрочено</th><th class="n">Срок ≤3 дн</th><th class="n">Забытые</th></tr>
       ${d.users.map(u => `<tr><td>${ulabel(u)}</td><td class="n">${u.total}</td><td class="n">${u.overdue ? `<span class="tag bad">${u.overdue}</span>` : 0}</td><td class="n">${u.soon ? `<span class="tag warn">${u.soon}</span>` : 0}</td><td class="n">${u.forgot ? `<span class="tag bad">${u.forgot}</span>` : 0}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Сотрудников пока нет. Они регистрируются сами на странице входа, ты подтверждаешь в «Сотрудниках».</td></tr>'}</table></div></div></div>`;
   bindOpen();
+  if ($('#goKey')) $('#goKey').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUpd')) $('#goUpd').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUsers')) $('#goUsers').onclick = e => { e.preventDefault(); S.view = 'users'; render(); };
 }
@@ -852,12 +941,21 @@ async function viewSettings() {
     <div class="panel"><h3>Адрес программы для сотрудников</h3><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p></div>
     <form id="setF">
     <div class="panel"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
-    <div class="panel"><h3>Сроки этапов</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
-    <div class="panel"><h3>Перерывы и премия</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Опоздание: снять с премии, ₸', 'number')}${f('fine_overdue', 'Просрочка: снять с премии, ₸', 'number')}${f('fine_break', 'Перерыв сверх лимита: снять, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
-    <div class="panel"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}</p>
-      <div class="grid2">${f('backup_dir', 'Папка для копий', 'text', 'Лучше другой диск, например D:\\QoldauBackup. Пусто = папка backups рядом с программой.')}${f('backup_keep', 'Хранить копии базы, дней', 'number')}</div>
-      <p class="sub">Копия делается сама раз в день после 13:00. Сейчас копии лежат в: ${esc(b.dir)}</p>
+    <div class="panel"><h3>Сроки этапов</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
+    <div class="panel"><h3>Перерывы и премия</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Опоздание: снять с премии, ₸', 'number')}${f('fine_overdue', 'Просрочка: снять с премии, ₸', 'number')}${f('fine_break', 'Перерыв сверх лимита: снять, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
+    <div class="panel"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}
+      ${b.dir2 ? `<br>Вторая копия: <b>${b.last2 ? fdt(b.last2) : 'ещё не было'}</b>${b.error2 ? `<br><span class="err">${esc(b.error2)}</span>` : ''}` : ''}</p>
+      <div class="grid2">${f('backup_dir', 'Папка для копий', 'text', 'Лучше другой диск, например D:\\QoldauBackup. Пусто = папка backups рядом с программой.')}
+      ${f('backup_dir2', 'Вторая папка для копий (другой диск, флешка или компьютер)', 'text', 'Например E:\\QoldauBackup или \\\\PC-BUH\\QoldauBackup. Пусто = без второй копии.')}
+      ${f('backup_hours', 'Делать копию каждые, часов', 'number')}${f('backup_keep', 'Хранить копии, дней', 'number', 'Копии за последние 2 суток хранятся все, старше — по одной на день.')}</div>
+      <p class="sub">Сейчас копии лежат в: ${esc(b.dir)}${b.dir2 ? ' и ' + esc(b.dir2) : ''}. Документы в копиях зашифрованы так же, как на сервере.</p>
       <button type="button" class="btn" id="bkNow">Сделать копию сейчас</button></div>
+    <div class="panel"><h3>Ключ шифрования документов</h3>
+      ${b.key_error ? `<p class="err">${esc(b.key_error)}</p>` : ''}
+      <p>Все документы на сервере и в резервных копиях хранятся в зашифрованном виде. Кто скопирует папку с документами, ничего не сможет открыть.</p>
+      <p><b>Важно:</b> если сервер сломается и ключ потеряется, документы не открыть даже из копий. Перепиши ключ на бумагу и храни в сейфе, отдельно от сервера.</p>
+      <div id="keyBox">${b.key_saved ? '<p class="sub">✓ Ты отметил, что ключ записан.</p>' : '<p class="err">Ключ ещё не записан.</p>'}
+      <div class="row"><input type="password" id="keyPass" placeholder="Твой пароль" style="width:200px"><button type="button" class="btn" id="keyShow">Показать ключ</button></div></div></div>
     <div class="panel"><h3>Безопасность</h3><div class="grid2">${f('session_hours', 'Выход из программы после бездействия, часов', 'number')}</div></div>
     <button class="btn p">Сохранить настройки</button></form>`;
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); toast('Настройки сохранены'); viewSettings(); });
@@ -872,6 +970,13 @@ async function viewSettings() {
       const wait = async () => { try { const st = await fetch('/api/state').then(r => r.json()); if (st.version === upd.available) { location.reload(); return; } } catch (e) { } setTimeout(wait, 2000); };
       setTimeout(wait, 4000);
     });
+  });
+  $('#keyShow').onclick = run(async () => {
+    const r = await api('POST', '/api/security/key', { password: $('#keyPass').value });
+    $('#keyBox').innerHTML = `<p style="font:600 20px monospace;letter-spacing:1px;background:#fff8e1;padding:12px;border-radius:8px">${esc(r.key)}</p>
+      <p class="sub">Перепиши все 64 символа (цифры и буквы a–f). Не фотографируй и не сохраняй на компьютер.</p>
+      <button type="button" class="btn ok" id="keyOk">Я записал ключ</button>`;
+    $('#keyOk').onclick = run(async () => { await api('POST', '/api/security/key-saved'); toast('Отмечено'); viewSettings(); });
   });
   $('#bkNow').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Делаю копию…'; try { await api('POST', '/api/backup'); toast('Резервная копия готова'); } finally { viewSettings(); } });
 }

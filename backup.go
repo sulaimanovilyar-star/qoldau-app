@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/hex"
+
 	"fmt"
+	"golang.org/x/crypto/bcrypt"
 	"io"
 	"log"
 	"net/http"
@@ -28,54 +31,66 @@ func setSetting(k, v string) {
 	db.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v)
 }
 
-// Раз в день после 13:00 (или сразу, если пропустили больше суток).
+// Копия каждый час (настройка backup_hours). Копии за последние 2 суток хранятся все,
+// более старые — по одной на день, в течение backup_keep дней.
 func maybeBackup() {
 	last := setting("last_backup")
-	t := now()
-	if last != "" {
-		lt := parseTS(last)
-		if lt.Format(dayLayout) == t.Format(dayLayout) {
-			return
-		}
-		if t.Hour() < 13 && t.Sub(lt) < 36*time.Hour {
-			return
-		}
-	} else if t.Hour() < 13 {
-		// первая копия — сразу после установки, чтобы проверить, что всё работает
+	every := settingInt("backup_hours")
+	if every <= 0 {
+		every = 1
+	}
+	if last != "" && now().Sub(parseTS(last)) < time.Duration(every)*time.Hour-2*time.Minute {
+		return
 	}
 	if err := doBackup(); err != nil {
 		log.Printf("Резервная копия не сделана: %v", err)
 	}
 }
 
+func backupTo(dir, name string, fromDB bool) (string, int, error) {
+	dbDir := filepath.Join(dir, "db")
+	if err := os.MkdirAll(dbDir, 0o755); err != nil {
+		return "", 0, fmt.Errorf("не могу создать папку %s: %v", dir, err)
+	}
+	target := filepath.Join(dbDir, filepath.Base(name))
+	os.Remove(target)
+	if fromDB {
+		if _, err := db.Exec(`VACUUM INTO ?`, target); err != nil {
+			return "", 0, fmt.Errorf("копия базы: %v", err)
+		}
+	} else if err := copyFile(name, target); err != nil {
+		return "", 0, fmt.Errorf("копия базы: %v", err)
+	}
+	copied, err := mirrorFiles(filesDir, filepath.Join(dir, "files"))
+	if err != nil {
+		return "", 0, fmt.Errorf("копия файлов: %v", err)
+	}
+	pruneBackups(dbDir, settingInt("backup_keep"))
+	return target, copied, nil
+}
+
 func doBackup() error {
 	backupMu.Lock()
 	defer backupMu.Unlock()
-	dir := backupDir()
-	err := func() error {
-		dbDir := filepath.Join(dir, "db")
-		if err := os.MkdirAll(dbDir, 0o755); err != nil {
-			return fmt.Errorf("не могу создать папку %s: %v", dir, err)
-		}
-		name := filepath.Join(dbDir, "qoldau-"+now().Format("2006-01-02_15-04")+".db")
-		os.Remove(name)
-		if _, err := db.Exec(`VACUUM INTO ?`, name); err != nil {
-			return fmt.Errorf("копия базы: %v", err)
-		}
-		copied, err := mirrorFiles(filesDir, filepath.Join(dir, "files"))
-		if err != nil {
-			return fmt.Errorf("копия файлов: %v", err)
-		}
-		pruneBackups(dbDir, settingInt("backup_keep"))
-		log.Printf("Резервная копия готова: %s (новых файлов %d)", name, copied)
-		return nil
-	}()
+	name := "qoldau-" + now().Format("2006-01-02_15-04") + ".db"
+	main, copied, err := backupTo(backupDir(), name, true)
 	if err != nil {
 		setSetting("last_backup_error", now().Format("02.01.2006 15:04")+": "+err.Error())
 		return err
 	}
+	log.Printf("Резервная копия готова: %s (новых файлов %d)", main, copied)
 	setSetting("last_backup", nowS())
 	setSetting("last_backup_error", "")
+	// вторая копия: другой диск, флешка или папка на другом компьютере
+	if d2 := strings.TrimSpace(setting("backup_dir2")); d2 != "" {
+		if _, _, err := backupTo(d2, main, false); err != nil {
+			setSetting("last_backup2_error", now().Format("02.01.2006 15:04")+": "+err.Error())
+			log.Printf("Вторая копия не сделана: %v", err)
+		} else {
+			setSetting("last_backup2", nowS())
+			setSetting("last_backup2_error", "")
+		}
+	}
 	return nil
 }
 
@@ -130,24 +145,36 @@ func pruneBackups(dir string, keepDays int) {
 	entries, _ := os.ReadDir(dir)
 	var names []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "qoldau-") && strings.HasSuffix(e.Name(), ".db") {
-			names = append(names, e.Name())
+		n := e.Name()
+		if strings.HasPrefix(n, "qoldau-") && strings.HasSuffix(n, ".db") && len(n) >= len("qoldau-2006-01-02.db") {
+			names = append(names, n)
 		}
 	}
 	sort.Strings(names)
 	cut := now().AddDate(0, 0, -keepDays).Format("2006-01-02")
-	for i, n := range names {
-		if i >= len(names)-3 { // последние три копии не трогаем никогда
-			break
+	recent := now().Add(-48 * time.Hour).Format("2006-01-02_15-04")
+	seenDay := map[string]bool{}
+	// идём от новых к старым: последние 3 копии и копии за 2 суток не трогаем,
+	// дальше оставляем самую позднюю копию каждого дня
+	for i := len(names) - 1; i >= 0; i-- {
+		n := names[i]
+		stamp := strings.TrimSuffix(n[len("qoldau-"):], ".db")
+		day := stamp[:10]
+		keep := i >= len(names)-3 || stamp >= recent
+		if !keep && day >= cut && !seenDay[day] {
+			keep = true
 		}
-		if n[len("qoldau-"):len("qoldau-")+10] < cut {
+		seenDay[day] = true
+		if !keep {
 			os.Remove(filepath.Join(dir, n))
 		}
 	}
 }
 
 func lastBackupInfo() map[string]any {
-	return map[string]any{"last": setting("last_backup"), "error": setting("last_backup_error"), "dir": backupDir()}
+	return map[string]any{"last": setting("last_backup"), "error": setting("last_backup_error"), "dir": backupDir(),
+		"dir2": setting("backup_dir2"), "last2": setting("last_backup2"), "error2": setting("last_backup2_error"),
+		"key_saved": setting("key_saved") == "1", "key_error": keyErr}
 }
 
 func hBackupNow(w http.ResponseWriter, r *http.Request, u *User) {
@@ -164,7 +191,7 @@ var editableSettings = map[string]string{
 	"work_start": "time", "work_end": "time", "lunch_start": "time", "lunch_end": "time", "late_after": "time",
 	"dl_docs": "int", "dl_visa": "int", "dl_travel": "int", "limit_wc": "int", "forgot_days": "int", "limit_brk": "int",
 	"fine_late": "int", "fine_overdue": "int", "fine_break": "int", "overtime_coef": "float",
-	"backup_dir": "path", "backup_keep": "int", "session_hours": "int", "company": "text",
+	"backup_dir": "path", "backup_dir2": "path", "backup_hours": "int", "backup_keep": "int", "session_hours": "int", "company": "text",
 }
 
 func hSettings(w http.ResponseWriter, r *http.Request, u *User) {
@@ -214,5 +241,36 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		setSetting(k, v)
 	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// ---------- ключ шифрования ----------
+
+// POST /api/security/key {password}: показать ключ директору (нужно ввести свой пароль).
+func hShowKey(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct{ Password string }
+	readJSON(r, &in)
+	var pass string
+	db.QueryRow(`SELECT pass FROM users WHERE id=?`, u.ID).Scan(&pass)
+	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) != nil {
+		time.Sleep(400 * time.Millisecond)
+		fail(w, 400, "Неверный пароль")
+		return
+	}
+	if fileKey == nil {
+		fail(w, 500, "Ключ не загружен: "+keyErr)
+		return
+	}
+	k := hex.EncodeToString(fileKey)
+	// группами по 8 символов, чтобы было удобно переписать
+	var parts []string
+	for i := 0; i < len(k); i += 8 {
+		parts = append(parts, k[i:i+8])
+	}
+	writeJSON(w, map[string]any{"key": strings.Join(parts, " ")})
+}
+
+func hKeySaved(w http.ResponseWriter, r *http.Request, u *User) {
+	setSetting("key_saved", "1")
 	writeJSON(w, map[string]any{"ok": true})
 }

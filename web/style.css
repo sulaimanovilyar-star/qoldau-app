@@ -129,3 +129,10 @@ tr.click:hover td{background:var(--pan)}
 @media (max-width:700px){.top{flex-wrap:wrap}.nav{order:3;flex-basis:100%}}
 tr.badrow td{background:var(--badb)}
 .card.forgot{background:#fff6f5}
+.viewer{position:fixed;inset:0;background:#1d2027;z-index:60;display:flex;flex-direction:column}
+.viewer .vh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;background:var(--win);border-bottom:1px solid var(--line)}
+.viewer .vb{flex:1;overflow:auto;position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px;user-select:none;-webkit-user-select:none}
+.viewer .vb img,.viewer .vb video{max-width:100%;max-height:calc(100vh - 110px);background:#fff}
+.viewer .vb canvas{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.4);max-width:100%}
+.viewer .wm{position:absolute;inset:0;pointer-events:none;background-repeat:repeat;opacity:.9}
+@media print{body.emp *{display:none!important}body.emp::after{content:"Печать отключена";display:block;font:20px sans-serif;padding:40px}}
