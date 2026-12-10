@@ -1,6 +1,9 @@
 package main
 
-// Обновление программы из закрытого репозитория GitHub (раздел Releases).
+// Обновление программы из закрытого репозитория GitHub.
+// Версии лежат в отдельной ветке репозитория (по умолчанию «updates»): файлы latest.json
+// ({"version":"1.2.0","notes":"что нового"}), qoldau.exe и qoldau.exe.sig.
+// Раздел Releases не нужен: ветку можно обновлять обычной отправкой кода.
 //
 // Как это работает:
 //  1. Раз в день программа спрашивает GitHub, какая версия последняя. Если новее текущей,
@@ -20,6 +23,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -101,21 +105,49 @@ func ghGet(url, accept string) (*http.Response, error) {
 	return res, nil
 }
 
-func fetchLatest() (*ghRelease, error) {
+func updateRepo() (string, string, error) {
 	repo := strings.Trim(strings.TrimSpace(setting("update_repo")), "/")
 	if repo == "" || strings.Count(repo, "/") != 1 {
-		return nil, errors.New("не указан репозиторий обновлений (вида владелец/название)")
+		return "", "", errors.New("не указан репозиторий обновлений (вида владелец/название)")
 	}
-	res, err := ghGet(githubAPI+"/repos/"+repo+"/releases/latest", "application/vnd.github+json")
+	br := strings.TrimSpace(setting("update_branch"))
+	if br == "" {
+		br = "updates"
+	}
+	return repo, br, nil
+}
+
+// contentsURL — ссылка на файл в ветке обновлений (GitHub отдаёт файл целиком, до 100 МБ).
+func contentsURL(repo, branch, name string) string {
+	return githubAPI + "/repos/" + repo + "/contents/" + name + "?ref=" + url.QueryEscape(branch)
+}
+
+func fetchLatest() (*ghRelease, error) {
+	repo, br, err := updateRepo()
+	if err != nil {
+		return nil, err
+	}
+	res, err := ghGet(contentsURL(repo, br, "latest.json"), "application/vnd.github.raw+json")
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
-	var rel ghRelease
-	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&rel); err != nil {
-		return nil, fmt.Errorf("непонятный ответ GitHub: %v", err)
+	var info struct {
+		Version string `json:"version"`
+		Notes   string `json:"notes"`
 	}
-	return &rel, nil
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&info); err != nil || info.Version == "" {
+		return nil, fmt.Errorf("непонятный файл latest.json в ветке %s", br)
+	}
+	rel := &ghRelease{Tag: info.Version, Body: info.Notes}
+	for _, n := range []string{"qoldau.exe", "qoldau.exe.sig"} {
+		rel.Assets = append(rel.Assets, struct {
+			Name string `json:"name"`
+			URL  string `json:"url"`
+			Size int64  `json:"size"`
+		}{Name: n, URL: contentsURL(repo, br, n)})
+	}
+	return rel, nil
 }
 
 // checkUpdate спрашивает GitHub и запоминает результат в настройках.
@@ -138,7 +170,7 @@ func checkUpdate() error {
 }
 
 func maybeCheckUpdate() {
-	if strings.TrimSpace(setting("update_repo")) == "" {
+	if strings.TrimSpace(setting("update_repo")) == "" || strings.TrimSpace(setting("update_token")) == "" {
 		return
 	}
 	if last := setting("update_checked"); last != "" && now().Sub(parseTS(last)) < 20*time.Hour {
@@ -154,7 +186,7 @@ func downloadAsset(rel *ghRelease, name, dst string, max int64) error {
 		if a.Name != name {
 			continue
 		}
-		res, err := ghGet(a.URL, "application/octet-stream")
+		res, err := ghGet(a.URL, "application/vnd.github.raw+json")
 		if err != nil {
 			return err
 		}

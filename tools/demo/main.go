@@ -70,6 +70,11 @@ func main() {
 	}
 	app = strings.Replace(app, old, old+"\n  return window.__demoUpload(sid, slot, file, onProgress);", 1)
 	app += "\nwindow.__demoToast = toast;\n"
+	// просмотр документов: в демо нет pdf.js, документы рисуются образцом страницы с водяным знаком
+	if v := "async function viewDoc(id) {"; strings.Contains(app, v) {
+		app = strings.Replace(app, v, v+"\n  if (window.__demoViewDoc) return window.__demoViewDoc(id);", 1)
+		app += read(filepath.Join("demo", "demo-viewer.js"))
+	}
 
 	for name, s := range map[string]string{"meta.json": meta, "app.js": app, "demo-api.js": mock} {
 		if strings.Contains(strings.ToLower(s), "</script") {

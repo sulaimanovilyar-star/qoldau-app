@@ -26,19 +26,21 @@ func TestNewerVersion(t *testing.T) {
 
 // фальшивый GitHub с релизом
 func fakeGitHub(t *testing.T, tag string, exe, sig []byte) *httptest.Server {
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" {
 			w.WriteHeader(401)
 			return
 		}
+		if r.URL.Query().Get("ref") != "updates" {
+			w.WriteHeader(404)
+			return
+		}
 		switch r.URL.Path {
-		case "/repos/me/qoldau/releases/latest":
-			json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "body": "Что нового: тест", "assets": []map[string]any{
-				{"name": "qoldau.exe", "url": srv.URL + "/a/1"}, {"name": "qoldau.exe.sig", "url": srv.URL + "/a/2"}}})
-		case "/a/1":
+		case "/repos/me/qoldau/contents/latest.json":
+			json.NewEncoder(w).Encode(map[string]any{"version": tag, "notes": "Что нового: тест"})
+		case "/repos/me/qoldau/contents/qoldau.exe":
 			w.Write(exe)
-		case "/a/2":
+		case "/repos/me/qoldau/contents/qoldau.exe.sig":
 			w.Write(sig)
 		default:
 			w.WriteHeader(404)

@@ -16,4 +16,5 @@ import zipfile,os
 with zipfile.ZipFile('qoldau-app-windows.zip','w',zipfile.ZIP_DEFLATED) as z:
     for f in sorted(os.listdir('Qoldau')): z.write(os.path.join('Qoldau',f))
 ")
-echo "Готово: $OUT"
+echo "$VER" > "$OUT/VERSION"
+echo "Готово: $OUT. Опубликовать для автообновления: tools/publish-update.sh $OUT \"что нового\""

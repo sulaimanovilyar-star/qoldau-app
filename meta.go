@@ -145,7 +145,9 @@ var DefaultSettings = map[string]string{
 	"dl_docs":       "6",  // рабочих дней
 	"dl_visa":       "14", // календарных
 	"dl_travel":     "7",
-	"limit_wc":      "10", // минут за раз
+	"limit_wc":      "10",                              // минут за раз
+	"update_repo":   "sulaimanovilyar-star/qoldau-app", // откуда брать новые версии
+	"update_branch": "updates",
 	"backup_hours":  "1",  // как часто делать резервную копию, часов
 	"backup_dir2":   "",   // вторая папка для копий (другой диск или компьютер)
 	"forgot_days":   "3",  // через сколько рабочих дней без действий студент считается «забытым»
