@@ -33,7 +33,9 @@ import (
 )
 
 // Публичный ключ подписи сборок. Подделать подпись без секретного ключа нельзя.
-var updatePublicKey = "+c0b9VMzk6lFiVueKf09tNA33f2cUiLucKJH4CDBuPg="
+// С версии 1.2.2 ключ новый: секретная половина хранится только на ПК директора
+// (%USERPROFILE%\.qoldau\signing.key). Версии, подписанные прежним ключом, программа не ставит.
+var updatePublicKey = "i9vsohd5+dVGbn/sR2+2cddj42JO42ao8Nwk53ZMhbA="
 
 var (
 	updateMu    sync.Mutex
