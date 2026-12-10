@@ -160,4 +160,5 @@ var DefaultSettings = map[string]string{
 	"backup_keep":   "30",
 	"session_hours": "8",
 	"company":       "Qoldau Study",
+	"web_allow":     "", // сайты для встроенного браузера сотрудников; пусто — все
 }

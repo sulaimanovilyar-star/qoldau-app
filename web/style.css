@@ -220,3 +220,17 @@ tr.badrow td{background:var(--badb)}
 @media (prefers-color-scheme:dark){:root:not([data-theme]) .viewer .vb :is(img,canvas,video){filter:brightness(.85)}}
 :root[data-theme=eye] .viewer .vb :is(img,canvas,video){filter:sepia(.35) saturate(.9) brightness(.96)}
 @media print{body.emp *{display:none!important}body.emp::after{content:"Печать отключена";display:block;font:20px sans-serif;padding:40px}}
+
+/* WhatsApp и браузер внутри окна программы: раздел занимает всю правую часть, без прокрутки.
+   Саму страницу WhatsApp или сайта программа показывает поверх #webpane. */
+body.webv .shell{height:100vh;min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
+body.webv .mainw{min-height:0}
+body.webv .main{flex:1;min-height:0;max-width:none;padding:0;display:flex;flex-direction:column}
+.webpane{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:24px;text-align:center;background:var(--pan)}
+.webpane p{max-width:520px;margin:0}
+.wbar{display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--win)}
+.wbar form{flex:1;display:flex;min-width:0}
+.wbar .btn:disabled{opacity:.4;cursor:default}
+.wload{color:var(--mut);font-size:12px}
+body.webv .toast{bottom:auto;top:8px}
+@media (max-width:900px){body.webv .shell{grid-template-rows:auto minmax(0,1fr)}}

@@ -107,8 +107,10 @@ func attachConsole(alloc bool) {
 
 // Защита от выноса данных: печать и сохранение страницы клавишами отключены,
 // меню правой кнопки и инструменты разработчика выключены (Debug: false).
-// Заголовок окна повторяет заголовок страницы.
+// Заголовок окна повторяет заголовок страницы. Новая страница сначала прячет WhatsApp и браузер:
+// их снова покажет сама страница Qoldau, когда сотрудник войдёт и откроет нужный раздел.
 const appInitJS = `(function () {
+  if (window.qoldauWeb) window.qoldauWeb({ op: 'hide' });
   document.addEventListener('keydown', function (e) {
     var k = (e.key || '').toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (k === 'p' || k === 's' || k === 'u')) { e.preventDefault(); e.stopPropagation(); }
@@ -202,6 +204,7 @@ func openWindow(find func() string, kiosk bool) bool {
 		w.Dispatch(func() { w.SetTitle(t) })
 	})
 	w.Bind("qoldauFind", func() string { return find() })
+	newWebHost(w, hwnd) // WhatsApp и браузер внутри окна (webpane_windows.go)
 	if kiosk {
 		w.Bind("qoldauPower", func(a string) { kioskPower(a) })
 		w.Init(appInitJS + "window.qoldauKiosk = true;")

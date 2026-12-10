@@ -192,6 +192,7 @@ var editableSettings = map[string]string{
 	"dl_docs": "int", "dl_visa": "int", "dl_travel": "int", "limit_wc": "int", "forgot_days": "int", "limit_brk": "int",
 	"fine_late": "int", "fine_overdue": "int", "fine_break": "int", "overtime_coef": "float",
 	"backup_dir": "path", "backup_dir2": "path", "backup_hours": "int", "backup_keep": "int", "session_hours": "int", "company": "text",
+	"web_allow": "sites",
 }
 
 func hSettings(w http.ResponseWriter, r *http.Request, u *User) {
@@ -231,6 +232,13 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 				return
 			}
 			v = strings.ReplaceAll(v, ",", ".")
+		case "sites":
+			list, bad := normSites(v)
+			if len(bad) > 0 {
+				fail(w, 400, "Не похоже на адрес сайта: "+strings.Join(bad, ", ")+". Пишите латиницей, например cucas.cn")
+				return
+			}
+			v = strings.Join(list, "\n")
 		case "path":
 			if v != "" {
 				if err := os.MkdirAll(v, 0o755); err != nil {

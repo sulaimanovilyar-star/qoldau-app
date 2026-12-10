@@ -111,11 +111,14 @@ async function boot() {
   if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
   if (!S.view) S.view = S.me.role === 'director' ? 'summary' : 'mine';
   if (S.me.role !== 'director') { await refreshStatus(); }
+  webProfile(true);
   render();
   if (afterUpdate) { afterUpdate = null; toast('Программа обновлена до версии ' + pageVersion); }
 }
 
 function renderLogin(msg) {
+  S.me = null; webProfile(); // вышел — его WhatsApp и браузер закрываются
+  document.body.classList.remove('webv');
   $('#app').innerHTML = `<div class="login"><form id="lf">
     <div class="logo">Qoldau Study</div><div class="sub" style="text-align:center">Отдел исполнения</div>
     <label class="f">Логин<input type="text" name="login" autocomplete="username" autofocus required></label>
@@ -178,9 +181,11 @@ function renderSetup(st) {
 // ---------- каркас ----------
 function navItems() {
   const r = S.me.role;
-  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
+  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
+  n.push(...web);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
   n.push(['mytime', 'Моё время'], ['stats', 'Мои показатели']);
   return n;
@@ -200,6 +205,8 @@ const NAV_ICON = {
   audit: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   settings: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
   stats: 'M3 3v18h18M7 15l4-4 3 3 5-6',
+  wa: 'M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.5A8.5 8.5 0 1 1 21 11.5z',
+  web: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9s1.1-6.4 3.6-9z',
 };
 const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k] || ''}"/></svg>`;
 // красные счётчики в меню: разделы сами обновляют своё число, когда загружают данные
@@ -219,6 +226,7 @@ const initials = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('
 function render() {
   const isDir = S.me.role === 'director';
   const title = (navItems().find(([k]) => k === S.view) || [])[1] || '';
+  document.body.classList.toggle('webv', !!WEBV[S.view]);
   $('#app').innerHTML = `<div class="shell"><aside class="side">
       <div class="brand"><span class="bico">Q</span><span><b>Qoldau</b><small>Отдел исполнения</small></span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
@@ -324,6 +332,90 @@ function changeLogin() {
       S.me.login = r.login; close(); toast('Логин изменён: ' + r.login);
     });
   });
+}
+
+// ---------- WhatsApp и браузер внутри окна (только в программе Qoldau для Windows) ----------
+// Сами страницы показывает программа (webpane_windows.go) поверх места #webpane. Здесь решаем, когда
+// их показать: открыт раздел WhatsApp или «Браузер» и сверху нет окна, меню или «Ты отошёл».
+// У каждого сотрудника свой вход в WhatsApp и Google; сайты для сотрудников задаёт директор в настройках.
+const WEBV = { wa: 'WhatsApp', web: 'Браузер' };
+const hasWeb = () => typeof window.qoldauWeb === 'function';
+const webState = { wa: {}, web: {} };
+let webLast = '', webRaf = 0;
+function webCall(o) { if (hasWeb()) window.qoldauWeb(o).catch(() => { }); }
+
+// webProfile: кто вошёл и какие сайты ему можно; start — сразу запустить WhatsApp, чтобы видеть новые сообщения.
+function webProfile(start) {
+  if (!hasWeb()) return;
+  webLast = '';
+  if (!S.me) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; return; }
+  webCall({ op: 'profile', profile: 'u' + S.me.id, free: S.me.role === 'director', allow: (S.meta.web && S.meta.web.allow) || [] });
+  if (start) setTimeout(() => S.me && webCall({ op: 'start', pane: 'wa' }), 2000);
+  webSoon();
+}
+
+function webSync() {
+  if (!hasWeb()) return;
+  const el = $('#webpane');
+  let msg = { op: 'hide' };
+  if (el && S.me && WEBV[S.view] && !document.hidden && !$('.modal, .ov, .viewer, .menu, .away-ov')) {
+    const r = el.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    if (r.width > 20 && r.height > 20) msg = { op: 'show', pane: S.view, x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
+  }
+  const k = JSON.stringify(msg);
+  if (k !== webLast) { webLast = k; window.qoldauWeb(msg).catch(() => { }); }
+}
+const webSoon = () => { if (!webRaf) webRaf = requestAnimationFrame(() => { webRaf = 0; webSync(); }); };
+if (hasWeb()) {
+  new MutationObserver(webSoon).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', webSoon);
+  document.addEventListener('visibilitychange', webSoon);
+  // правила директора о сайтах могли поменяться: раз в 10 минут берём свежие
+  setInterval(() => { if (S.me) api('GET', '/api/meta').then(m => { S.meta.web = m.web; webProfile(); }).catch(() => { }); }, 600000);
+}
+
+// события от программы: адрес и заголовок страницы, новые сообщения WhatsApp, закрытый сайт
+window.qoldauWebEvent = ev => {
+  if (!S.me) return;
+  if (ev.open) { if (S.view !== ev.open) { S.view = ev.open; render(); } return; }
+  const st = webState[ev.pane] = Object.assign(webState[ev.pane] || {}, ev);
+  if (ev.pane === 'wa' && ev.unread != null) {
+    const before = S.badges.wa || 0;
+    setBadge('wa', ev.unread);
+    if (ev.unread > before && S.view !== 'wa') toast(`WhatsApp: ${ev.unread} ${plural(ev.unread, 'новое сообщение', 'новых сообщения', 'новых сообщений')}`);
+  }
+  if (ev.blocked) toast(`Сайт ${ev.blocked} закрыт директором. Если он нужен для работы, попроси директора добавить его в настройках.`, true);
+  if (ev.error && S.view === ev.pane && $('#webpane')) $('#webpane').innerHTML = `<p class="err">${esc(ev.error)}</p>`;
+  if (ev.pane === 'web') drawWebBar(st);
+};
+
+function viewWA() {
+  $('#main').innerHTML = `<div id="webpane" class="webpane"><p><b>Открываю WhatsApp…</b></p>
+    <p class="sub">В первый раз WhatsApp покажет QR-код. На телефоне открой WhatsApp → «Настройки» → «Связанные устройства» → «Привязка устройства» и наведи камеру на код.</p></div>`;
+  webLast = ''; webSoon();
+}
+
+function viewWeb() {
+  const ic = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  $('#main').innerHTML = `<div class="wbar">
+    <button class="btn ic" data-w="back" title="Назад" aria-label="Назад">${ic('M15 18l-6-6 6-6')}</button><button class="btn ic" data-w="fwd" title="Вперёд" aria-label="Вперёд">${ic('M9 18l6-6-6-6')}</button>
+    <button class="btn ic" data-w="reload" title="Обновить страницу" aria-label="Обновить страницу">${ic('M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5')}</button><button class="btn" data-w="home">Google</button>
+    <form id="wurlf"><input type="text" id="wurl" placeholder="Адрес сайта или что найти в Google" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"></form>
+    <span class="wload" id="wload" hidden>загрузка…</span></div>
+    <div id="webpane" class="webpane"><p><b>Открываю браузер…</b></p></div>`;
+  $$('[data-w]').forEach(b => b.onclick = () => webCall({ op: b.dataset.w, pane: 'web' }));
+  $('#wurlf').onsubmit = e => { e.preventDefault(); const v = $('#wurl').value.trim(); if (v) { webCall({ op: 'go', pane: 'web', url: v }); $('#wurl').blur(); } };
+  $('#wurl').onfocus = e => e.target.select();
+  drawWebBar(webState.web);
+  webLast = ''; webSoon();
+}
+
+function drawWebBar(st) {
+  const u = $('#wurl'); if (!u || !st) return;
+  if (document.activeElement !== u && st.url) u.value = st.url;
+  $('[data-w="back"]').disabled = !st.back;
+  $('[data-w="fwd"]').disabled = !st.fwd;
+  $('#wload').hidden = !st.loading;
 }
 
 // ---------- «Отойти» и учёт времени ----------
@@ -1260,8 +1352,12 @@ async function viewSettings() {
       <div id="keyBox">${b.key_saved ? '<p class="sub">✓ Ты отметил, что ключ записан.</p>' : '<p class="err">Ключ ещё не записан.</p>'}
       <div class="row"><input type="password" id="keyPass" placeholder="Твой пароль" style="width:200px"><button type="button" class="btn" id="keyShow">Показать ключ</button></div></div></div>
     <div class="panel"><h3>Безопасность</h3><div class="grid2">${f('session_hours', 'Выход из программы после бездействия, часов', 'number')}</div></div>
+    <div class="panel"><h3>Браузер и WhatsApp в программе</h3>
+      <label class="f">Какие сайты можно открывать сотрудникам, по одному в строке<textarea name="web_allow" rows="5" placeholder="Например:&#10;cucas.cn&#10;visa.kz">${esc(s.web_allow)}</textarea></label>
+      <p class="sub">Пусто — можно все сайты. WhatsApp и Google (поиск, почта, вход в аккаунт) открыты всегда. Настройки общего аккаунта Google (пароль, телефон, выгрузка данных) сотрудникам закрыты всегда. На тебя ограничения не действуют. Сайт открывается вместе со всеми его разделами: cucas.cn — это и www.cucas.cn, и apply.cucas.cn.</p>
+      <p class="sub">Общий аккаунт Google: на каждом компьютере сотрудника открой «Браузер» под его входом в Qoldau и войди в Google сам. Пароль сотрудникам не говори: браузер его не запоминает, а вход сохраняется.</p></div>
     <button class="btn p">Сохранить настройки</button></form>`;
-  $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); toast('Настройки сохранены'); viewSettings(); });
+  $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
   $('#updSave').onclick = run(async () => { const o = { repo: $('#updRepo').value }; if ($('#updTok').value) o.token = $('#updTok').value; await api('POST', '/api/update/settings', o); toast('Сохранено'); viewSettings(); });
   $('#updCheck').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Проверяю…'; try { await api('POST', '/api/update/check'); } finally { viewSettings(); } });
   if ($('#updGo')) $('#updGo').onclick = () => modal(`<h2>Обновить программу до ${esc(upd.available)}?</h2><p>Около 10 секунд программа будет недоступна у всех сотрудников. Лучше обновлять в обед или после работы.</p>
@@ -1284,6 +1380,6 @@ async function viewSettings() {
   $('#bkNow').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Делаю копию…'; try { await api('POST', '/api/backup'); toast('Резервная копия готова'); } finally { viewSettings(); } });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings };
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, web: viewWeb };
 
 boot();

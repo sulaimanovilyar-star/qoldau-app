@@ -23,7 +23,7 @@
   const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], blobs: {}, seq: 100 };
   let keySaved = false, importRows = null;
   const VERSION = '1.2.0-демо';
-  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study' };
+  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study', web_allow: '' };
   const si = k => +settings[k];
   let lastBackup = tstr(new Date(now().setHours(13, 2, 0, 0) > Date.now() ? addDays(now(), -1).setHours(13, 2, 0, 0) : new Date().setHours(13, 2, 0, 0)));
   const id = () => ++D.seq;
@@ -301,7 +301,7 @@
     writeAudit(0, 'Заявка на новую учётку', null, name + ', логин ' + login, true);
     return { ok: true };
   }, pub);
-  route('GET', '/api/meta', () => ({ ...META, limits: { wc: si('limit_wc'), brk: si('limit_brk'), dl_docs: si('dl_docs'), dl_visa: si('dl_visa'), dl_travel: si('dl_travel') }, work: { start: settings.work_start, end: settings.work_end, lunch_start: settings.lunch_start, lunch_end: settings.lunch_end, late_after: settings.late_after }, users: D.users.filter(u => u.role !== 'pending').map(u => ({ id: u.id, role: u.role, active: u.active, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}) })), me: pubUser(me) }));
+  route('GET', '/api/meta', () => ({ ...META, limits: { wc: si('limit_wc'), brk: si('limit_brk'), dl_docs: si('dl_docs'), dl_visa: si('dl_visa'), dl_travel: si('dl_travel') }, work: { start: settings.work_start, end: settings.work_end, lunch_start: settings.lunch_start, lunch_end: settings.lunch_end, late_after: settings.late_after }, users: D.users.filter(u => u.role !== 'pending').map(u => ({ id: u.id, role: u.role, active: u.active, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}) })), me: pubUser(me), web: { allow: settings.web_allow ? settings.web_allow.split('\n') : [] } }));
   route('POST', '/api/password', (q, b) => { if (b.old !== me.pass) fail(400, 'Старый пароль неверный'); if (String(b.new || '').length < 6) fail(400, 'Пароль должен быть не короче 6 символов'); me.pass = b.new; return { ok: true }; });
   route('POST', '/api/login-name', (q, b) => {
     if (me.role !== 'director') fail(403, 'Логин может сменить только директор');
@@ -504,6 +504,7 @@
       if (!(k in settings)) continue; const v = String(v0).trim();
       if (/^(work_|lunch_|late_)/.test(k) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) fail(400, 'Время в формате ЧЧ:ММ, например 10:00');
       if (['dl_docs', 'dl_visa', 'dl_travel', 'limit_wc', 'forgot_days', 'limit_brk', 'fine_late', 'fine_overdue', 'fine_break', 'backup_keep', 'session_hours', 'backup_hours'].includes(k) && !/^\d+$/.test(v)) fail(400, 'Нужно целое число: ' + k);
+      if (k === 'web_allow') { settings[k] = v.toLowerCase().split(/[\s,;]+/).map(x => x.replace(/^[a-z]+:\/\//, '').replace(/[\/?#:].*/, '').replace(/^(\*\.|www\.)/, '')).filter(Boolean).join('\n'); continue; }
       settings[k] = k === 'overtime_coef' ? v.replace(',', '.') : v;
     }
     return { ok: true };
