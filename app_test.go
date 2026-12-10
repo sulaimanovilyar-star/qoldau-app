@@ -173,9 +173,9 @@ func TestFullChain(t *testing.T) {
 		dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids[l]), map[string]any{"role": roles[i], "active": true})
 		emp[roles[i]].ok("POST", "/api/login", map[string]string{"login": strings.ToUpper(l), "password": "pass" + l})
 	}
-	// чужую заявку удаляем, работающего сотрудника удалить нельзя
+	// чужую заявку удаляем; учётку директора удалить нельзя (удаление сотрудника — TestDirectorDeletesAccount)
 	dir.ok("DELETE", fmt.Sprintf("/api/users/%d", ids["stranger"]), nil)
-	dir.no("DELETE", fmt.Sprintf("/api/users/%d", ids["bota"]), nil)
+	dir.no("DELETE", fmt.Sprintf("/api/users/%d", ids["director"]), nil)
 
 	docs, apply, visa, travel, study := emp["docs"], emp["apply"], emp["visa"], emp["travel"], emp["study"]
 

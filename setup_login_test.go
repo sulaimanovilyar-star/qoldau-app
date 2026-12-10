@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // Директор выбирает свой логин при первом запуске; после сброса пароля логин остаётся прежним.
 func TestDirectorOwnLogin(t *testing.T) {
@@ -35,6 +38,57 @@ func TestDirectorOwnLogin(t *testing.T) {
 	anon.no("POST", "/api/setup", map[string]string{"login": "aigerim", "password": "secret88"})
 	anon.ok("POST", "/api/setup", map[string]string{"password": "secret88"}) // без логина — прежний
 	newClient(t, srv).ok("POST", "/api/login", map[string]string{"login": "boss1", "password": "secret88"})
+}
+
+// Директор удаляет учётку сотрудника: войти нельзя, из списка пропала, студенты у коллеги, логин свободен,
+// а имя в журнале и истории осталось. Свою учётку и директора удалить нельзя.
+func TestDirectorDeletesAccount(t *testing.T) {
+	srv := setupServer(t)
+	dir := newClient(t, srv)
+	dir.ok("POST", "/api/setup", map[string]string{"name": "Директор", "password": "director1"})
+	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	dir.ok("POST", "/api/users", map[string]any{"login": "bota", "name": "Бота", "role": "docs", "password": "bota1234"})
+	dir.ok("POST", "/api/users", map[string]any{"login": "bota2", "name": "Бота Два", "role": "docs", "password": "bota2222"})
+	var bid, dirID int64
+	db.QueryRow(`SELECT id FROM users WHERE login='bota'`).Scan(&bid)
+	db.QueryRow(`SELECT id FROM users WHERE role='director'`).Scan(&dirID)
+
+	emp := newClient(t, srv)
+	emp.ok("POST", "/api/login", map[string]string{"login": "bota", "password": "bota1234"})
+	sid := int64(emp.ok("POST", "/api/students", map[string]any{"name": "Студент Тест"})["id"].(float64))
+
+	dir.no("DELETE", fmt.Sprintf("/api/users/%d", dirID), nil) // себя нельзя
+	dir.ok("DELETE", fmt.Sprintf("/api/users/%d", bid), nil)
+	dir.no("DELETE", fmt.Sprintf("/api/users/%d", bid), nil) // второй раз: уже нет
+
+	emp.no("GET", "/api/students?scope=mine", nil) // сессия закрыта
+	newClient(t, srv).no("POST", "/api/login", map[string]string{"login": "bota", "password": "bota1234"})
+	for _, x := range dir.list("/api/users") {
+		if x.(map[string]any)["name"] == "Бота" {
+			t.Fatal("удалённая учётка не должна быть в списке")
+		}
+	}
+	var owner int64
+	db.QueryRow(`SELECT COALESCE(owner_id,0) FROM students WHERE id=?`, sid).Scan(&owner)
+	var bota2 int64
+	db.QueryRow(`SELECT id FROM users WHERE login='bota2'`).Scan(&bota2)
+	if owner != bota2 {
+		t.Fatalf("студент должен перейти к коллеге той же должности (%d), а у него %d", bota2, owner)
+	}
+	var name string
+	db.QueryRow(`SELECT name FROM users WHERE id=?`, bid).Scan(&name)
+	if name != "Бота" {
+		t.Fatal("имя удалённой учётки должно остаться для истории")
+	}
+	// логин свободен для новой учётки
+	dir.ok("POST", "/api/users", map[string]any{"login": "bota", "name": "Бота Новая", "role": "docs", "password": "bota3333"})
+	newClient(t, srv).ok("POST", "/api/login", map[string]string{"login": "bota", "password": "bota3333"})
+	// директор меняет сотруднику логин и пароль
+	var nid int64
+	db.QueryRow(`SELECT id FROM users WHERE login='bota'`).Scan(&nid)
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", nid), map[string]any{"login": "botanew", "password": "newpass77"})
+	newClient(t, srv).ok("POST", "/api/login", map[string]string{"login": "botanew", "password": "newpass77"})
+	newClient(t, srv).no("POST", "/api/login", map[string]string{"login": "bota", "password": "bota3333"})
 }
 
 // Директор меняет логин из меню учётки: нужен пароль, занятый логин не взять, сотруднику нельзя.

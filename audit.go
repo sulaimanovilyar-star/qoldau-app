@@ -35,7 +35,7 @@ var auditNames = map[string]string{
 	"GET /api/users":                   "Смотрел список сотрудников",
 	"POST /api/users":                  "Создал учётку сотрудника",
 	"PATCH /api/users/{id}":            "Изменил учётку сотрудника",
-	"DELETE /api/users/{id}":           "Удалил заявку на учётку",
+	"DELETE /api/users/{id}":           "Удалил учётку",
 	"GET /api/payroll":                 "Смотрел зарплаты и премии",
 	"POST /api/violations/{id}/excuse": "Простил / вернул нарушение",
 	"POST /api/settings":               "Изменил настройки",

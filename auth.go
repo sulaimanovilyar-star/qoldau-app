@@ -444,7 +444,7 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 
 func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
 	var out []*User
-	rows, _ := db.Query(`SELECT id FROM users ORDER BY id`)
+	rows, _ := db.Query(`SELECT id FROM users WHERE deleted=0 ORDER BY id`)
 	var ids []int64
 	for rows.Next() {
 		var id int64
@@ -516,14 +516,32 @@ func hUpdateUser(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
-// Удалить можно только неподтверждённую заявку; работавших сотрудников отключают, чтобы не потерять историю.
+// Неподтверждённая заявка стирается совсем. Учётку сотрудника директор тоже удаляет, но запись не стираем:
+// по ней остаются журнал, рабочее время и история студентов. Учётка пропадает из списка, вход закрывается,
+// студенты уходят коллеге той же должности, а логин освобождается для новой учётки.
 func hDeleteUser(w http.ResponseWriter, r *http.Request, u *User) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	res, _ := db.Exec(`DELETE FROM users WHERE id=? AND role='pending'`, id)
-	if n, _ := res.RowsAffected(); n == 0 {
-		fail(w, 400, "Удалить можно только неподтверждённую заявку. Уволенного сотрудника отключи галочкой.")
+	var role string
+	if db.QueryRow(`SELECT role FROM users WHERE id=? AND deleted=0`, id).Scan(&role) != nil {
+		fail(w, 404, "Учётка не найдена")
 		return
 	}
+	if id == u.ID || role == "director" {
+		fail(w, 400, "Учётку директора удалить нельзя")
+		return
+	}
+	if role == "pending" {
+		db.Exec(`DELETE FROM users WHERE id=? AND role='pending'`, id)
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	off := false
+	if msg := applyUser(id, &userIn{Active: &off}, u); msg != "" { // отключить и раздать студентов коллегам
+		fail(w, 400, msg)
+		return
+	}
+	db.Exec(`UPDATE users SET deleted=1, active=0, pass='', login=login||'~'||id WHERE id=?`, id)
+	db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
 	writeJSON(w, map[string]any{"ok": true})
 }
 

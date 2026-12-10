@@ -1134,11 +1134,11 @@ async function viewUsers() {
       ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b> · логин ${esc(u.login)} · ${fdt(u.created_at)}</span>
         <select data-prole="${u.id}" style="width:240px"><option value="">— выбери должность —</option>${roles.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
         <button class="btn ok sm" data-pok="${u.id}">Подтвердить</button><button class="btn bad sm" data-pdel="${u.id}">Удалить заявку</button></div>`).join('')}</div>` : ''}
-    <div class="bar"><div><h1>Сотрудники</h1><p class="sub">Сотрудники регистрируются сами на странице входа («Создать учётку»), а ты подтверждаешь. Студенты этапа автоматически достаются сотруднику этой должности (если их несколько, тому, у кого меньше студентов).</p></div><button class="btn" id="uNew">+ Создать учётку вручную</button></div>
+    <div class="bar"><div><h1>Сотрудники</h1><p class="sub">Добавь сотрудника сам кнопкой справа или подтверди заявку, которую он создал на странице входа. Логин, пароль, должность и оклад меняются кнопками в строке сотрудника. Студенты этапа сами достаются сотруднику этой должности (если их несколько, тому, у кого меньше студентов).</p></div><button class="btn p" id="uNew">+ Добавить сотрудника</button></div>
     <div class="tablewrap"><table><tr><th>Должность</th><th>Имя</th><th>Логин</th><th class="n">Оклад</th><th class="n">Премия</th><th>Статус</th><th></th></tr>
     ${list.map(u => `<tr><td>${esc(S.meta.roles[u.role] || u.role)}</td><td>${esc(u.name)}</td><td>${esc(u.login)}</td>
       <td class="n">${u.role === 'director' ? '' : money(u.salary)}</td><td class="n">${u.role === 'director' ? '' : money(u.bonus)}</td><td>${u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'}</td>
-      <td class="n"><button class="btn sm" data-ue="${u.id}">Изменить</button> <button class="btn sm" data-up="${u.id}">Новый пароль</button></td></tr>`).join('')}</table></div>`;
+      <td class="n"><button class="btn sm" data-ue="${u.id}">Изменить</button> <button class="btn sm" data-up="${u.id}">Пароль</button>${u.role === 'director' || u.id === S.me.id ? '' : ` <button class="btn sm bad" data-udel="${u.id}">Удалить</button>`}</td></tr>`).join('')}</table></div>`;
   const roleSel = r => `<select name="role">${roles.map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const form = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
     <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
@@ -1165,6 +1165,12 @@ async function viewUsers() {
     await refresh('Учётка подтверждена, сотрудник может войти');
   }));
   $$('[data-pdel]').forEach(b => b.onclick = run(async () => { await api('DELETE', '/api/users/' + b.dataset.pdel); await refresh('Заявка удалена'); }));
+  $$('[data-udel]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.udel); modal(`<h2>Удалить учётку: ${esc(u.name)}?</h2>
+    <p>Сотрудник больше не сможет войти, учётка пропадёт из списка. Его студенты перейдут коллеге той же должности, а если коллеги нет, останутся без ответственного (это видно в «Сводке»).</p>
+    <p class="sub">Журнал действий, рабочее время и история студентов останутся с его именем. Логин <b>${esc(u.login)}</b> освободится для новой учётки.</p>
+    <div class="row"><button class="btn bad" id="yes">Да, удалить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/users/' + u.id); close(); await refresh('Учётка удалена'); });
+  }); });
 }
 
 function genPass() { const a = 'abcdefghkmnpqrstuvwxyz23456789'; let s = ''; const r = crypto.getRandomValues(new Uint8Array(8)); r.forEach(x => s += a[x % a.length]); return s; }

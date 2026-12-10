@@ -452,7 +452,7 @@
       rules: [`Рабочий день ${settings.work_start}–${settings.work_end}, обед ${settings.lunch_start}–${settings.lunch_end}`, `Опоздание считается после ${settings.late_after}`, `Короткий перерыв до ${si('limit_wc')} мин за раз, обычные перерывы до ${si('limit_brk')} мин в день (кнопка «Отойти»)`, 'Первое нарушение каждого вида за месяц — только предупреждение', 'Нарушения влияют только на премию, оклад не уменьшается', 'Работа после конца дня считается переработкой'] };
   });
 
-  route('GET', '/api/users', () => D.users.map(pubUser), dir);
+  route('GET', '/api/users', () => D.users.filter(u => !u.deleted).map(pubUser), dir);
   route('POST', '/api/users', (q, b) => {
     const login = String(b.login || '').trim().toLowerCase();
     if (!login || /\s/.test(login)) fail(400, 'Логин без пробелов, например: aigerim');
@@ -479,7 +479,14 @@
     if (u.active && (!oldActive || u.role !== oldRole)) assignOrphans(u.id, u.role, me.id);
     return { ok: true };
   }, dir);
-  route('DELETE', '/api/users/{id}', (q, b, p) => { const u = user(+p.id); if (!u || u.role !== 'pending') fail(400, 'Удалить можно только неподтверждённую заявку. Уволенного сотрудника отключи галочкой.'); D.users = D.users.filter(x => x !== u); return { ok: true }; }, dir);
+  route('DELETE', '/api/users/{id}', (q, b, p) => {
+    const u = user(+p.id); if (!u || u.deleted) fail(404, 'Учётка не найдена');
+    if (u.id === me.id || u.role === 'director') fail(400, 'Учётку директора удалить нельзя');
+    if (u.role === 'pending') { D.users = D.users.filter(x => x !== u); return { ok: true }; }
+    if (u.active) reassignFrom(u.id, me.id);
+    u.active = false; u.deleted = true; u.login = u.login + '~' + u.id; u.pass = null;
+    return { ok: true };
+  }, dir);
   route('GET', '/api/summary', () => {
     const today = todayS(), soon = dstr(addDays(now(), 3));
     const forgot = D.students.filter(s => !s.archived && s.stage < 4).map(view).filter(v => v.forgotten);

@@ -174,6 +174,7 @@ var addColumns = [][3]string{
 	{"students", "price", "INTEGER NOT NULL DEFAULT 0"},
 	{"students", "dir_note", "TEXT NOT NULL DEFAULT ''"},
 	{"docs", "enc", "INTEGER NOT NULL DEFAULT 0"},
+	{"users", "deleted", "INTEGER NOT NULL DEFAULT 0"}, // удалённая директором учётка: скрыта, вход закрыт, история осталась
 }
 
 func addColumn(table, col, def string) error {
