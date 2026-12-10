@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -125,9 +126,10 @@ button{background:#0b5cd5;color:#fff;border:0;border-radius:8px;padding:10px 18p
 </style></head><body><div class="b">
 <h2>Нет связи с сервером Qoldau</h2>
 <p>Проверьте, что компьютер директора включён и этот компьютер подключён к сети офиса.</p>
-<p class="s" id="s"></p><button id="r">Повторить</button></div>
+<p class="s" id="s"></p><button id="r">Повторить</button> <button id="off" style="display:none;background:#5f6470">Выключить компьютер</button></div>
 <script>
 var s = document.getElementById('s'), busy = false;
+if (window.qoldauPower) { var o = document.getElementById('off'); o.style.display = ''; o.onclick = function () { window.qoldauPower('off'); }; }
 function retry() {
   if (busy || !window.qoldauFind) return; busy = true; s.textContent = 'Ищу сервер…';
   window.qoldauFind().then(function (u) { busy = false; if (u) location.href = u; else s.textContent = 'Сервер пока не найден. Повторю сам через 15 секунд.'; },
@@ -137,8 +139,15 @@ document.getElementById('r').onclick = retry;
 setInterval(retry, 15000);
 </script></body></html>`
 
+// окно и его цикл сообщений должны жить в одном потоке Windows
+func init() { runtime.LockOSThread() }
+
 // openApp открывает окно с программой. find возвращает рабочий адрес сервера или "" (нет связи).
-func openApp(find func() string) {
+func openApp(find func() string) { openWindow(find, false) }
+
+// openWindow: kiosk — окно для заблокированной учётки «Сотрудник» (kiosk_windows.go): на весь экран,
+// не закрывается, в меню «Выключить компьютер». Возвращает false, если нет движка WebView2.
+func openWindow(find func() string, kiosk bool) bool {
 	// одно окно на компьютер: повторный запуск просто показывает уже открытое
 	name, _ := windows.UTF16PtrFromString("Local\\QoldauAppWindow")
 	mu, err := windows.CreateMutex(nil, false, name)
@@ -148,7 +157,7 @@ func openApp(find func() string) {
 			procShowWin.Call(h, 9) // SW_RESTORE
 			procSetFg.Call(h)
 		}
-		return
+		return true
 	}
 	if mu != 0 {
 		defer windows.CloseHandle(mu)
@@ -165,6 +174,9 @@ func openApp(find func() string) {
 		},
 	})
 	if w == nil {
+		if kiosk {
+			return false
+		}
 		// нет движка WebView2 (редко, на старой Windows 10): открываем в браузере
 		warn("Не найден компонент Windows «Microsoft Edge WebView2», без него окно приложения не открыть.\n\n" +
 			"Сейчас программа откроется в браузере. Компонент бесплатный, его можно установить с сайта Microsoft " +
@@ -172,11 +184,16 @@ func openApp(find func() string) {
 		if u := find(); u != "" {
 			exec.Command("explorer.exe", u+"/").Start()
 		}
-		return
+		return true
 	}
 	defer w.Destroy()
-	setWindowIcon(uintptr(w.Window()))
-	procShowWin.Call(uintptr(w.Window()), 3) // SW_MAXIMIZE
+	hwnd := uintptr(w.Window())
+	setWindowIcon(hwnd)
+	if kiosk {
+		kioskFullscreen(hwnd)
+	} else {
+		procShowWin.Call(hwnd, 3) // SW_MAXIMIZE
+	}
 	w.Bind("qoldauTitle", func(t string) {
 		t = strings.TrimSpace(t)
 		if t == "" {
@@ -185,13 +202,22 @@ func openApp(find func() string) {
 		w.Dispatch(func() { w.SetTitle(t) })
 	})
 	w.Bind("qoldauFind", func() string { return find() })
-	w.Init(appInitJS)
+	if kiosk {
+		w.Bind("qoldauPower", func(a string) { kioskPower(a) })
+		w.Init(appInitJS + "window.qoldauKiosk = true;")
+	} else {
+		// директор блокирует этот компьютер для сотрудников из меню программы
+		w.Bind("qoldauPC", func() kioskState { return loadKioskState() })
+		w.Bind("qoldauLockPC", func(on bool) string { return startLockPC(w, on) })
+		w.Init(appInitJS)
+	}
 	if u := find(); u != "" {
 		w.Navigate(u + "/")
 	} else {
 		w.SetHtml(offlineHTML)
 	}
 	w.Run()
+	return true
 }
 
 // reachable: отвечает ли программа Qoldau по этому адресу.
@@ -218,10 +244,17 @@ func clientConfigPath() string {
 	return filepath.Join(os.Getenv("APPDATA"), "Qoldau", "client.json")
 }
 
+// loadClient: адрес, который запомнил этот пользователь, а если его нет — общий для компьютера
+// (его записывает блокировка компьютера, kiosk_windows.go).
 func loadClient() clientConfig {
 	var c clientConfig
-	if b, err := os.ReadFile(clientConfigPath()); err == nil {
-		json.Unmarshal(b, &c)
+	for _, p := range []string{clientConfigPath(), machineClientPath()} {
+		if b, err := os.ReadFile(p); err == nil {
+			json.Unmarshal(b, &c)
+			if c.Server != "" {
+				break
+			}
+		}
 	}
 	return c
 }

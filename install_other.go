@@ -18,6 +18,12 @@ func cmdApp(args []string) {
 	fmt.Println("Окно приложения есть только в Windows.")
 }
 
+func cmdKiosk() {
+	fmt.Println("Блокировка компьютера есть только в Windows.")
+}
+
+func cmdKioskSet(on bool) { cmdKiosk() }
+
 func cmdFind(args []string) {
 	for _, u := range discoverServers(discoverPort, 2*time.Second) {
 		fmt.Println(u)

@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.2.9"
+var Version = "1.3.0"
 
 var (
 	baseDir  string
@@ -54,6 +54,14 @@ func main() {
 		// exe оконный: для команд берём консоль того, кто запустил (или открываем свою)
 		attachConsole(os.Args[1] == "run" || os.Args[1] == "install")
 		switch os.Args[1] {
+		case "kiosk":
+			// окно на весь экран вместо рабочего стола у учётки Windows «Сотрудник» (kiosk_windows.go)
+			cmdKiosk()
+			return
+		case "kiosk-on", "kiosk-off":
+			// заблокировать компьютер для сотрудника или снять блокировку (нужны права администратора)
+			cmdKioskSet(os.Args[1] == "kiosk-on")
+			return
 		case "app":
 			// окно программы по адресу (или найти сервер в сети): qoldau.exe app [http://адрес:8080]
 			cmdApp(os.Args[2:])

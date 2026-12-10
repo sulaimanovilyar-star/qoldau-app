@@ -69,6 +69,12 @@ func launcher() bool {
 				"Это компьютер сотрудника? Нажмите «Да», и программа откроется. На рабочем столе появится ярлык «Qoldau».\n\n"+
 				"Если это компьютер директора и программу нужно установить сюда, нажмите «Нет».", found[0])) {
 				setupClient(found[0])
+				if ask("Заблокировать этот компьютер, чтобы сотрудник работал только в Qoldau?\n\n" +
+					"Появится учётка Windows «Сотрудник» без пароля: в ней сразу открывается Qoldau на весь экран, и выйти из программы нельзя. " +
+					"Windows попросит разрешение администратора этого компьютера.\n\n" +
+					"Это можно сделать и позже: войти в Qoldau директором → меню с именем → «Блокировка этого компьютера».") {
+					elevateArg(self, "kiosk-on", "Без разрешения администратора заблокировать компьютер нельзя.\n\nЭто можно сделать позже из меню Qoldau.")
+				}
 				openApp(clientFind)
 				return true
 			}
@@ -228,8 +234,15 @@ func doInstall() error {
 	}, 86400)
 	s.SetRecoveryActionsOnNonCrashFailures(true)
 
-	step("Закрываю папку с данными: её видят только система и администраторы...")
-	exec.Command("icacls", dataDir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F").Run()
+	// Папка C:\Qoldau досталась бы правами от диска C:, а там любой пользователь может менять файлы,
+	// в том числе qoldau.exe, который служба запускает от имени системы. Пользователям — только запуск.
+	step("Закрываю папку программы от изменений: обычные пользователи могут её только запускать...")
+	exec.Command("icacls", installDir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX").Run()
+	step("Закрываю папки с данными и копиями: их видят только система и администраторы...")
+	for _, d := range []string{dataDir, filepath.Join(installDir, "backups")} {
+		os.MkdirAll(d, 0o755)
+		exec.Command("icacls", d, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F").Run()
+	}
 
 	step(fmt.Sprintf("Открываю порт %d в брандмауэре Windows (TCP — программа, UDP — поиск сервера сотрудниками)...", cfg.Port))
 	exec.Command("netsh", "advfirewall", "firewall", "delete", "rule", "name=Qoldau").Run()
@@ -380,14 +393,19 @@ func warn(text string) {
 
 // elevate запускает «exe install» с правами администратора: Windows покажет свой вопрос.
 func elevate(exe string) {
+	elevateArg(exe, "install", "Без разрешения администратора установить программу нельзя.\n\nЗапустите qoldau.exe ещё раз и нажмите «Да».")
+}
+
+// elevateArg: «exe arg» с правами администратора; cancelled — что сказать, если в окне Windows нажали «Нет».
+func elevateArg(exe, arg, cancelled string) {
 	verb, _ := windows.UTF16PtrFromString("runas")
 	file, _ := windows.UTF16PtrFromString(exe)
-	args, _ := windows.UTF16PtrFromString("install")
+	args, _ := windows.UTF16PtrFromString(arg)
 	dir, _ := windows.UTF16PtrFromString(filepath.Dir(exe))
 	err := windows.ShellExecute(0, verb, file, args, dir, windows.SW_SHOWNORMAL)
 	if errors.Is(err, windows.ERROR_CANCELLED) {
-		warn("Без разрешения администратора установить программу нельзя.\n\nЗапустите qoldau.exe ещё раз и нажмите «Да».")
+		warn(cancelled)
 	} else if err != nil {
-		warn("Не получилось запустить установку: " + err.Error())
+		warn("Не получилось запустить: " + err.Error())
 	}
 }

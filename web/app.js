@@ -123,8 +123,10 @@ function renderLogin(msg) {
     <div class="err">${esc(msg || '')}</div>
     <button class="btn p">Войти</button>
     <span class="sub">Забыл пароль? Попроси директора задать новый.</span>
-    <hr style="border:0;border-top:1px solid var(--line);width:100%"><button type="button" class="btn" id="toReg">Я новый сотрудник: создать учётку</button></form></div>`;
+    <hr style="border:0;border-top:1px solid var(--line);width:100%"><button type="button" class="btn" id="toReg">Я новый сотрудник: создать учётку</button>
+    ${window.qoldauKiosk ? '<button type="button" class="btn" id="pwrOff">Выключить компьютер</button>' : ''}</form></div>`;
   $('#toReg').onclick = renderRegister;
+  if ($('#pwrOff')) $('#pwrOff').onclick = powerOff;
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -228,7 +230,7 @@ function render() {
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindThemeButton();
-  $('#meBtn').onclick = e => menu(e.currentTarget, [...(S.me.role === 'director' ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  $('#meBtn').onclick = e => menu(e.currentTarget, [...(S.me.role === 'director' ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#awayBtn')) $('#awayBtn').onclick = e => menu(e.target, Object.entries(S.meta.away).map(([k, t]) => [t + (k === 'wc' ? ` (до ${S.meta.limits.wc} мин)` : k === 'brk' ? ` (осталось ${Math.max(0, S.meta.limits.brk - (S.status?.break_used || 0))} мин)` : ''), run(() => goAway(k))]));
   renderAwayOverlay();
   const v = VIEWS[S.view] || VIEWS[isDir ? 'summary' : 'mine'];
@@ -266,6 +268,46 @@ function changePassword() {
       e.preventDefault(); const f = new FormData(e.target);
       if (f.get('n') !== f.get('n2')) throw new Error('Новые пароли не совпадают');
       await api('POST', '/api/password', { old: f.get('o'), new: f.get('n') }); close(); toast('Пароль изменён');
+    });
+  });
+}
+
+// ---------- блокировка компьютера сотрудника (только в окне программы Qoldau для Windows) ----------
+// window.qoldauKiosk — это заблокированная учётка «Сотрудник»; window.qoldauPC — обычное окно программы.
+function pcMenu() {
+  if (window.qoldauKiosk) return [...(S.me?.role === 'director' ? [['Выйти из Windows', () => window.qoldauPower('logoff')]] : []), ['Выключить компьютер', powerOff]];
+  if (window.qoldauPC && S.me?.role === 'director') return [['Блокировка этого компьютера', run(lockPC)]];
+  return [];
+}
+
+function powerOff() {
+  modal(`<h2>Выключить компьютер?</h2><p class="sub">Всё, что ты сделал в Qoldau, уже сохранено.</p>
+    <div class="row"><button class="btn p" id="yes">Выключить</button><button class="btn" data-close>Отмена</button></div>`, el => {
+    $('#yes', el).onclick = () => window.qoldauPower('off');
+  });
+}
+
+async function lockPC() {
+  const st = await window.qoldauPC();
+  const on = !st.locked;
+  modal(on ? `<h2>Заблокировать этот компьютер для сотрудника?</h2>
+    <p>На компьютере появится учётка Windows <b>«Сотрудник»</b> без пароля. В ней сразу открывается Qoldau на весь экран, а дальше сотрудник входит своим логином и паролем.</p>
+    <ul class="sub"><li>Нет рабочего стола, меню «Пуск» и диспетчера задач. Qoldau нельзя закрыть или свернуть.</li>
+    <li>Другие программы, командная строка и панель управления не запускаются. На флешку и телефон ничего не записать.</li>
+    <li>Выключить компьютер: меню с именем → «Выключить компьютер».</li>
+    <li>Директору вернуться в свою учётку Windows: Ctrl+Alt+Del → «Выйти».</li></ul>
+    <p><b>Важно:</b> у других учёток Windows на этом компьютере должен быть пароль, которого сотрудник не знает. Иначе он войдёт в них мимо блокировки. Программа проверит и предупредит.</p>
+    <p class="sub">Windows спросит разрешение администратора, потом откроется окно с ходом работы.</p>
+    <div class="row"><button class="btn p" id="yes">Заблокировать</button><button class="btn" data-close>Отмена</button></div>`
+    : `<h2>Снять блокировку с этого компьютера?</h2>
+    <p>Компьютер заблокирован${st.changed ? ' с ' + esc(fdt(st.changed)) : ''}. Запреты пропадут, а учётка Windows «Сотрудник» отключится: сотрудник будет входить в Windows как раньше.</p>
+    <p class="sub">Windows спросит разрешение администратора.</p>
+    <div class="row"><button class="btn bad" id="yes">Снять блокировку</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    $('#yes', el).onclick = run(async () => {
+      window.qoldauLockDone = r => toast(!r.ok ? 'Не получилось. Причина написана в окне с ходом работы.' : r.locked ? 'Компьютер заблокирован для сотрудника' : 'Блокировка снята');
+      const err = await window.qoldauLockPC(on);
+      if (err) throw new Error(err);
+      close(); toast('Идёт настройка компьютера: следи за окном с ходом работы');
     });
   });
 }
