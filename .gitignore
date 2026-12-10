@@ -1,5 +1,6 @@
 data/
 backups/
 *.exe
+/qoldau
 *.sig
 *.zip
