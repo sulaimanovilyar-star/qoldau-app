@@ -177,15 +177,23 @@ func doInstall() error {
 					}
 				}
 			}
-			os.Remove(old)
-			if err := copyFile(target, old); err == nil {
-				hasOld = true
+			// Перезаписать exe, пока он запущен (открыто окно Qoldau с ярлыка), Windows не даёт,
+			// а переименовать даёт. Поэтому прежнюю версию откладываем в qoldau.old.exe.
+			if os.Remove(old) != nil {
+				if _, err := os.Stat(old); err == nil { // прежний old.exe ещё открыт — берём другое имя
+					old = filepath.Join(installDir, "qoldau.old-"+time.Now().Format("150405")+".exe")
+				}
 			}
+			if err := os.Rename(target, old); err != nil {
+				return fmt.Errorf("не получилось отложить прежнюю версию, установка отменена: %v", err)
+			}
+			hasOld = true
 		}
 		step("Копирую программу в " + installDir + " ...")
 		if err := copyFile(self, target); err != nil {
 			if hasOld {
-				copyFile(old, target)
+				os.Remove(target)
+				os.Rename(old, target)
 			}
 			return fmt.Errorf("не получилось скопировать программу (возможно, её заблокировал антивирус): %v", err)
 		}
@@ -236,7 +244,8 @@ func doInstall() error {
 			step("Новая версия не запустилась, возвращаю прежнюю...")
 			s.Control(svc.Stop)
 			waitState(s, svc.Stopped, 15*time.Second)
-			if copyFile(old, target) == nil && startAndWait(s) == nil {
+			os.Remove(target)
+			if os.Rename(old, target) == nil && startAndWait(s) == nil {
 				return fmt.Errorf("новая версия не запустилась (%v). Прежняя версия снова работает. Пришлите файл %s\\data\\log.txt", err, installDir)
 			}
 		}

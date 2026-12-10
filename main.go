@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.2.5"
+var Version = "1.2.6"
 
 var (
 	baseDir  string
