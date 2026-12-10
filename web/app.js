@@ -133,7 +133,7 @@ function renderSetup() {
 // ---------- каркас ----------
 function navItems() {
   const r = S.me.role;
-  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
@@ -267,7 +267,7 @@ function studentCard(s, opts = {}) {
   const have = need.filter(x => s.slots.includes(x.key)).length;
   const isNew = s.days <= 1 && s.days_left == null;
   return `<div class="card ${lvl(s) || (isNew ? 'new' : '')}${s.forgotten ? ' forgot' : ''}" data-open="${s.id}">
-    <b>${esc(s.name)}</b><span class="u">${esc(s.university || '—')}</span>
+    <b>${esc(s.name)}</b><span class="u">${esc(s.inv_univ || s.university || '—')}</span>
     <div class="m"><span>${opts.stageText || (s.days ? `у тебя ${days(s.days)}` : 'пришёл сегодня')}</span>${dlTag(s)}</div>
     ${opts.owner ? `<div class="m"><span>${esc(uname(s.owner_id))}</span>${s.stage === 0 ? `<span>док. ${have}/${need.length}</span>` : ''}</div>` : ''}
     ${s.stage === 0 && !opts.owner ? `<div class="m"><span>документы ${have} из ${need.length}</span></div><div class="meter"><i style="width:${need.length ? have / need.length * 100 : 0}%"></i></div>` : ''}
@@ -454,17 +454,19 @@ function drawCard() {
       <div class="grid2" style="margin-top:8px"><label class="f">Этап<select id="mvStage">${S.meta.stages.map((t, i) => `<option value="${i}" ${i === stage ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="f">Колонка<select id="mvSub"></select></label>
       <label class="f">Ответственный<select id="mvOwner"><option value="">не назначен</option>${S.meta.users.filter(u => u.active && u.role !== 'director').map(u => `<option value="${u.id}" ${u.id === s.owner_id ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select></label></div>
-      <div class="row" style="margin-top:8px"><button class="btn" id="mvBtn">Применить</button><button class="btn bad sm" id="delBtn" style="margin-left:auto">Удалить студента</button></div>
+      <div class="grid2" style="margin-top:8px"><label class="f">Сумма договора, ₸<input type="number" id="dPrice" min="0" step="1000" value="${s.price || ''}" placeholder="видит только директор"></label>
+      <label class="f">Заметка директора<input type="text" id="dNote" value="${esc(s.dir_note || '')}" placeholder="видит только директор"></label></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="mvBtn">Применить</button><button class="btn" id="dSave">Сохранить сумму и заметку</button><button class="btn bad sm" id="delBtn" style="margin-left:auto">Удалить студента</button></div>
       <p class="sub" style="margin:6px 0 0">Сейчас: ${esc(S.meta.stages[stage])} · ${esc(d.owner_name)} · на этапе ${since(s.days)}${s.deadline ? ' · срок ' + fd(s.deadline) : ''}</p></div>` : '';
 
   const allKeys = S.meta.slots.map(x => x.key).filter(k => d.docs.some(x => x.slot === k) || (slot(k).stage === 0 && (!slot(k).cond || s[slot(k).cond])));
-  const html = `<div class="dh"><div><h1>${esc(s.name)}</h1><div class="sub">${esc(s.university || '')}${s.phone ? ' · ' + esc(s.phone) : ''}</div>
+  const html = `<div class="dh"><div><h1>${esc(s.name)}</h1><div class="sub">${[s.inv_univ || s.university, s.phone].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="row" style="margin-top:4px">${!s.archived && (isDir || s.owner_id === me.id) ? `<span class="tag">${isDir ? 'на этапе' : 'у тебя'} ${since(s.days)}</span>` : ''}${s.owner_id === me.id || isDir ? dlTag(s) : ''}${s.ret_pending ? '<span class="tag warn">ждёт ответа на возврат</span>' : ''}</div></div>
       <button class="btn" id="closeCard">✕ Закрыть</button></div>
     <div class="db">${dirCtl}${work}${actions}
       <h2>Данные студента и родителей</h2>
       ${canInfo ? `<form id="infoF" class="panel">${studentFields(s, false)}<div class="row" style="margin-top:10px"><button class="btn">Сохранить данные</button></div></form>`
-      : `<div class="panel grid2">${[['Телефон студента', s.phone], ['Мама', s.mother_name + (s.mother_phone ? ', ' + s.mother_phone : '')], ['Отец', s.father_name + (s.father_phone ? ', ' + s.father_phone : '')], ['Вуз (пожелание)', s.university], ['Пожелание', s.wish], ['Продажник', s.manager]].map(([a, b]) => `<div><span class="sub">${a}</span><br>${esc(b || '—')}</div>`).join('')}</div>`}
+      : `<div class="panel grid2">${[['phone', 'Телефон студента', s.phone], ['mother_phone', 'Мама', s.mother_name + (s.mother_phone ? ', ' + s.mother_phone : '')], ['father_phone', 'Отец', s.father_name + (s.father_phone ? ', ' + s.father_phone : '')], ['university', 'Вуз (пожелание)', s.university], ['wish', 'Пожелание', s.wish], ['manager', 'Продажник', s.manager]].filter(([k]) => (d.fields || []).includes(k)).map(([, a, b]) => `<div><span class="sub">${a}</span><br>${esc(b || '—')}</div>`).join('')}</div>`}
       ${!asOwner || stage !== 1 ? (s.inv_no || s.inv_univ ? `<h2>Приглашение</h2>${invView(s)}` : '') : ''}
       <h2>Все документы</h2><div class="panel">${docBlock(d, allKeys, false) || '<p class="sub">Документов пока нет</p>'}</div>
       <h2>Комментарии</h2><div class="panel">${d.comments.map(c => `<div class="cm"><span class="sub">${esc(c.who)} · ${fdt(c.at)}</span><p>${esc(c.text)}</p></div>`).join('') || '<p class="sub">Пока нет комментариев</p>'}
@@ -541,6 +543,10 @@ function bindCard(dr) {
       await api('POST', `/api/students/${id}/move`, { stage: +$('#mvStage', dr).value, sub: +$('#mvSub', dr).value, owner_id: ow ? +ow : null });
       await reload('Изменено');
     });
+    $('#dSave', dr).onclick = run(async () => {
+      await api('PATCH', '/api/students/' + id, { price: +($('#dPrice', dr).value || 0), dir_note: $('#dNote', dr).value });
+      await reload('Сохранено');
+    });
     $('#delBtn', dr).onclick = () => modal(`<h2>Удалить студента?</h2><p>${esc(s.name)} и все его документы будут удалены с сервера. В резервных копиях они останутся.</p>
       <div class="row"><button class="btn bad" id="yes">Да, удалить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
       $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/students/' + id); close(); toast('Удалено'); closeStudent(); });
@@ -606,6 +612,32 @@ async function viewSummary() {
   bindOpen();
   if ($('#goUpd')) $('#goUpd').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUsers')) $('#goUsers').onclick = e => { e.preventDefault(); S.view = 'users'; render(); };
+}
+
+// ---------- директор: вузы-партнёры ----------
+async function viewPartners() {
+  const list = await api('GET', '/api/partners');
+  $('#main').innerHTML = `<div class="bar"><div><h1>Вузы-партнёры</h1><p class="sub">Контакты, цены и условия. Видит только директор, сотрудникам этот раздел недоступен.</p></div>
+    <button class="btn p" id="addP">+ Добавить вуз</button></div>
+    <div class="tablewrap"><table><tr><th>Вуз</th><th>Город</th><th>Программы</th><th>Контакт</th><th>Цена</th><th>Комиссия</th><th class="n">Студентов</th><th></th></tr>
+    ${list.map(p => `<tr><td><b>${esc(p.name)}</b>${p.note ? `<br><span class="sub">${esc(p.note)}</span>` : ''}</td><td>${esc(p.city || '—')}</td><td>${esc(p.programs || '—')}</td>
+      <td>${esc(p.contact || '—')}${p.phone ? '<br><span class="sub">' + esc(p.phone) + '</span>' : ''}${p.email ? '<br><span class="sub">' + esc(p.email) + '</span>' : ''}</td>
+      <td>${esc(p.price || '—')}</td><td>${esc(p.commission || '—')}</td><td class="n">${p.students}</td><td><button class="btn sm" data-ep="${p.id}">Изменить</button></td></tr>`).join('') || '<tr><td colspan="8" class="sub">Пока пусто. Нажми «Добавить вуз».</td></tr>'}</table></div>`;
+  const form = (p = {}) => modal(`<h2>${p.id ? 'Изменить вуз' : 'Новый вуз-партнёр'}</h2><form id="pF" style="display:grid;gap:10px">
+    <div class="grid2"><label class="f">Название<input name="name" required value="${esc(p.name || '')}"></label><label class="f">Город<input name="city" value="${esc(p.city || '')}"></label></div>
+    <label class="f">Программы<input name="programs" value="${esc(p.programs || '')}" placeholder="бакалавр, магистратура, языковой курс"></label>
+    <div class="grid2"><label class="f">Контактное лицо<input name="contact" value="${esc(p.contact || '')}"></label><label class="f">Телефон / WeChat<input name="phone" value="${esc(p.phone || '')}"></label></div>
+    <div class="grid2"><label class="f">Почта<input name="email" value="${esc(p.email || '')}"></label><label class="f">Цена обучения<input name="price" value="${esc(p.price || '')}" placeholder="например: 25 000 юаней в год"></label></div>
+    <div class="grid2"><label class="f">Комиссия / условия для нас<input name="commission" value="${esc(p.commission || '')}"></label><label class="f">Заметка<input name="note" value="${esc(p.note || '')}"></label></div>
+    <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button>${p.id ? '<button type="button" class="btn bad sm" id="pDel" style="margin-left:auto">Удалить</button>' : ''}</div></form>`, (el, close) => {
+    $('#pF', el).onsubmit = run(async e => {
+      e.preventDefault(); const o = Object.fromEntries(new FormData(e.target));
+      await api(p.id ? 'PATCH' : 'POST', '/api/partners' + (p.id ? '/' + p.id : ''), o); close(); toast('Сохранено'); viewPartners();
+    });
+    if ($('#pDel', el)) $('#pDel', el).onclick = run(async () => { await api('DELETE', '/api/partners/' + p.id); close(); toast('Удалено'); viewPartners(); });
+  });
+  $('#addP').onclick = () => form();
+  $$('[data-ep]').forEach(b => b.onclick = () => form(list.find(p => p.id === +b.dataset.ep)));
 }
 
 // ---------- директор: журнал действий ----------
@@ -844,6 +876,6 @@ async function viewSettings() {
   $('#bkNow').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Делаю копию…'; try { await api('POST', '/api/backup'); toast('Резервная копия готова'); } finally { viewSettings(); } });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, summary: viewSummary, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings };
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings };
 
 boot();

@@ -42,6 +42,8 @@ type Student struct {
 	Archived    bool            `json:"archived"`
 	CreatedAt   string          `json:"created_at"`
 	UpdatedAt   string          `json:"updated_at"`
+	Price       int             `json:"price"`    // сумма договора, видит только директор
+	DirNote     string          `json:"dir_note"` // заметка директора
 
 	// вычисляемые
 	Days       int      `json:"days"`
@@ -54,7 +56,7 @@ type Student struct {
 	Forgotten  bool     `json:"forgotten"` // «забытый клиент»
 }
 
-const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at`
+const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at,price,dir_note`
 
 type scanner interface{ Scan(...any) error }
 
@@ -66,7 +68,7 @@ func scanStudent(r scanner) (*Student, error) {
 	var grad sql.NullInt64
 	err := r.Scan(&s.ID, &s.Name, &s.Phone, &s.MotherName, &s.MotherPhone, &s.FatherName, &s.FatherPhone, &s.University, &s.Wish, &s.Manager,
 		&kandas, &minor, &s.Stage, &s.Sub, &owner, &collector, &s.StageSince, &s.Deadline, &checks, &s.InvUniv, &s.InvNo, &s.InvReg, &s.InvPay, &s.InvArr,
-		&s.Flight, &group, &grad, &archived, &s.CreatedAt, &s.UpdatedAt)
+		&s.Flight, &group, &grad, &archived, &s.CreatedAt, &s.UpdatedAt, &s.Price, &s.DirNote)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +95,57 @@ func scanStudent(r scanner) (*Student, error) {
 		s.DaysLeft = &n
 	}
 	return s, nil
+}
+
+// Какие поля студента видит каждая должность. Всё остальное приходит пустым.
+// Директор видит всё. Главный принцип: каждый знает только то, что нужно для его работы.
+var roleFields = map[string][]string{
+	"docs":   {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "wish", "manager"},
+	"apply":  {"phone", "university", "wish", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr"},
+	"visa":   {"phone", "inv_univ", "inv_no", "inv_reg", "inv_arr"},
+	"travel": {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_arr", "flight"},
+	"study":  {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_arr"},
+}
+
+func visibleFields(u *User) []string {
+	if u.IsDirector() {
+		return []string{"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "wish", "manager", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr", "flight", "price", "dir_note"}
+	}
+	f := roleFields[u.Role]
+	if f == nil {
+		return []string{}
+	}
+	return f
+}
+
+func redact(u *User, s *Student) {
+	if u.IsDirector() {
+		return
+	}
+	ok := map[string]bool{}
+	for _, f := range roleFields[u.Role] {
+		ok[f] = true
+	}
+	clr := func(f string, p *string) {
+		if !ok[f] {
+			*p = ""
+		}
+	}
+	clr("phone", &s.Phone)
+	clr("mother_name", &s.MotherName)
+	clr("mother_phone", &s.MotherPhone)
+	clr("father_name", &s.FatherName)
+	clr("father_phone", &s.FatherPhone)
+	clr("university", &s.University)
+	clr("wish", &s.Wish)
+	clr("manager", &s.Manager)
+	clr("inv_univ", &s.InvUniv)
+	clr("inv_no", &s.InvNo)
+	clr("inv_reg", &s.InvReg)
+	clr("inv_pay", &s.InvPay)
+	clr("inv_arr", &s.InvArr)
+	clr("flight", &s.Flight)
+	s.Price, s.DirNote = 0, ""
 }
 
 func loadStudent(id int64) (*Student, error) {
@@ -392,6 +445,9 @@ func hStudents(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	rows.Close()
 	fillSlots(list)
+	for _, s := range list {
+		redact(u, s)
+	}
 	// Бота в «Собранных» не видит, на каком этапе студент.
 	if scope == "collected" && !u.IsDirector() {
 		out := make([]map[string]any, 0, len(list))
@@ -480,7 +536,9 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		"can_return": canAct(u, s) && s.Stage >= 1 && s.Stage <= 3 && !s.RetPending,
 		"return_to":  userLabel(retTo),
 		"required":   requiredSlots(s, s.Stage),
+		"fields":     visibleFields(u),
 	}
+	redact(u, s)
 	// у сотрудников не показываем этапы и историю
 	if !u.IsDirector() {
 		delete(out, "history")
@@ -519,6 +577,8 @@ type studentIn struct {
 	Flight      *string `json:"flight"`
 	Stage       *int    `json:"stage"`
 	OwnerID     *int64  `json:"owner_id"`
+	Price       *int    `json:"price"`
+	DirNote     *string `json:"dir_note"`
 }
 
 func b2i(b bool) int {
@@ -614,6 +674,13 @@ func applyStudent(id int64, in *studentIn, u *User, isNew bool) string {
 		}
 	}
 	set("flight", in.Flight, flight)
+	set("dir_note", in.DirNote, u.IsDirector())
+	if in.Price != nil && u.IsDirector() {
+		if *in.Price < 0 {
+			return "Сумма не может быть меньше нуля"
+		}
+		db.Exec(`UPDATE students SET price=? WHERE id=?`, *in.Price, id)
+	}
 	db.Exec(`UPDATE students SET updated_at=? WHERE id=?`, nowS(), id)
 	return ""
 }
@@ -967,7 +1034,7 @@ func hGroups(w http.ResponseWriter, r *http.Request, u *User) {
 	lb := labels()
 	for _, g := range gs {
 		g.Owner = lb[g.OwnerID]
-		mr, _ := db.Query(`SELECT id,name,university,inv_arr,stage,owner_id FROM students WHERE group_id=? ORDER BY name`, g.ID)
+		mr, _ := db.Query(`SELECT id,name,inv_univ,inv_arr,stage,owner_id FROM students WHERE group_id=? ORDER BY name`, g.ID)
 		for mr.Next() {
 			var id int64
 			var name, univ, arr string

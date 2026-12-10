@@ -155,11 +155,53 @@ var schema = []string{
 		ok INTEGER NOT NULL DEFAULT 1)`,
 	`CREATE INDEX IF NOT EXISTS audit_user ON audit(user_id, at)`,
 	`CREATE INDEX IF NOT EXISTS audit_student ON audit(student_id)`,
+	`CREATE TABLE IF NOT EXISTS partners(
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		city TEXT NOT NULL DEFAULT '',
+		programs TEXT NOT NULL DEFAULT '',
+		contact TEXT NOT NULL DEFAULT '',
+		phone TEXT NOT NULL DEFAULT '',
+		email TEXT NOT NULL DEFAULT '',
+		price TEXT NOT NULL DEFAULT '',
+		commission TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL)`,
+}
+
+// Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
+var addColumns = [][3]string{
+	{"students", "price", "INTEGER NOT NULL DEFAULT 0"},
+	{"students", "dir_note", "TEXT NOT NULL DEFAULT ''"},
+	{"docs", "enc", "INTEGER NOT NULL DEFAULT 0"},
+}
+
+func addColumn(table, col, def string) error {
+	rows, err := db.Query(`SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		if n == col {
+			rows.Close()
+			return nil
+		}
+	}
+	rows.Close()
+	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + col + ` ` + def)
+	return err
 }
 
 func migrate() error {
 	for _, s := range schema {
 		if _, err := db.Exec(s); err != nil {
+			return err
+		}
+	}
+	for _, c := range addColumns {
+		if err := addColumn(c[0], c[1], c[2]); err != nil {
 			return err
 		}
 	}

@@ -295,6 +295,10 @@ func routes() http.Handler {
 	d("POST /api/update/apply", hUpdateApply)
 	d("POST /api/update/settings", hUpdateSettings)
 	d("GET /api/audit", hAudit)
+	d("GET /api/partners", hPartners)
+	d("POST /api/partners", hCreatePartner)
+	d("PATCH /api/partners/{id}", hUpdatePartner)
+	d("DELETE /api/partners/{id}", hDeletePartner)
 	return mux
 }
 
