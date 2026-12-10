@@ -20,8 +20,9 @@
   const fail = (code, msg) => { throw new HttpErr(code, msg); };
 
   // ---------- данные ----------
-  const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], blobs: {}, seq: 100 };
-  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_keep: '30', session_hours: '8', company: 'Qoldau Study' };
+  const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], blobs: {}, seq: 100 };
+  const VERSION = '1.2.0-демо';
+  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_keep: '30', session_hours: '8', company: 'Qoldau Study' };
   const si = k => +settings[k];
   let lastBackup = tstr(new Date(now().setHours(13, 2, 0, 0) > Date.now() ? addDays(now(), -1).setHours(13, 2, 0, 0) : new Date().setHours(13, 2, 0, 0)));
   const id = () => ++D.seq;
@@ -45,6 +46,22 @@
   const missing = (s, st) => META.slots.filter(sl => sl.stage === st && needed(s, sl) && !has(s, sl.key)).map(sl => sl.key);
   const requiredSlots = (s, st) => META.slots.filter(sl => sl.stage === st && needed(s, sl)).map(sl => sl.key);
   const retPending = s => D.returns.some(r => r.student_id === s.id && r.status === 'pending');
+  // Сколько рабочих дней (пн–пт) прошло с момента t до сегодня (как workdaysSince в students.go).
+  function workdaysSince(t) {
+    if (!t || isNaN(t)) return 0;
+    let d = new Date(t.getFullYear(), t.getMonth(), t.getDate()), n = 0;
+    const today = parseDay(todayS());
+    while (d < today && n < 1000) { d = addDays(d, 1); if (d.getDay() !== 0 && d.getDay() !== 6) n++; }
+    return n;
+  }
+  // Последнее действие по студенту: данные, этап, документ или комментарий.
+  function lastAct(s) {
+    let a = s.updated_at;
+    D.history.forEach(h => { if (h.student_id === s.id && h.created_at > a) a = h.created_at; });
+    D.comments.forEach(c => { if (c.student_id === s.id && c.at > a) a = c.at; });
+    D.docs.forEach(d => { if (d.student_id === s.id && d.at > a) a = d.at; });
+    return a;
+  }
   function view(s) {
     const o = { ...s, checks: { ...s.checks } };
     o.days = Math.floor((now() - parseTS(s.stage_since)) / 864e5);
@@ -53,6 +70,28 @@
     o.ret_pending = retPending(s);
     o.slots = [...new Set(D.docs.filter(d => d.student_id === s.id).map(d => d.slot))];
     o.need = missing(s, s.stage);
+    o.price = s.price || 0; o.dir_note = s.dir_note || '';
+    o.last_act = lastAct(s);
+    o.idle = workdaysSince(parseTS(o.last_act));
+    // учащихся не подсвечиваем: они годами без действий, это нормально
+    o.forgotten = si('forgot_days') > 0 && !s.archived && s.stage < 4 && o.idle >= si('forgot_days');
+    return o;
+  }
+  // Какие поля студента видит каждая должность (как roleFields в students.go). Остальное приходит пустым.
+  const ROLE_FIELDS = {
+    docs: ['phone', 'mother_name', 'mother_phone', 'father_name', 'father_phone', 'university', 'wish', 'manager'],
+    apply: ['phone', 'university', 'wish', 'inv_univ', 'inv_no', 'inv_reg', 'inv_pay', 'inv_arr'],
+    visa: ['phone', 'inv_univ', 'inv_no', 'inv_reg', 'inv_arr'],
+    travel: ['phone', 'mother_name', 'mother_phone', 'father_name', 'father_phone', 'inv_univ', 'inv_arr', 'flight'],
+    study: ['phone', 'mother_name', 'mother_phone', 'father_name', 'father_phone', 'inv_univ', 'inv_arr'],
+  };
+  const ALL_FIELDS = ['phone', 'mother_name', 'mother_phone', 'father_name', 'father_phone', 'university', 'wish', 'manager', 'inv_univ', 'inv_no', 'inv_reg', 'inv_pay', 'inv_arr', 'flight'];
+  const visibleFields = u => u.role === 'director' ? [...ALL_FIELDS, 'price', 'dir_note'] : (ROLE_FIELDS[u.role] || []);
+  function redact(u, o) {
+    if (u.role === 'director') return o;
+    const ok = ROLE_FIELDS[u.role] || [];
+    ALL_FIELDS.forEach(f => { if (!ok.includes(f)) o[f] = ''; });
+    o.price = 0; o.dir_note = '';
     return o;
   }
   const isDir = u => u.role === 'director';
@@ -196,17 +235,61 @@
 
   // ---------- маршруты ----------
   const R = [];
-  const route = (method, pattern, fn, opt = {}) => R.push({ method, re: new RegExp('^' + pattern.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$'), fn, ...opt });
+  const route = (method, pattern, fn, opt = {}) => R.push({ method, key: method + ' ' + pattern, re: new RegExp('^' + pattern.replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$'), fn, ...opt });
   const pub = { pub: true }, dir = { dir: true };
 
-  route('GET', '/api/state', () => ({ setup: false, user: me ? pubUser(me) : null, version: '1.0.0-демо', company: 'Qoldau Study' }), pub);
+  // ---------- журнал действий (как audit.go) ----------
+  const AUDIT_NAMES = {
+    'POST /api/password': 'Сменил свой пароль', 'POST /api/students': 'Добавил студента', 'GET /api/students/{id}': 'Открыл карточку студента',
+    'PATCH /api/students/{id}': 'Изменил данные студента', 'POST /api/students/{id}/check': 'Отметил пункт чек-листа', 'POST /api/students/{id}/sub': 'Перенёс студента в другую колонку',
+    'POST /api/students/{id}/done': 'Нажал «Готово» (передал дальше)', 'POST /api/students/{id}/return': 'Запросил возврат студента', 'POST /api/students/{id}/graduate': 'Отметил окончание учёбы',
+    'POST /api/students/{id}/comments': 'Написал комментарий', 'POST /api/students/{id}/docs': 'Загрузил документ', 'GET /api/docs/{id}': 'Открыл документ',
+    'POST /api/returns/{id}/{act}': 'Ответил на запрос возврата', 'POST /api/groups': 'Создал группу вылета', 'PATCH /api/groups/{id}': 'Изменил группу вылета', 'DELETE /api/groups/{id}': 'Удалил группу вылета',
+    'POST /api/time/{act}': 'Учёт времени', 'POST /api/students/{id}/move': 'Перенёс студента (директор)', 'DELETE /api/students/{id}': 'Удалил студента',
+    'GET /api/users': 'Смотрел список сотрудников', 'POST /api/users': 'Создал учётку сотрудника', 'PATCH /api/users/{id}': 'Изменил учётку сотрудника', 'DELETE /api/users/{id}': 'Удалил заявку на учётку',
+    'GET /api/payroll': 'Смотрел зарплаты и премии', 'POST /api/violations/{id}/excuse': 'Простил / вернул нарушение', 'POST /api/settings': 'Изменил настройки', 'POST /api/backup': 'Сделал резервную копию',
+    'POST /api/update/check': 'Проверил обновления', 'POST /api/update/apply': 'Запустил обновление программы', 'POST /api/update/settings': 'Изменил настройки обновления',
+    'GET /api/audit': 'Смотрел журнал действий', 'POST /api/partners': 'Добавил вуз-партнёр', 'PATCH /api/partners/{id}': 'Изменил вуз-партнёр', 'DELETE /api/partners/{id}': 'Удалил вуз-партнёр',
+  };
+  const TIME_ACTS = { in: 'Отметил приход', out: 'Отметил уход', away: 'Отошёл', back: 'Вернулся' };
+  // в демо у каждого сотрудника «свой компьютер»
+  const ipOf = uid => { const i = D.users.findIndex(u => u.id === uid); if (!uid || i < 0) return '192.168.1.77'; return D.users[i].role === 'director' ? '192.168.1.10' : '192.168.1.' + (20 + i); };
+  const writeAudit = (uid, action, sid, detail, ok, at) => D.audit.push({ id: id(), at: at || nowS(), user_id: uid, ip: ipOf(uid), action, student_id: sid ?? null, detail: detail || '', ok: ok !== false });
+  function auditAfter(mt, status, started) {
+    if (!mt || !me) return;
+    let action = AUDIT_NAMES[mt.key]; if (!action) return;
+    const P = mt.params;
+    if (mt.key === 'POST /api/time/{act}') { action = TIME_ACTS[P.act]; if (!action) return; } // ping не пишем
+    let sid = null, detail = '';
+    if (mt.key.includes('/api/students/{id}')) sid = +P.id;
+    if (sid != null && mt.method !== 'GET') { const h = D.history.filter(x => x.student_id === sid && x.user_id === me.id && x.created_at >= started).pop(); if (h) detail = h.action; }
+    if (mt.key === 'POST /api/returns/{id}/{act}') { const r = D.returns.find(x => x.id === +P.id); if (r) sid = r.student_id; detail = P.act === 'approve' ? 'одобрил' : 'отклонил'; }
+    if (mt.key === 'PATCH /api/users/{id}' || mt.key === 'DELETE /api/users/{id}') { const u = user(+P.id); detail = u ? u.name : ''; }
+    const ok = status < 400;
+    // повторное открытие той же карточки в течение 2 минут не дублируем
+    if (mt.method === 'GET' && ok) { const lim = tstr(new Date(Date.now() - 12e4)); if (D.audit.some(a => a.user_id === me.id && a.action === action && (a.student_id || 0) === (sid || 0) && a.detail === detail && a.at > lim)) return; }
+    writeAudit(me.id, action, sid, detail, ok);
+  }
+  function auditWho(uid, lb) {
+    const u = user(uid);
+    if (!uid) return 'неизвестный';
+    if (lb[uid] && u && !lb[uid].includes(u.name)) return lb[uid] + ' (' + u.name + ')';
+    return lb[uid] || (u ? u.name : '');
+  }
+  const isView = a => /^(Открыл|Смотрел|Скачал)/.test(a);
+
+  route('GET', '/api/state', () => ({ setup: false, user: me ? pubUser(me) : null, version: VERSION, company: 'Qoldau Study' }), pub);
   route('POST', '/api/login', (q, b) => {
-    const u = D.users.find(x => x.login === String(b.login || '').trim().toLowerCase());
-    if (u && u.role === 'pending' && u.pass === b.password) fail(400, 'Учётка ещё не подтверждена. Попроси директора подтвердить её в разделе «Сотрудники».');
-    if (!u || !u.active || u.pass !== b.password) fail(400, 'Неверный логин или пароль');
-    me = u; return { ok: true };
+    const login = String(b.login || '').trim().toLowerCase(), u = D.users.find(x => x.login === login);
+    if (!u || !u.active || u.role === 'pending') {
+      writeAudit(u ? u.id : 0, 'Неудачный вход', null, 'логин: ' + login.slice(0, 40), false);
+      if (u && u.role === 'pending' && u.pass === b.password) fail(400, 'Учётка ещё не подтверждена. Попроси директора подтвердить её в разделе «Сотрудники».');
+      fail(400, 'Неверный логин или пароль');
+    }
+    if (u.pass !== b.password) { writeAudit(u.id, 'Неудачный вход', null, 'неверный пароль', false); fail(400, 'Неверный логин или пароль'); }
+    me = u; writeAudit(u.id, 'Вход в программу', null, '', true); return { ok: true };
   }, pub);
-  route('POST', '/api/logout', () => { me = null; return { ok: true }; }, pub);
+  route('POST', '/api/logout', () => { if (me) writeAudit(me.id, 'Выход из программы', null, '', true); me = null; return { ok: true }; }, pub);
   route('POST', '/api/register', (q, b) => {
     const name = String(b.name || '').trim(), login = String(b.login || '').trim().toLowerCase();
     if (name.length < 2) fail(400, 'Напиши имя и фамилию');
@@ -214,6 +297,7 @@
     if (String(b.password || '').length < 6) fail(400, 'Пароль должен быть не короче 6 символов');
     if (D.users.some(u => u.login === login)) fail(400, 'Такой логин уже занят, придумай другой');
     D.users.push({ id: id(), login, name, role: 'pending', pass: b.password, active: false, salary: 280000, bonus: 70000, created_at: nowS() });
+    writeAudit(0, 'Заявка на новую учётку', null, name + ', логин ' + login, true);
     return { ok: true };
   }, pub);
   route('GET', '/api/meta', () => ({ ...META, limits: { wc: si('limit_wc'), brk: si('limit_brk'), dl_docs: si('dl_docs'), dl_visa: si('dl_visa'), dl_travel: si('dl_travel') }, work: { start: settings.work_start, end: settings.work_end, lunch_start: settings.lunch_start, lunch_end: settings.lunch_end, late_after: settings.late_after }, users: D.users.filter(u => u.role !== 'pending').map(u => ({ id: u.id, role: u.role, active: u.active, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}) })), me: pubUser(me) }));
@@ -225,14 +309,14 @@
     else if (isDir(me) && scope !== 'mine') L = D.students.filter(s => !s.archived);
     else if (scope === 'collected') return D.students.filter(s => s.collector_id === me.id && !(s.stage === 0 && s.owner_id === me.id)).map(view).map(s => ({ id: s.id, name: s.name, university: s.university, updated_at: s.updated_at, slots: s.slots, kandas: s.kandas, minor: s.minor }));
     else L = D.students.filter(s => s.owner_id === me.id && !s.archived);
-    return L.slice().sort((a, b) => b.id - a.id).map(view);
+    return L.slice().sort((a, b) => b.id - a.id).map(view).map(o => redact(me, o));
   });
   route('POST', '/api/students', (q, b) => {
     if (!isDir(me) && me.role !== 'docs') fail(403, 'Студентов добавляет сбор документов или директор');
     if (!String(b.name || '').trim()) fail(400, 'Укажи имя студента');
     let st = 0, owner = me.id, coll = me.role === 'docs' ? me.id : null;
     if (isDir(me)) { if (b.stage >= 0 && b.stage <= 4) st = b.stage; owner = b.owner_id ?? pickOwner(st); if (st === 0) coll = owner; }
-    const s = { id: id(), name: '', phone: '', mother_name: '', mother_phone: '', father_name: '', father_phone: '', university: '', wish: '', manager: '', kandas: false, minor: false, stage: 0, sub: 0, owner_id: null, collector_id: coll, stage_since: nowS(), deadline: '', checks: {}, inv_univ: '', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', flight: '', group_id: null, graduated: null, archived: false, created_at: nowS(), updated_at: nowS() };
+    const s = { id: id(), name: '', phone: '', mother_name: '', mother_phone: '', father_name: '', father_phone: '', university: '', wish: '', manager: '', kandas: false, minor: false, stage: 0, sub: 0, owner_id: null, collector_id: coll, stage_since: nowS(), deadline: '', checks: {}, inv_univ: '', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', flight: '', group_id: null, graduated: null, archived: false, created_at: nowS(), updated_at: nowS(), price: 0, dir_note: '' };
     D.students.push(s); applyStudent(s, b, true);
     moveTo(s, st, 0, owner, me.id, `Добавлен в программу: этап «${META.stages[st]}», ответственный ${label(owner)}`);
     return { id: s.id };
@@ -247,16 +331,19 @@
     ['inv_univ', 'inv_no', 'inv_pay', 'inv_arr'].forEach(k => { if (inv && b[k] !== undefined) s[k] = String(b[k]).trim(); });
     if (inv && b.inv_reg !== undefined) { const v = String(b.inv_reg).trim(); if (v && !parseDay(v)) fail(400, 'Неверная дата регистрации'); s.inv_reg = v; if (s.stage === 1) s.deadline = v; }
     if (fl && b.flight !== undefined) s.flight = String(b.flight).trim();
+    if (isDir(me) && b.dir_note !== undefined) s.dir_note = String(b.dir_note).trim();
+    if (isDir(me) && b.price !== undefined) { const n = +b.price; if (!(n >= 0)) fail(400, 'Сумма не может быть меньше нуля'); s.price = Math.round(n); }
     s.updated_at = nowS();
   }
   route('GET', '/api/students/{id}', (q, b, p) => {
-    const s = studentFor(me, +p.id), lb = labels(), v = view(s);
+    const s = studentFor(me, +p.id), lb = labels(), v = redact(me, view(s));
     const docs = D.docs.filter(d => d.student_id === s.id).sort((a, b) => a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : b.version - a.version).map(d => ({ id: d.id, slot: d.slot, version: d.version, name: d.name, size: d.size, mime: '', by: lb[d.by], at: d.at }));
     const out = {
       student: v, docs, comments: D.comments.filter(c => c.student_id === s.id).map(c => ({ id: c.id, who: lb[c.user_id], text: c.text, at: c.at })),
       group: s.group_id ? (D.groups.find(g => g.id === s.group_id) || {}).name || '' : '', owner_name: label(s.owner_id), collector_name: label(s.collector_id),
       can_act: canAct(me, s), done_block: doneBlock(s), next_name: s.stage < 4 ? label(pickOwner(s.stage + 1)) : '',
       can_return: canAct(me, s) && s.stage >= 1 && s.stage <= 3 && !retPending(s), return_to: s.stage >= 1 && s.stage <= 3 ? label(prevOwner(s)) : 'не назначен', required: requiredSlots(s, s.stage),
+      fields: visibleFields(me),
     };
     if (isDir(me)) out.history = D.history.filter(h => h.student_id === s.id).slice().reverse().map(h => ({ id: h.id, who: lb[h.user_id], text: h.action, at: h.created_at }));
     return out;
@@ -323,7 +410,7 @@
 
   route('GET', '/api/groups', () => {
     if (!isDir(me) && me.role !== 'travel') return [];
-    return D.groups.filter(g => isDir(me) || g.owner_id === me.id).sort((a, b) => a.flight_date < b.flight_date ? -1 : 1).map(g => ({ ...g, owner: label(g.owner_id), members: D.students.filter(s => s.group_id === g.id).sort((a, b) => a.name < b.name ? -1 : 1).map(s => ({ id: s.id, name: s.name, university: s.university, arrival: s.inv_arr, flew: s.stage > 3 })) }));
+    return D.groups.filter(g => isDir(me) || g.owner_id === me.id).sort((a, b) => a.flight_date < b.flight_date ? -1 : 1).map(g => ({ ...g, owner: label(g.owner_id), members: D.students.filter(s => s.group_id === g.id).sort((a, b) => a.name < b.name ? -1 : 1).map(s => ({ id: s.id, name: s.name, university: s.inv_univ, arrival: s.inv_arr, flew: s.stage > 3 })) }));
   });
   function groupMembers(g, b) {
     (b.add || []).forEach(sid => { const s = D.students.find(x => x.id === sid); if (s && s.stage === 3 && !s.archived && (isDir(me) || s.owner_id === me.id)) { s.group_id = g.id; hist(sid, me.id, 'Добавлен в группу вылета'); } });
@@ -386,37 +473,74 @@
   route('DELETE', '/api/users/{id}', (q, b, p) => { const u = user(+p.id); if (!u || u.role !== 'pending') fail(400, 'Удалить можно только неподтверждённую заявку. Уволенного сотрудника отключи галочкой.'); D.users = D.users.filter(x => x !== u); return { ok: true }; }, dir);
   route('GET', '/api/summary', () => {
     const today = todayS(), soon = dstr(addDays(now(), 3));
-    const users = D.users.filter(u => u.active && u.role !== 'director' && u.role !== 'pending').map(u => { const L = D.students.filter(s => s.owner_id === u.id && !s.archived); return { id: u.id, name: u.name, label: label(u.id), role: u.role, total: L.length, overdue: L.filter(s => s.deadline && s.deadline < today).length, soon: L.filter(s => s.deadline && s.deadline >= today && s.deadline <= soon).length }; });
+    const forgot = D.students.filter(s => !s.archived && s.stage < 4).map(view).filter(v => v.forgotten);
+    const users = D.users.filter(u => u.active && u.role !== 'director' && u.role !== 'pending').map(u => { const L = D.students.filter(s => s.owner_id === u.id && !s.archived); return { id: u.id, name: u.name, label: label(u.id), role: u.role, total: L.length, overdue: L.filter(s => s.deadline && s.deadline < today).length, soon: L.filter(s => s.deadline && s.deadline >= today && s.deadline <= soon).length, forgot: forgot.filter(v => v.owner_id === u.id).length }; });
     const stages = [0, 0, 0, 0, 0]; D.students.filter(s => !s.archived).forEach(s => stages[s.stage]++);
-    return { users, stages, unassigned: D.students.filter(s => !s.archived && s.owner_id == null).length, pending_returns: D.returns.filter(r => r.status === 'pending').length, archived: D.students.filter(s => s.archived).length, pending_users: D.users.filter(u => u.role === 'pending').length, presence: presenceOn(today), backup: { last: lastBackup, error: '', dir: settings.backup_dir } };
+    const forgotten = forgot.map(v => ({ id: v.id, name: v.name, owner: label(v.owner_id), idle: v.idle })).sort((a, b) => b.idle - a.idle);
+    return { users, stages, unassigned: D.students.filter(s => !s.archived && s.owner_id == null).length, pending_returns: D.returns.filter(r => r.status === 'pending').length, archived: D.students.filter(s => s.archived).length, pending_users: D.users.filter(u => u.role === 'pending').length, presence: presenceOn(today), backup: { last: lastBackup, error: '', dir: settings.backup_dir }, forgotten, forgot_days: si('forgot_days') };
   }, dir);
   route('GET', '/api/time/day', q => { const d = parseDay(q.get('date')) ? q.get('date') : todayS(); return { day: d, rows: presenceOn(d) }; }, dir);
   route('GET', '/api/payroll', q => ({ rows: D.users.filter(u => u.role !== 'director' && u.role !== 'pending').map(u => computePay(u.id, q.get('month'))), fines: { late: si('fine_late'), overdue: si('fine_overdue'), break: si('fine_break') } }), dir);
   route('POST', '/api/violations/{id}/excuse', (q, b, p) => { const v = D.violations.find(x => x.id === +p.id); if (v) v.excused = !!b.excused; return { ok: true }; }, dir);
-  route('GET', '/api/settings', () => ({ settings: { ...settings }, backup: { last: lastBackup, error: '', dir: settings.backup_dir || 'C:\\Qoldau\\backups' }, addresses: ['192.168.1.10'], port: 8080, version: '1.0.0-демо', base: 'C:\\Qoldau' }), dir);
+  route('GET', '/api/settings', () => ({ settings: { ...settings }, backup: { last: lastBackup, error: '', dir: settings.backup_dir || 'C:\\Qoldau\\backups' }, addresses: ['192.168.1.10'], port: 8080, version: VERSION, base: 'C:\\Qoldau' }), dir);
   route('POST', '/api/settings', (q, b) => {
     for (const [k, v0] of Object.entries(b)) {
       if (!(k in settings)) continue; const v = String(v0).trim();
       if (/^(work_|lunch_|late_)/.test(k) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) fail(400, 'Время в формате ЧЧ:ММ, например 10:00');
-      if (['dl_docs', 'dl_visa', 'dl_travel', 'limit_wc', 'limit_brk', 'fine_late', 'fine_overdue', 'fine_break', 'backup_keep', 'session_hours'].includes(k) && !/^\d+$/.test(v)) fail(400, 'Нужно целое число: ' + k);
+      if (['dl_docs', 'dl_visa', 'dl_travel', 'limit_wc', 'forgot_days', 'limit_brk', 'fine_late', 'fine_overdue', 'fine_break', 'backup_keep', 'session_hours'].includes(k) && !/^\d+$/.test(v)) fail(400, 'Нужно целое число: ' + k);
       settings[k] = k === 'overtime_coef' ? v.replace(',', '.') : v;
     }
     return { ok: true };
   }, dir);
-  route('GET', '/api/update', () => ({ current: '1.1.0-демо', repo: 'sulaimanovilyar-star/qoldau-app', token_set: true, available: '', notes: '', checked: lastBackup, check_error: '', error: '', done: '', service: true }), dir);
+  route('GET', '/api/update', () => ({ current: VERSION, repo: 'sulaimanovilyar-star/qoldau-app', token_set: true, available: '', notes: '', checked: lastBackup, check_error: '', error: '', done: '', service: true }), dir);
   route('POST', '/api/update/check', () => fail(400, 'В демо обновления не проверяются'), dir);
   route('POST', '/api/update/settings', () => fail(400, 'В демо настройки обновлений не меняются'), dir);
   route('POST', '/api/update/apply', () => fail(400, 'В демо обновления не ставятся'), dir);
   route('POST', '/api/backup', () => { lastBackup = nowS(); return { last: lastBackup }; }, dir);
 
+  // ---------- вузы-партнёры (как partners.go) ----------
+  const PFIELDS = ['name', 'city', 'programs', 'contact', 'phone', 'email', 'price', 'commission', 'note'];
+  function partnerIn(b) {
+    const p = {}; PFIELDS.forEach(k => p[k] = String(b[k] ?? '').trim().slice(0, 2000));
+    if (!p.name) fail(400, 'Напиши название вуза');
+    return p;
+  }
+  route('GET', '/api/partners', () => D.partners.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(p => ({ ...p, students: D.students.filter(s => !s.archived && (s.inv_univ.includes(p.name) || s.university.includes(p.name))).length })), dir);
+  route('POST', '/api/partners', (q, b) => { const p = { id: id(), ...partnerIn(b), created_at: nowS() }; D.partners.push(p); return { id: p.id }; }, dir);
+  route('PATCH', '/api/partners/{id}', (q, b, p) => { const x = D.partners.find(y => y.id === +p.id); if (!x) fail(404, 'Вуз не найден'); Object.assign(x, partnerIn(b)); return { ok: true }; }, dir);
+  route('DELETE', '/api/partners/{id}', (q, b, p) => { D.partners = D.partners.filter(y => y.id !== +p.id); return { ok: true }; }, dir);
+
+  // ---------- журнал действий: просмотр (как hAudit) ----------
+  route('GET', '/api/audit', q => {
+    let L = D.audit.slice();
+    const uid = parseInt(q.get('user'), 10); if (!isNaN(uid)) L = L.filter(a => a.user_id === uid);
+    const sname = a => { const s = a.student_id ? D.students.find(x => x.id === a.student_id) : null; return s ? s.name : ''; };
+    const qq = (q.get('q') || '').trim().toLowerCase();
+    if (qq) L = L.filter(a => sname(a).toLowerCase().includes(qq) || a.detail.toLowerCase().includes(qq) || a.action.toLowerCase().includes(qq));
+    if (parseDay(q.get('from'))) L = L.filter(a => a.at >= q.get('from'));
+    if (parseDay(q.get('to'))) L = L.filter(a => a.at < dstr(addDays(parseDay(q.get('to')), 1)));
+    const k = q.get('kind');
+    if (k === 'view') L = L.filter(a => isView(a.action));
+    if (k === 'change') L = L.filter(a => !isView(a.action) && !/^(Вход|Выход)/.test(a.action) && !['Отметил приход', 'Отметил уход', 'Отошёл', 'Вернулся'].includes(a.action));
+    if (k === 'delete') L = L.filter(a => a.action.startsWith('Удалил'));
+    if (k === 'fail') L = L.filter(a => !a.ok);
+    L.sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id);
+    const off = Math.max(0, parseInt(q.get('offset'), 10) || 0), lb = labels();
+    const rows = L.slice(off, off + 200).map(a => ({ id: a.id, at: a.at, who: auditWho(a.user_id, lb), ip: a.ip, action: a.action, student: a.student_id ? (sname(a) || 'удалён') : '', student_id: a.student_id, detail: a.detail, ok: a.ok }));
+    return { rows, total: L.length, offset: off };
+  }, dir);
+
+  let lastMatch = null;
   function handle(method, url, body) {
     // без new URL: в предпросмотре файла и в песочнице адрес страницы бывает "about:srcdoc" или "null"
     const qi = url.indexOf('?'), pathname = qi < 0 ? url : url.slice(0, qi), params = new URLSearchParams(qi < 0 ? '' : url.slice(qi + 1));
+    lastMatch = null;
     for (const r of R) {
       if (r.method !== method) continue;
       const m = pathname.match(r.re); if (!m) continue;
       if (!r.pub && !me) fail(401, 'Нужно войти заново');
       if (r.dir && !isDir(me)) fail(403, 'Это доступно только директору');
+      lastMatch = { key: r.key, method, params: m.groups || {} };
       return r.fn(params, body || {}, m.groups || {});
     }
     fail(404, 'Нет такого адреса');
@@ -427,8 +551,10 @@
     const path = typeof url === 'string' ? url : url.url;
     if (!path.startsWith('/api/')) return realFetch(url, opt);
     let status = 200, data;
+    const started = nowS();
     try { data = handle(opt.method || 'GET', path, opt.body ? JSON.parse(opt.body) : undefined); checkOverdue(); }
     catch (e) { if (!(e instanceof HttpErr)) { console.error(e); e = new HttpErr(500, 'Ошибка демо: ' + e.message); } status = e.code; data = { error: e.message }; }
+    try { auditAfter(lastMatch, status, started); } catch (e) { console.error(e); }
     await new Promise(r => setTimeout(r, 60));
     return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   };
@@ -446,7 +572,8 @@
         const ver = D.docs.filter(d => d.student_id === s.id && d.slot === slot).length + 1, did = id();
         D.docs.push({ id: did, student_id: s.id, slot, version: ver, name: file.name, size: file.size, by: me.id, at: nowS() });
         D.blobs[did] = file; s.updated_at = nowS();
-        hist(s.id, me.id, (ver > 1 ? 'Новая версия ' + ver : 'Загружен') + ': ' + sl.title + ' (' + file.name + ')');
+        const what = (ver > 1 ? 'Новая версия ' + ver : 'Загружен') + ': ' + sl.title + ' (' + file.name + ')';
+        hist(s.id, me.id, what); writeAudit(me.id, 'Загрузил документ', s.id, what, true);
         res({ ok: true, id: did });
       } }, 120);
     } catch (e) { rej(e); }
@@ -455,10 +582,26 @@
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href^="/api/docs/"]'); if (!a) return;
     e.preventDefault();
-    const blob = D.blobs[+a.getAttribute('href').split('/').pop()];
+    const did = +a.getAttribute('href').split('/').pop().split('?')[0], doc = D.docs.find(d => d.id === did);
+    if (doc && me) { const sl = META.slots.find(x => x.key === doc.slot); writeAudit(me.id, 'Открыл документ', doc.student_id, sl ? sl.title + ' (' + doc.name + ')' : '', true); }
+    const blob = D.blobs[did];
     if (blob) { let w = null; try { w = window.open(URL.createObjectURL(blob), '_blank'); } catch (er) { } if (!w && window.__demoToast) window.__demoToast('Файл загружен. В этом режиме просмотра браузер не даёт его открыть, в настоящей программе он откроется.'); }
     else window.__demoToast && window.__demoToast('В демо выдуманные документы не открываются. Загрузи свой файл, и он откроется.');
   }, true);
+
+  // ---------- быстрый вход на экране входа ----------
+  const QUICK = [['director', 'Директор: видит всё'], ['bota', 'Бота: сбор документов'], ['aruzhan', 'Аружан: подача в вузы'], ['dulat', 'Дулат: виза'], ['eldar', 'Елдар: вылет'], ['nursultan', 'Нурсултан: контроль учащихся']];
+  new MutationObserver(() => {
+    const f = document.getElementById('lf'); if (!f || f.querySelector('.demo-quick')) return;
+    const box = document.createElement('div'); box.className = 'demo-quick';
+    box.innerHTML = '<span class="sub">Войти в демо одним нажатием:</span>' + QUICK.map(([l, t]) => `<button type="button" class="btn" data-demo-login="${l}">${t}</button>`).join('') + '<span class="sub">Или вручную: логин из списка (director, bota…), пароль demo123</span>';
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-demo-login]'); if (!b) return;
+      f.login.value = b.dataset.demoLogin; f.password.value = 'demo123';
+      f.dispatchEvent(new Event('submit', { cancelable: true }));
+    });
+    const sub = f.querySelector('.sub'); sub ? sub.after(box) : f.prepend(box);
+  }).observe(document.documentElement, { childList: true, subtree: true });
 
   // ---------- выдуманные данные ----------
   function seed() {
@@ -478,8 +621,9 @@
       [3, 0, 2, 5], [3, 0, 3, 4], [3, 0, 5, 2], [3, 0, 7, -1],
       [4, 0, 40, null], [4, 0, 120, null], [4, 0, 300, null]];
     const bkeys = META.slots.filter(s => s.stage === 0).map(s => s.key);
+    const FORGOT = [3, 10, 16]; // по этим студентам давно ничего не делали: «забытые клиенты»
     plan.forEach(([st, sub, d, left], i) => {
-      const s = { id: id(), name: `${first[i]} ${last[i]}`, phone: `+7 70${i % 8} ${100 + i * 7} ${10 + i} ${20 + i}`, mother_name: 'Гульнара', mother_phone: `+7 701 555 ${10 + i} ${30 + i}`, father_name: 'Ерлан', father_phone: `+7 702 444 ${10 + i} ${40 + i}`, university: unis[i % unis.length], wish: i % 3 ? '' : 'общежитие на 2 человека', manager: ['Мадина', 'Сауле', 'Ержан'][i % 3], kandas: i === 2 || i === 9, minor: i === 4, stage: st, sub, owner_id: owners[st], collector_id: B, stage_since: ago(d, 11), deadline: left == null ? '' : dstr(addDays(T, left)), checks: {}, inv_univ: '', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', flight: '', group_id: null, graduated: null, archived: false, created_at: ago(d + st * 12), updated_at: ago(Math.max(0, d - 1)) };
+      const s = { id: id(), name: `${first[i]} ${last[i]}`, phone: `+7 70${i % 8} ${100 + i * 7} ${10 + i} ${20 + i}`, mother_name: 'Гульнара', mother_phone: `+7 701 555 ${10 + i} ${30 + i}`, father_name: 'Ерлан', father_phone: `+7 702 444 ${10 + i} ${40 + i}`, university: unis[i % unis.length], wish: i % 3 ? '' : 'общежитие на 2 человека', manager: ['Мадина', 'Сауле', 'Ержан'][i % 3], kandas: i === 2 || i === 9, minor: i === 4, stage: st, sub, owner_id: owners[st], collector_id: B, stage_since: ago(d, 11), deadline: left == null ? '' : dstr(addDays(T, left)), checks: {}, inv_univ: '', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', flight: '', group_id: null, graduated: null, archived: false, created_at: ago(d + st * 12), updated_at: FORGOT.includes(i) ? ago(d, 11) : ago(Math.min(d, 1 + i % 2), 12), price: [1500000, 1800000, 2200000, 1650000][i % 4], dir_note: i === 1 ? 'Оплата в 2 части, вторая до вылета' : i === 7 ? 'Родители просили звонить только маме' : '' };
       D.students.push(s);
       for (let k = 0; k <= st; k++) D.handoffs.push({ student_id: s.id, stage: k, owner_id: owners[k] });
       hist(s.id, B, 'Добавлен в программу: этап «Сбор документов», ответственный Сбор документов', s.created_at);
@@ -535,6 +679,32 @@
     [[B, 9, 55], [A, 10, 2], [V, 10, 18], [E, 9, 58]].forEach(([uid, h, m]) => D.workdays.push({ user_id: uid, day: today, came: tstr(at(h, m)), left_at: '', last_ping: nowS() }));
     if (T > hm(today, '10:06')) D.violations.push({ id: id(), user_id: V, day: today, kind: 'late', minutes: 18, student_id: null, ref: '', note: 'Пришёл в 10:18', excused: false, created_at: tstr(at(10, 18)) });
     D.aways.push({ id: id(), user_id: E, day: today, kind: 'call', start: tstr(new Date(T.getTime() - 7 * 6e4)), end_at: '' });
+    // вузы-партнёры (выдуманные контакты)
+    [['Пекинский ун-т', 'Пекин', 'бакалавриат, языковые курсы', 'Ms. Li', '+86 10 0000 0001', 'admission@example.com', '30 000 юаней в год', '10% от первого года', 'Подача до 1 марта'],
+      ['Уханьский ун-т', 'Ухань', 'бакалавриат, магистратура', 'Mr. Zhang', '+86 27 0000 0002', 'intl@example.com', '22 000 юаней в год', '8%', ''],
+      ['Харбинский политех', 'Харбин', 'инженерия, IT', 'Ms. Wang', '+86 451 0000 0003', 'study@example.com', '25 000 юаней в год', '2 000 $ за студента', 'Гранты для отличников']]
+      .forEach(r => { const p = { id: id(), created_at: ago(15) }; PFIELDS.forEach((k, j) => p[k] = r[j]); D.partners.push(p); });
+    // журнал действий за последние дни
+    const from = ago(14, 0), plus = (s, min) => tstr(new Date(parseTS(s).getTime() + min * 6e4));
+    D.workdays.forEach(w => {
+      writeAudit(w.user_id, 'Вход в программу', null, '', true, plus(w.came, 1));
+      D.students.filter(s => s.owner_id === w.user_id && !s.archived).slice(0, 3).forEach((s, k) => writeAudit(w.user_id, 'Открыл карточку студента', s.id, '', true, plus(w.came, 20 + k * 95)));
+      if (w.left_at) writeAudit(w.user_id, 'Выход из программы', null, '', true, w.left_at);
+    });
+    D.history.filter(h => h.created_at >= from).forEach(h => {
+      const a = h.action.startsWith('Готово:') ? 'Нажал «Готово» (передал дальше)' : h.action.startsWith('Добавлен в программу') ? 'Добавил студента' : null;
+      if (a) writeAudit(h.user_id, a, h.student_id, h.action, true, h.created_at);
+    });
+    D.docs.filter(d => d.at >= from).forEach(d => { const sl = META.slots.find(x => x.key === d.slot); writeAudit(d.by, 'Загрузил документ', d.student_id, (d.version > 1 ? 'Новая версия ' + d.version : 'Загружен') + ': ' + sl.title + ' (' + d.name + ')', true, d.at); });
+    D.comments.forEach(c => writeAudit(c.user_id, 'Написал комментарий', c.student_id, '', true, c.at));
+    writeAudit(V, 'Открыл документ', S(15).id, 'Форма JW202 (JW202.pdf)', true, ago(0, 11, 12));
+    writeAudit(V, 'Запросил возврат студента', S(15).id, 'Запрошен возврат → Подача в вузы: В JW202 опечатка в дате рождения, нужен исправленный бланк', true, ago(0, 11, 20));
+    writeAudit(dirId, 'Вход в программу', null, '', true, ago(1, 10, 32));
+    writeAudit(dirId, 'Смотрел зарплаты и премии', null, '', true, ago(1, 10, 40));
+    writeAudit(dirId, 'Изменил учётку сотрудника', null, 'Нурсултан', true, ago(3, 15, 5));
+    writeAudit(0, 'Неудачный вход', null, 'логин: admin', false, ago(2, 21, 47));
+    writeAudit(V, 'Неудачный вход', null, 'неверный пароль', false, ago(4, 10, 14));
+    D.audit = D.audit.filter(a => a.at <= nowS());
     checkOverdue();
     void dirId;
   }
