@@ -308,6 +308,11 @@ func applyUpdate() (string, error) {
 		os.Rename(old, cur)
 		return "", fmt.Errorf("не получилось поставить новую версию: %v", err)
 	}
+	// новая версия скачана в закрытую папку data и перенесена оттуда с её правами: даём ей права C:\Qoldau,
+	// иначе ярлык «Qoldau» у директора не откроется
+	if err := inheritACL(cur); err != nil {
+		log.Printf("Не получилось выдать новой версии права папки: %v", err)
+	}
 	to := strings.TrimPrefix(rel.Tag, "v")
 	writeUpdateState(&updateState{From: Version, To: to, At: nowS(), Status: "pending"})
 	setSetting("update_available", "")

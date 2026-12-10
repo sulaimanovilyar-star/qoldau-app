@@ -3,6 +3,8 @@
 package main
 
 import (
+	"os"
+
 	"golang.org/x/sys/windows/svc"
 )
 
@@ -35,6 +37,11 @@ func runAsService() bool {
 		return false
 	}
 	isService = true
+	// Обновление из «Настроек» в версиях до 1.3.5 оставляло программе закрытые права папки data:
+	// ярлык «Qoldau» у директора не открывался («Access is denied»). Служба возвращает обычные права.
+	if exe, err := os.Executable(); err == nil {
+		inheritACL(exe)
+	}
 	svc.Run("QoldauApp", qsvc{})
 	return true
 }
