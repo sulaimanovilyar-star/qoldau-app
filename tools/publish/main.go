@@ -132,6 +132,12 @@ func run(ver, notes, keyFile, out string, publish bool) error {
 		return err
 	}
 	fmt.Println("Установочный архив:", zipPath)
+	// один файл: двойной щелчок сам ставит или обновляет программу (install_windows.go)
+	single := filepath.Join(out, "Qoldau-"+ver+".exe")
+	if err := copyFile(exe, single); err != nil {
+		return err
+	}
+	fmt.Println("Установка одним файлом:", single)
 
 	if !publish {
 		fmt.Println("Готово. Ничего не отправлено (нет -publish).")

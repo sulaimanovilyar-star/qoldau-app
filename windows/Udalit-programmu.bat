@@ -16,6 +16,7 @@ sc stop QoldauApp >nul 2>&1
 timeout /t 5 /nobreak >nul
 sc delete QoldauApp
 netsh advfirewall firewall delete rule name="Qoldau" >nul 2>&1
+del "%PUBLIC%\Desktop\Qoldau.url" >nul 2>&1
 echo Служба удалена.
 :end
 pause

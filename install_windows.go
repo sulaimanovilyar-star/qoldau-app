@@ -1,0 +1,359 @@
+//go:build windows
+
+package main
+
+// Установка одним файлом. Двойной щелчок по qoldau.exe:
+//   - программа не установлена: предлагает установить и делает то же, что 1-Ustanovit.bat
+//     (C:\Qoldau, служба Windows, закрытая папка data, порт в брандмауэре, ярлык на рабочем столе);
+//   - установлена более старая версия: предлагает обновить (с копией базы и откатом, как Obnovit.bat);
+//   - уже установлена и работает: просто открывает программу в браузере.
+// Сервер в обычном окне, как раньше: qoldau.exe run (или с переменной QOLDAU_DIR).
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+)
+
+//go:embed windows/*.bat windows/INSTRUKCIYA.html
+var winFiles embed.FS
+
+const (
+	installDir  = `C:\Qoldau`
+	serviceName = "QoldauApp"
+	idYes       = 6
+)
+
+func installedExe() string { return filepath.Join(installDir, "qoldau.exe") }
+
+// launcher вызывается при запуске без параметров, когда это не служба.
+// Возвращает true, если всё сделано и сервер в этом окне запускать не нужно.
+func launcher() bool {
+	if os.Getenv("QOLDAU_DIR") != "" {
+		return false // разработка и проверки: сервер в окне
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	isInstalled := strings.EqualFold(filepath.Clean(self), installedExe())
+	exists, running := serviceState()
+	installed := ""
+	if exists {
+		installed = exeVersion(installedExe())
+	}
+
+	switch {
+	case installed == "":
+		if ask(fmt.Sprintf("Установить Qoldau %s на этот компьютер?\n\n"+
+			"Программа встанет в папку C:\\Qoldau, будет работать как служба Windows и сама запускаться при включении компьютера.\n\n"+
+			"Windows попросит разрешение администратора: нажмите «Да».", Version)) {
+			elevate(self)
+		}
+	case !isInstalled && newerVersion(Version, installed):
+		if ask(fmt.Sprintf("На этом компьютере стоит Qoldau %s.\n\nОбновить до версии %s?\n\n"+
+			"Данные сохранятся, перед обновлением будет сделана копия базы. "+
+			"Пока идёт обновление (около минуты), программа у сотрудников не откроется.", installed, Version)) {
+			elevate(self)
+		}
+	case running:
+		openBrowser()
+	default:
+		if ask("Qoldau установлена, но сейчас не работает.\n\nЗапустить её?") {
+			elevate(installedExe()) // запускаем установленную, а не этот файл: он может быть старее
+		}
+	}
+	return true
+}
+
+// cmdInstall: «qoldau.exe install», запускается с правами администратора в своём окне.
+func cmdInstall() {
+	fmt.Println("==============================================")
+	fmt.Println("   Установка программы Qoldau", Version)
+	fmt.Println("==============================================")
+	fmt.Println()
+	if err := doInstall(); err != nil {
+		fmt.Println()
+		fmt.Println("ОШИБКА:", err)
+		fmt.Println()
+		fmt.Println("Нажмите Enter, чтобы закрыть окно.")
+		fmt.Scanln()
+		os.Exit(1)
+	}
+	fmt.Println()
+	fmt.Println("Это окно закроется само через 15 секунд.")
+	time.Sleep(15 * time.Second)
+}
+
+func step(s string) { fmt.Println("•", s) }
+
+func doInstall() error {
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		return errors.New("нужны права администратора. Запустите qoldau.exe двойным щелчком и нажмите «Да» в окне Windows")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	target := installedExe()
+	fromSelf := !strings.EqualFold(filepath.Clean(self), target)
+	baseDir = installDir
+	dataDir = filepath.Join(baseDir, "data")
+	filesDir = filepath.Join(dataDir, "files")
+
+	m, err := mgr.Connect()
+	if err != nil {
+		return fmt.Errorf("нет доступа к службам Windows: %v", err)
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(serviceName)
+	exists := err == nil
+	if exists {
+		defer s.Close()
+		if st, err := s.Query(); err == nil && st.State != svc.Stopped {
+			step("Останавливаю работающую программу...")
+			s.Control(svc.Stop)
+			if !waitState(s, svc.Stopped, 30*time.Second) {
+				return errors.New("программа не остановилась за 30 секунд. Перезагрузите компьютер и запустите установку ещё раз")
+			}
+		}
+	}
+
+	// порт должен быть свободен: часто его держит окно Qoldau, открытое вручную
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return err
+	}
+	loadConfig()
+	if ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Port)); err != nil {
+		return fmt.Errorf("порт %d занят другой программой. Скорее всего, открыто чёрное окно Qoldau, запущенное раньше: "+
+			"закройте его и запустите установку ещё раз", cfg.Port)
+	} else {
+		ln.Close()
+	}
+
+	old := filepath.Join(installDir, "qoldau.old.exe")
+	hasOld := false
+	if fromSelf {
+		if _, err := os.Stat(target); err == nil {
+			ts := time.Now().Format("2006-01-02_15-04")
+			step("Сохраняю копию базы в data\\before-update-" + ts + " ...")
+			dir := filepath.Join(dataDir, "before-update-"+ts)
+			os.MkdirAll(dir, 0o755)
+			for _, n := range []string{"qoldau.db", "qoldau.db-wal", "qoldau.db-shm"} {
+				if _, err := os.Stat(filepath.Join(dataDir, n)); err == nil {
+					if err := copyFile(filepath.Join(dataDir, n), filepath.Join(dir, n)); err != nil {
+						return fmt.Errorf("не получилось сохранить копию базы, установка отменена: %v", err)
+					}
+				}
+			}
+			os.Remove(old)
+			if err := copyFile(target, old); err == nil {
+				hasOld = true
+			}
+		}
+		step("Копирую программу в " + installDir + " ...")
+		if err := copyFile(self, target); err != nil {
+			if hasOld {
+				copyFile(old, target)
+			}
+			return fmt.Errorf("не получилось скопировать программу (возможно, её заблокировал антивирус): %v", err)
+		}
+	}
+	// служебные файлы: инструкция и bat-файлы для директора
+	fs.WalkDir(winFiles, "windows", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if b, err := winFiles.ReadFile(p); err == nil {
+				os.WriteFile(filepath.Join(installDir, filepath.Base(p)), b, 0o644)
+			}
+		}
+		return nil
+	})
+
+	if !exists {
+		step("Регистрирую службу Windows, чтобы программа запускалась сама при включении компьютера...")
+		s, err = m.CreateService(serviceName, target, mgr.Config{
+			StartType:   mgr.StartAutomatic,
+			DisplayName: "Qoldau Study App",
+			Description: "Programma otdela ispolneniya Qoldau Study",
+		})
+		if err != nil {
+			return fmt.Errorf("не получилось создать службу: %v", err)
+		}
+		defer s.Close()
+	}
+	// программа сама перезапускается после обновления или сбоя
+	s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
+	}, 86400)
+	s.SetRecoveryActionsOnNonCrashFailures(true)
+
+	step("Закрываю папку с данными: её видят только система и администраторы...")
+	exec.Command("icacls", dataDir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F").Run()
+
+	step(fmt.Sprintf("Открываю порт %d в брандмауэре Windows...", cfg.Port))
+	exec.Command("netsh", "advfirewall", "firewall", "delete", "rule", "name=Qoldau").Run()
+	exec.Command("netsh", "advfirewall", "firewall", "add", "rule", "name=Qoldau", "dir=in", "action=allow",
+		"protocol=TCP", fmt.Sprintf("localport=%d", cfg.Port), "profile=any").Run()
+
+	step("Запускаю программу...")
+	if err := startAndWait(s); err != nil {
+		if hasOld {
+			step("Новая версия не запустилась, возвращаю прежнюю...")
+			s.Control(svc.Stop)
+			waitState(s, svc.Stopped, 15*time.Second)
+			if copyFile(old, target) == nil && startAndWait(s) == nil {
+				return fmt.Errorf("новая версия не запустилась (%v). Прежняя версия снова работает. Пришлите файл %s\\data\\log.txt", err, installDir)
+			}
+		}
+		return fmt.Errorf("программа не запустилась (%v). Пришлите файл %s\\data\\log.txt", err, installDir)
+	}
+
+	link := desktopLink()
+	fmt.Println()
+	fmt.Println("ГОТОВО! Qoldau", Version, "установлена и работает.")
+	printAddresses()
+	fmt.Println("Этот адрес сотрудники вводят в браузере (Chrome) на своих компьютерах.")
+	if link != "" {
+		fmt.Println("На рабочем столе появился ярлык «Qoldau»: он открывает программу на этом компьютере.")
+	}
+	fmt.Println("Сейчас программа откроется в браузере.")
+	openBrowser()
+	return nil
+}
+
+func waitState(s *mgr.Service, want svc.State, d time.Duration) bool {
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
+		if st, err := s.Query(); err == nil && st.State == want {
+			return true
+		}
+	}
+	return false
+}
+
+// startAndWait запускает службу и ждёт, пока программа начнёт отвечать в браузере.
+func startAndWait(s *mgr.Service) error {
+	if err := s.Start(); err != nil {
+		return err
+	}
+	url := fmt.Sprintf("http://localhost:%d/api/state", cfg.Port)
+	cl := &http.Client{Timeout: 2 * time.Second}
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		if st, err := s.Query(); err == nil && st.State == svc.Stopped {
+			return errors.New("служба остановилась сразу после запуска")
+		}
+		if res, err := cl.Get(url); err == nil {
+			res.Body.Close()
+			if res.StatusCode == 200 {
+				return nil
+			}
+		}
+	}
+	return errors.New("программа не ответила за 30 секунд")
+}
+
+// desktopLink кладёт на общий рабочий стол ярлык, который открывает программу в браузере.
+func desktopLink() string {
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_PublicDesktop, 0)
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(dir, "Qoldau.url")
+	body := fmt.Sprintf("[InternetShortcut]\r\nURL=http://localhost:%d/\r\n", cfg.Port)
+	if os.WriteFile(p, []byte(body), 0o644) != nil {
+		return ""
+	}
+	return p
+}
+
+// openBrowser открывает программу в браузере. Через explorer.exe, чтобы браузер открылся
+// обычным пользователем, даже если нас запустили с правами администратора.
+func openBrowser() {
+	if cfg.Port == 0 {
+		loadConfigFrom(filepath.Join(installDir, "data"))
+	}
+	exec.Command("explorer.exe", fmt.Sprintf("http://localhost:%d/", cfg.Port)).Start()
+}
+
+// loadConfigFrom только читает порт установленной программы: ничего не создаёт и не меняет.
+// Без прав администратора папка data не читается, тогда порт по умолчанию.
+func loadConfigFrom(dir string) {
+	cfg = Config{Port: 8080, AllowOnlyLAN: true}
+	if b, err := os.ReadFile(filepath.Join(dir, "config.json")); err == nil {
+		json.Unmarshal(b, &cfg)
+	}
+	if cfg.Port == 0 {
+		cfg.Port = 8080
+	}
+}
+
+func serviceState() (exists, running bool) {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return
+	}
+	defer windows.CloseServiceHandle(m)
+	name, _ := windows.UTF16PtrFromString(serviceName)
+	h, err := windows.OpenService(m, name, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return
+	}
+	defer windows.CloseServiceHandle(h)
+	var st windows.SERVICE_STATUS
+	if windows.QueryServiceStatus(h, &st) != nil {
+		return true, false
+	}
+	return true, st.CurrentState == windows.SERVICE_RUNNING
+}
+
+func exeVersion(p string) string {
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	out, err := exec.Command(p, "version").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func ask(text string) bool {
+	t, _ := windows.UTF16PtrFromString(text)
+	c, _ := windows.UTF16PtrFromString("Qoldau")
+	r, _ := windows.MessageBox(0, t, c, windows.MB_YESNO|windows.MB_ICONQUESTION|windows.MB_TOPMOST)
+	return r == idYes
+}
+
+func warn(text string) {
+	t, _ := windows.UTF16PtrFromString(text)
+	c, _ := windows.UTF16PtrFromString("Qoldau")
+	windows.MessageBox(0, t, c, windows.MB_OK|windows.MB_ICONERROR|windows.MB_TOPMOST)
+}
+
+// elevate запускает «exe install» с правами администратора: Windows покажет свой вопрос.
+func elevate(exe string) {
+	verb, _ := windows.UTF16PtrFromString("runas")
+	file, _ := windows.UTF16PtrFromString(exe)
+	args, _ := windows.UTF16PtrFromString("install")
+	dir, _ := windows.UTF16PtrFromString(filepath.Dir(exe))
+	err := windows.ShellExecute(0, verb, file, args, dir, windows.SW_SHOWNORMAL)
+	if errors.Is(err, windows.ERROR_CANCELLED) {
+		warn("Без разрешения администратора установить программу нельзя.\n\nЗапустите qoldau.exe ещё раз и нажмите «Да».")
+	} else if err != nil {
+		warn("Не получилось запустить установку: " + err.Error())
+	}
+}

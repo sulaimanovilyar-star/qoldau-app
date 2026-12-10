@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.2.2"
+var Version = "1.2.3"
 
 var (
 	baseDir  string
@@ -59,6 +59,14 @@ func main() {
 		case "version":
 			fmt.Println(Version)
 			return
+		case "install":
+			// установка или обновление службы (Windows): то же, что двойной щелчок и «Да»
+			cmdInstall()
+			return
+		case "run":
+			// сервер в этом окне, без установки
+			run(nil)
+			return
 		case "restore":
 			cmdRestore()
 			return
@@ -79,6 +87,10 @@ func main() {
 	}
 
 	if runAsService() {
+		return
+	}
+	// двойной щелчок по qoldau.exe: установить, обновить или открыть программу (install_windows.go)
+	if launcher() {
 		return
 	}
 	run(nil)
