@@ -156,6 +156,16 @@ func TestDealValidation(t *testing.T) {
 	id := num(dir.ok("POST", "/api/deals", map[string]any{"client": "А", "amount": 5})["id"])
 	dir.no("PATCH", fmt.Sprintf("/api/deals/%d", id), map[string]any{"refund_resolution": "что-то"})
 	dir.no("POST", fmt.Sprintf("/api/deals/%d/link", id), map[string]any{"student_id": 999})
+	// после отвязки последней сделки сумма договора у студента не остаётся от неё
+	sid := num(dir.ok("POST", "/api/students", map[string]any{"name": "Б"})["id"])
+	dir.ok("POST", fmt.Sprintf("/api/deals/%d/link", id), map[string]any{"student_id": sid})
+	if p := num(stu(student(dir, sid))["price"]); p != 5 {
+		t.Fatalf("сумма после связи: %d", p)
+	}
+	dir.ok("POST", fmt.Sprintf("/api/deals/%d/link", id), map[string]any{"student_id": 0})
+	if p := num(stu(student(dir, sid))["price"]); p != 0 {
+		t.Fatalf("сумма после отвязки: %d", p)
+	}
 	// вторая сделка того же клиента получает тот же номер клиента
 	id2 := num(dir.ok("POST", "/api/deals", map[string]any{"client": " а ", "amount": 5})["id"])
 	c1 := dir.ok("GET", fmt.Sprintf("/api/deals/%d", id), nil)["client_id"]

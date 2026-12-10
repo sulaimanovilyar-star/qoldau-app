@@ -578,7 +578,7 @@ func hDeleteDeal(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	db.Exec(`DELETE FROM deals WHERE id=?`, d.ID) // оплаты, возвраты и график удаляются вместе со сделкой
 	if d.StudentID != nil {
-		syncStudentPrice(*d.StudentID)
+		releaseStudentPrice(*d.StudentID)
 		addHistory(*d.StudentID, u.ID, "Удалена сделка "+dealLabel(d))
 	}
 	writeJSON(w, map[string]any{"ok": true})
@@ -703,7 +703,7 @@ func hDealLink(w http.ResponseWriter, r *http.Request, u *User) {
 		db.Exec(`UPDATE deals SET student_id=NULL WHERE id=?`, d.ID) // связь не считается правкой сделки: повторный перенос её сохраняет
 		if d.StudentID != nil {
 			addHistory(*d.StudentID, u.ID, "Отвязан договор "+dealLabel(d))
-			syncStudentPrice(*d.StudentID)
+			releaseStudentPrice(*d.StudentID)
 		}
 	default:
 		if !studentExists(*in.StudentID) {
@@ -721,7 +721,7 @@ func linkDeal(dealID, studentID, by int64) {
 		label = dealLabel(d)
 		if d.StudentID != nil && *d.StudentID != studentID {
 			addHistory(*d.StudentID, by, "Отвязан договор "+label)
-			defer syncStudentPrice(*d.StudentID)
+			defer releaseStudentPrice(*d.StudentID)
 		}
 	}
 	db.Exec(`UPDATE deals SET student_id=? WHERE id=?`, studentID, dealID)
@@ -819,4 +819,16 @@ func studentDeals(studentID int64) []*DealView {
 		out = append(out, viewOf(d, names, today))
 	}
 	return out
+}
+
+// releaseStudentPrice — после отвязки или удаления сделки. Сумма у студента бралась из сделок,
+// поэтому, если сделок у него больше нет, она обнуляется, а не остаётся от чужого договора.
+func releaseStudentPrice(studentID int64) {
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM deals WHERE student_id=?`, studentID).Scan(&n)
+	if n == 0 {
+		db.Exec(`UPDATE students SET price=0 WHERE id=?`, studentID)
+		return
+	}
+	syncStudentPrice(studentID)
 }
