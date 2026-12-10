@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.2.6"
+var Version = "1.2.7"
 
 var (
 	baseDir  string
@@ -298,6 +298,7 @@ func routes() http.Handler {
 
 	a("GET /api/meta", hMeta)
 	a("POST /api/password", hChangePassword)
+	a("POST /api/login-name", hChangeLogin)
 	a("GET /api/students", hStudents)
 	a("POST /api/students", hCreateStudent)
 	a("GET /api/students/{id}", hStudent)

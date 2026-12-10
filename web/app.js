@@ -195,7 +195,7 @@ function render() {
     <main class="main" id="main"><p class="sub">Загрузка…</p></main>`;
   $$('[data-nav]').forEach(b => b.onclick = () => { S.view = b.dataset.nav; S.flt = 'all'; S.q = ''; render(); });
   bindThemeButton();
-  $('#meBtn').onclick = e => menu(e.target, [['Сменить пароль', changePassword], ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  $('#meBtn').onclick = e => menu(e.target, [...(S.me.role === 'director' ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#awayBtn')) $('#awayBtn').onclick = e => menu(e.target, Object.entries(S.meta.away).map(([k, t]) => [t + (k === 'wc' ? ` (до ${S.meta.limits.wc} мин)` : k === 'brk' ? ` (осталось ${Math.max(0, S.meta.limits.brk - (S.status?.break_used || 0))} мин)` : ''), run(() => goAway(k))]));
   renderAwayOverlay();
   const v = VIEWS[S.view] || VIEWS[isDir ? 'summary' : 'mine'];
@@ -233,6 +233,20 @@ function changePassword() {
       e.preventDefault(); const f = new FormData(e.target);
       if (f.get('n') !== f.get('n2')) throw new Error('Новые пароли не совпадают');
       await api('POST', '/api/password', { old: f.get('o'), new: f.get('n') }); close(); toast('Пароль изменён');
+    });
+  });
+}
+
+function changeLogin() {
+  modal(`<h2>Сменить логин</h2><p class="sub">Сейчас логин: <b>${esc(S.me.login || '')}</b>. После смены входить нужно с новым логином, пароль прежний.</p>
+    <form id="lf" style="display:grid;gap:10px">
+    <label class="f">Новый логин (латинские буквы и цифры, от 3 символов)<input type="text" name="l" required minlength="3" maxlength="30" autocomplete="off"></label>
+    <label class="f">Ваш пароль (для подтверждения)<input type="password" name="p" required></label>
+    <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    $('#lf', el).onsubmit = run(async e => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const r = await api('POST', '/api/login-name', { login: f.get('l'), password: f.get('p') });
+      S.me.login = r.login; close(); toast('Логин изменён: ' + r.login);
     });
   });
 }

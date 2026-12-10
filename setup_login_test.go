@@ -36,3 +36,30 @@ func TestDirectorOwnLogin(t *testing.T) {
 	anon.ok("POST", "/api/setup", map[string]string{"password": "secret88"}) // без логина — прежний
 	newClient(t, srv).ok("POST", "/api/login", map[string]string{"login": "boss1", "password": "secret88"})
 }
+
+// Директор меняет логин из меню учётки: нужен пароль, занятый логин не взять, сотруднику нельзя.
+func TestDirectorChangeLogin(t *testing.T) {
+	srv := setupServer(t)
+	dir := newClient(t, srv)
+	dir.ok("POST", "/api/setup", map[string]string{"name": "Директор", "password": "director1"})
+	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	newClient(t, srv).ok("POST", "/api/register", map[string]string{"name": "Айгерим Касымова", "login": "aigerim", "password": "pass1234"})
+
+	dir.no("POST", "/api/login-name", map[string]string{"login": "slnot", "password": "wrong-pass"})  // неверный пароль
+	dir.no("POST", "/api/login-name", map[string]string{"login": "aigerim", "password": "director1"}) // занят сотрудником
+	dir.no("POST", "/api/login-name", map[string]string{"login": "мой логин", "password": "director1"})
+	if m := dir.ok("POST", "/api/login-name", map[string]string{"login": " SLNOT ", "password": "director1"}); m["login"] != "slnot" {
+		t.Fatalf("новый логин должен быть slnot, а не %v", m["login"])
+	}
+	newClient(t, srv).ok("POST", "/api/login", map[string]string{"login": "slnot", "password": "director1"})
+	newClient(t, srv).no("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	dir.ok("GET", "/api/students", nil) // текущий вход не сбрасывается
+
+	// сотрудник свой логин не меняет
+	var aid int64
+	db.QueryRow(`SELECT id FROM users WHERE login='aigerim'`).Scan(&aid)
+	db.Exec(`UPDATE users SET role='docs', active=1 WHERE id=?`, aid)
+	emp := newClient(t, srv)
+	emp.ok("POST", "/api/login", map[string]string{"login": "aigerim", "password": "pass1234"})
+	emp.no("POST", "/api/login-name", map[string]string{"login": "aigerim2", "password": "pass1234"})
+}

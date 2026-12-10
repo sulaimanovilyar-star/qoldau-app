@@ -241,7 +241,7 @@
 
   // ---------- журнал действий (как audit.go) ----------
   const AUDIT_NAMES = {
-    'POST /api/password': 'Сменил свой пароль', 'POST /api/students': 'Добавил студента', 'GET /api/students/{id}': 'Открыл карточку студента',
+    'POST /api/password': 'Сменил свой пароль', 'POST /api/login-name': 'Сменил свой логин', 'POST /api/students': 'Добавил студента', 'GET /api/students/{id}': 'Открыл карточку студента',
     'PATCH /api/students/{id}': 'Изменил данные студента', 'POST /api/students/{id}/check': 'Отметил пункт чек-листа', 'POST /api/students/{id}/sub': 'Перенёс студента в другую колонку',
     'POST /api/students/{id}/done': 'Нажал «Готово» (передал дальше)', 'POST /api/students/{id}/return': 'Запросил возврат студента', 'POST /api/students/{id}/graduate': 'Отметил окончание учёбы',
     'POST /api/students/{id}/comments': 'Написал комментарий', 'POST /api/students/{id}/docs': 'Загрузил документ', 'GET /api/docs/{id}': 'Открыл документ',
@@ -303,6 +303,14 @@
   }, pub);
   route('GET', '/api/meta', () => ({ ...META, limits: { wc: si('limit_wc'), brk: si('limit_brk'), dl_docs: si('dl_docs'), dl_visa: si('dl_visa'), dl_travel: si('dl_travel') }, work: { start: settings.work_start, end: settings.work_end, lunch_start: settings.lunch_start, lunch_end: settings.lunch_end, late_after: settings.late_after }, users: D.users.filter(u => u.role !== 'pending').map(u => ({ id: u.id, role: u.role, active: u.active, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}) })), me: pubUser(me) }));
   route('POST', '/api/password', (q, b) => { if (b.old !== me.pass) fail(400, 'Старый пароль неверный'); if (String(b.new || '').length < 6) fail(400, 'Пароль должен быть не короче 6 символов'); me.pass = b.new; return { ok: true }; });
+  route('POST', '/api/login-name', (q, b) => {
+    if (me.role !== 'director') fail(403, 'Логин может сменить только директор');
+    if (b.password !== me.pass) fail(400, 'Пароль неверный');
+    const login = String(b.login || '').trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(login)) fail(400, 'Логин: от 3 до 30 латинских букв или цифр, без пробелов. Например: director');
+    if (D.users.some(u => u.login === login && u.id !== me.id)) fail(400, 'Такой логин уже есть у сотрудника, придумай другой');
+    me.login = login; return { ok: true, login };
+  });
 
   route('GET', '/api/students', q => {
     const scope = q.get('scope'); let L;

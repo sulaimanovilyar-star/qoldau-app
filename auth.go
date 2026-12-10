@@ -382,6 +382,39 @@ func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
+// hChangeLogin: директор меняет свой логин. Нужен текущий пароль, как при смене пароля.
+// Сотрудникам логин не меняем: по нему директор их узнаёт в заявках и при выдаче пароля.
+func hChangeLogin(w http.ResponseWriter, r *http.Request, u *User) {
+	if !u.IsDirector() {
+		fail(w, 403, "Логин может сменить только директор")
+		return
+	}
+	var in struct{ Login, Password string }
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	var pass string
+	db.QueryRow(`SELECT pass FROM users WHERE id=?`, u.ID).Scan(&pass)
+	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) != nil {
+		fail(w, 400, "Пароль неверный")
+		return
+	}
+	login := strings.ToLower(strings.TrimSpace(in.Login))
+	if !loginRe.MatchString(login) {
+		fail(w, 400, "Логин: от 3 до 30 латинских букв или цифр, без пробелов. Например: director")
+		return
+	}
+	var taken int
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE login=? AND id<>?`, login, u.ID).Scan(&taken)
+	if taken > 0 {
+		fail(w, 400, "Такой логин уже есть у сотрудника, придумай другой")
+		return
+	}
+	db.Exec(`UPDATE users SET login=? WHERE id=?`, login, u.ID)
+	writeJSON(w, map[string]any{"ok": true, "login": login})
+}
+
 func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 	users := []map[string]any{}
 	lb := labels()

@@ -13,6 +13,7 @@ import (
 
 var auditNames = map[string]string{
 	"POST /api/password":               "Сменил свой пароль",
+	"POST /api/login-name":             "Сменил свой логин",
 	"POST /api/students":               "Добавил студента",
 	"GET /api/students/{id}":           "Открыл карточку студента",
 	"PATCH /api/students/{id}":         "Изменил данные студента",
