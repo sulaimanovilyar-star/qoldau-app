@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.3.1"
+var Version = "1.3.2"
 
 var (
 	baseDir  string
@@ -294,6 +294,8 @@ func routes() http.Handler {
 	}))
 
 	// без входа
+	mux.HandleFunc("GET /install", hInstallScript) // установка у сотрудника одной строкой (getapp.go)
+	mux.HandleFunc("GET /qoldau.exe", hAppExe)
 	mux.HandleFunc("GET /api/state", hState)
 	mux.HandleFunc("POST /api/setup", hSetup)
 	mux.HandleFunc("POST /api/login", hLogin)

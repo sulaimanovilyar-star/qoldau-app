@@ -234,3 +234,4 @@ body.webv .main{flex:1;min-height:0;max-width:none;padding:0;display:flex;flex-d
 .wload{color:var(--mut);font-size:12px}
 body.webv .toast{bottom:auto;top:8px}
 @media (max-width:900px){body.webv .shell{grid-template-rows:auto minmax(0,1fr)}}
+.cmdl{display:inline-block;font:600 15px/1.4 Consolas,monospace;background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;user-select:all}

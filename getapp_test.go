@@ -1,0 +1,51 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"os"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// Сервер отдаёт сценарий установки со своим адресом и саму программу; чужой Host в сценарий не попадает.
+func TestInstallFromServer(t *testing.T) {
+	srv := setupServer(t)
+	res, err := http.Get(srv.URL + "/install")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	if res.StatusCode != 200 || !strings.Contains(string(b), "DownloadFile('http://"+host+"/qoldau.exe'") || !strings.Contains(string(b), "Start-Process") {
+		t.Fatalf("сценарий: %d %s", res.StatusCode, b)
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/install", nil)
+	req.Host = "evil.com');Remove-Item C:\\ -Recurse;('"
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 400 {
+		t.Fatalf("странный адрес должен отклоняться: %v %v", res.StatusCode, err)
+	}
+	if got := installLine("192.168.0.96:8080"); got != "powershell irm 192.168.0.96:8080/install|iex" {
+		t.Fatal(got)
+	}
+
+	res, err = http.Get(srv.URL + "/qoldau.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	if runtime.GOOS != "windows" {
+		if res.StatusCode != 404 {
+			t.Fatal("не под Windows программы для Windows нет")
+		}
+		return
+	}
+	self, _ := os.Executable()
+	fi, _ := os.Stat(self)
+	if res.StatusCode != 200 || n != fi.Size() || !strings.Contains(res.Header.Get("Content-Disposition"), "Qoldau-") {
+		t.Fatalf("программа: %d, %d байт из %d", res.StatusCode, n, fi.Size())
+	}
+}
