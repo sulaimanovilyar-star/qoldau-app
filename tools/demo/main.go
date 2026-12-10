@@ -88,11 +88,11 @@ func main() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Qoldau — демо</title>
+<title>Qoldau — демо версии 1.2</title>
 <style>` + css + extraCSS + `</style>
 </head>
 <body>
-<div class="demo-bar"><b>ДЕМО</b> · настоящий интерфейс программы с изменениями этапа 0 (журнал действий, «забытые клиенты», поля по должностям, вузы-партнёры). Данные выдуманные и сбрасываются при перезагрузке страницы. Файлы, которые ты загрузишь, никуда не отправляются.</div>
+<div class="demo-bar"><b>ДЕМО</b> · настоящий интерфейс версии 1.2 (журнал действий, «забытые клиенты», поля по должностям, вузы-партнёры, водяной знак на документах, импорт из Excel, ключ шифрования). Вход: логин director, bota, aruzhan, dulat, eldar или nursultan, пароль demo123. Данные выдуманные и сбрасываются при перезагрузке страницы. Файлы, которые ты загрузишь, никуда не отправляются.</div>
 <div id="app"></div>
 <script>window.__DEMO_META__ = ` + meta + `;</script>
 <script>` + mock + `</script>

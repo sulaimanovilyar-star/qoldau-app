@@ -21,8 +21,9 @@
 
   // ---------- данные ----------
   const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], blobs: {}, seq: 100 };
+  let keySaved = false, importRows = null;
   const VERSION = '1.2.0-демо';
-  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_keep: '30', session_hours: '8', company: 'Qoldau Study' };
+  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study' };
   const si = k => +settings[k];
   let lastBackup = tstr(new Date(now().setHours(13, 2, 0, 0) > Date.now() ? addDays(now(), -1).setHours(13, 2, 0, 0) : new Date().setHours(13, 2, 0, 0)));
   const id = () => ++D.seq;
@@ -249,7 +250,7 @@
     'GET /api/users': 'Смотрел список сотрудников', 'POST /api/users': 'Создал учётку сотрудника', 'PATCH /api/users/{id}': 'Изменил учётку сотрудника', 'DELETE /api/users/{id}': 'Удалил заявку на учётку',
     'GET /api/payroll': 'Смотрел зарплаты и премии', 'POST /api/violations/{id}/excuse': 'Простил / вернул нарушение', 'POST /api/settings': 'Изменил настройки', 'POST /api/backup': 'Сделал резервную копию',
     'POST /api/update/check': 'Проверил обновления', 'POST /api/update/apply': 'Запустил обновление программы', 'POST /api/update/settings': 'Изменил настройки обновления',
-    'GET /api/audit': 'Смотрел журнал действий', 'POST /api/partners': 'Добавил вуз-партнёр', 'PATCH /api/partners/{id}': 'Изменил вуз-партнёр', 'DELETE /api/partners/{id}': 'Удалил вуз-партнёр',
+    'GET /api/audit': 'Смотрел журнал действий', 'POST /api/import/commit': 'Импортировал студентов из Excel', 'POST /api/security/key': 'Смотрел ключ шифрования', 'POST /api/partners': 'Добавил вуз-партнёр', 'PATCH /api/partners/{id}': 'Изменил вуз-партнёр', 'DELETE /api/partners/{id}': 'Удалил вуз-партнёр',
   };
   const TIME_ACTS = { in: 'Отметил приход', out: 'Отметил уход', away: 'Отошёл', back: 'Вернулся' };
   // в демо у каждого сотрудника «свой компьютер»
@@ -337,7 +338,7 @@
   }
   route('GET', '/api/students/{id}', (q, b, p) => {
     const s = studentFor(me, +p.id), lb = labels(), v = redact(me, view(s));
-    const docs = D.docs.filter(d => d.student_id === s.id).sort((a, b) => a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : b.version - a.version).map(d => ({ id: d.id, slot: d.slot, version: d.version, name: d.name, size: d.size, mime: '', by: lb[d.by], at: d.at }));
+    const docs = D.docs.filter(d => d.student_id === s.id).sort((a, b) => a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : b.version - a.version).map(d => ({ id: d.id, slot: d.slot, version: d.version, name: d.name, size: d.size, mime: mimeOf(d.name), by: lb[d.by], at: d.at }));
     const out = {
       student: v, docs, comments: D.comments.filter(c => c.student_id === s.id).map(c => ({ id: c.id, who: lb[c.user_id], text: c.text, at: c.at })),
       group: s.group_id ? (D.groups.find(g => g.id === s.group_id) || {}).name || '' : '', owner_name: label(s.owner_id), collector_name: label(s.collector_id),
@@ -477,17 +478,17 @@
     const users = D.users.filter(u => u.active && u.role !== 'director' && u.role !== 'pending').map(u => { const L = D.students.filter(s => s.owner_id === u.id && !s.archived); return { id: u.id, name: u.name, label: label(u.id), role: u.role, total: L.length, overdue: L.filter(s => s.deadline && s.deadline < today).length, soon: L.filter(s => s.deadline && s.deadline >= today && s.deadline <= soon).length, forgot: forgot.filter(v => v.owner_id === u.id).length }; });
     const stages = [0, 0, 0, 0, 0]; D.students.filter(s => !s.archived).forEach(s => stages[s.stage]++);
     const forgotten = forgot.map(v => ({ id: v.id, name: v.name, owner: label(v.owner_id), idle: v.idle })).sort((a, b) => b.idle - a.idle);
-    return { users, stages, unassigned: D.students.filter(s => !s.archived && s.owner_id == null).length, pending_returns: D.returns.filter(r => r.status === 'pending').length, archived: D.students.filter(s => s.archived).length, pending_users: D.users.filter(u => u.role === 'pending').length, presence: presenceOn(today), backup: { last: lastBackup, error: '', dir: settings.backup_dir }, forgotten, forgot_days: si('forgot_days') };
+    return { users, stages, unassigned: D.students.filter(s => !s.archived && s.owner_id == null).length, pending_returns: D.returns.filter(r => r.status === 'pending').length, archived: D.students.filter(s => s.archived).length, pending_users: D.users.filter(u => u.role === 'pending').length, presence: presenceOn(today), backup: backupInfo(), forgotten, forgot_days: si('forgot_days') };
   }, dir);
   route('GET', '/api/time/day', q => { const d = parseDay(q.get('date')) ? q.get('date') : todayS(); return { day: d, rows: presenceOn(d) }; }, dir);
   route('GET', '/api/payroll', q => ({ rows: D.users.filter(u => u.role !== 'director' && u.role !== 'pending').map(u => computePay(u.id, q.get('month'))), fines: { late: si('fine_late'), overdue: si('fine_overdue'), break: si('fine_break') } }), dir);
   route('POST', '/api/violations/{id}/excuse', (q, b, p) => { const v = D.violations.find(x => x.id === +p.id); if (v) v.excused = !!b.excused; return { ok: true }; }, dir);
-  route('GET', '/api/settings', () => ({ settings: { ...settings }, backup: { last: lastBackup, error: '', dir: settings.backup_dir || 'C:\\Qoldau\\backups' }, addresses: ['192.168.1.10'], port: 8080, version: VERSION, base: 'C:\\Qoldau' }), dir);
+  route('GET', '/api/settings', () => ({ settings: { ...settings }, backup: backupInfo(), addresses: ['192.168.1.10'], port: 8080, version: VERSION, base: 'C:\\Qoldau' }), dir);
   route('POST', '/api/settings', (q, b) => {
     for (const [k, v0] of Object.entries(b)) {
       if (!(k in settings)) continue; const v = String(v0).trim();
       if (/^(work_|lunch_|late_)/.test(k) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) fail(400, 'Время в формате ЧЧ:ММ, например 10:00');
-      if (['dl_docs', 'dl_visa', 'dl_travel', 'limit_wc', 'forgot_days', 'limit_brk', 'fine_late', 'fine_overdue', 'fine_break', 'backup_keep', 'session_hours'].includes(k) && !/^\d+$/.test(v)) fail(400, 'Нужно целое число: ' + k);
+      if (['dl_docs', 'dl_visa', 'dl_travel', 'limit_wc', 'forgot_days', 'limit_brk', 'fine_late', 'fine_overdue', 'fine_break', 'backup_keep', 'session_hours', 'backup_hours'].includes(k) && !/^\d+$/.test(v)) fail(400, 'Нужно целое число: ' + k);
       settings[k] = k === 'overtime_coef' ? v.replace(',', '.') : v;
     }
     return { ok: true };
@@ -497,6 +498,57 @@
   route('POST', '/api/update/settings', () => fail(400, 'В демо настройки обновлений не меняются'), dir);
   route('POST', '/api/update/apply', () => fail(400, 'В демо обновления не ставятся'), dir);
   route('POST', '/api/backup', () => { lastBackup = nowS(); return { last: lastBackup }; }, dir);
+
+  function mimeOf(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }[e] || 'application/octet-stream'; }
+  function backupInfo() { return { last: lastBackup, error: '', dir: settings.backup_dir || 'C:\\Qoldau\\backups', dir2: settings.backup_dir2, last2: settings.backup_dir2 ? lastBackup : '', error2: '', key_saved: keySaved, key_error: '' }; }
+  // просмотр документов (demo-viewer.js)
+  window.__demoDoc = did => { const d = D.docs.find(x => x.id === did); if (!d) return null; const st = D.students.find(x => x.id === d.student_id); return { blob: D.blobs[did] || null, student: st ? st.name : '', name: d.name }; };
+  window.__demoAuditDoc = did => { const d = D.docs.find(x => x.id === did); if (d && me) { const sl = META.slots.find(x => x.key === d.slot); writeAudit(me.id, 'Открыл документ', d.student_id, (sl ? sl.title + ' (' : '(') + d.name + ')', true); } };
+
+  // ---------- ключ шифрования (как backup.go) ----------
+  route('POST', '/api/security/key', (q, b) => { if (b.password !== me.pass) fail(400, 'Неверный пароль'); return { key: '3f9a1c7e 52b0d4a8 e61f2c93 7d4b8a05 c2e97f13 a8d6045b 19ce7f2a 6b30d58e' }; }, dir);
+  route('POST', '/api/security/key-saved', () => { keySaved = true; return { ok: true }; }, dir);
+
+  // ---------- импорт из Excel (как import.go; в демо CSV читается по-настоящему, Excel показывается примером) ----------
+  const IMPORT_FIELDS = [['mother_phone', 'Телефон мамы', h => /мам|мать/.test(h) && /тел|номер/.test(h)], ['father_phone', 'Телефон папы', h => /пап|отец|отца/.test(h) && /тел|номер/.test(h)], ['mother_name', 'Мама', h => /мам|мать/.test(h)], ['father_name', 'Папа', h => /пап|отец|отца/.test(h)], ['manager', 'Продажник', h => /продаж|менеджер/.test(h)], ['university', 'Вуз (пожелание)', h => /вуз|универ/.test(h)], ['stage', 'Этап', h => /этап|статус/.test(h)], ['price', 'Сумма договора', h => /сумм|стоимост|цена/.test(h)], ['phone', 'Телефон студента', h => /тел|номер/.test(h)], ['name', 'ФИО студента', h => /фио|студент|имя|фамил/.test(h)]];
+  const parseStage = v => { const h = String(v || '').toLowerCase().trim(); if (!h) return -1; if (/учит|учеб/.test(h)) return 4; if (/билет|вылет/.test(h)) return 3; if (/виз/.test(h)) return 2; if (/подач|вуз|приглаш/.test(h)) return 1; if (/документ|сбор|нов/.test(h)) return 0; return -2; };
+  const nameKey = n => String(n).toLowerCase().replace(/ё/g, 'е').split(/\s+/).filter(Boolean).sort().join(' ');
+  async function importPreview(file) {
+    let table;
+    if (/\.csv$/i.test(file.name)) {
+      const t = (await file.text()).replace(/^\ufeff/, ''), first = t.split('\n')[0];
+      const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+      table = t.split(/\r?\n/).filter(l => l.trim()).map(l => l.split(sep).map(x => x.replace(/^"|"$/g, '').trim()));
+    } else {
+      table = [['ФИО', 'Телефон', 'Мама', 'Тел. мамы', 'Вуз', 'Продажник', 'Этап', 'Сумма'], ['Нурпеисова Алия', '87011230001', 'Жанар', '87011230002', 'Пекинский университет', 'Асель', 'Сбор документов', '1 600 000'], ['Сейткали Данияр', '87021230003', 'Гаухар', '', 'Уханьский университет', 'Марат', 'виза', '1 450 000'], ['Ахметова Зарина', '87471230004', '', '', 'Харбинский политех', 'Асель', 'подача', ''], ['Омаров Ильяс', '87771230005', 'Сауле', '87771230006', 'Сычуаньский университет', 'Марат', '', '1 300 000']];
+    }
+    const hdr = table[0].map(h => h.toLowerCase()), cols = {}, used = {};
+    hdr.forEach((h, j) => { for (const [k, , m] of IMPORT_FIELDS) if (!used[k] && h && m(h)) { cols[j] = k; used[k] = true; break; } });
+    if (!used.name) fail(400, 'Не нашёл строку с заголовками. Нужен хотя бы столбец «ФИО студента». Можно скачать шаблон.');
+    const titles = Object.fromEntries(IMPORT_FIELDS.map(([k, t]) => [k, t]));
+    const exist = new Set(D.students.map(x => nameKey(x.name))), seen = new Set();
+    const rows = table.slice(1).map((r, i) => {
+      const vals = {}; Object.entries(cols).forEach(([j, k]) => vals[k] = r[j] || '');
+      const row = { line: i + 2, vals, stage: parseStage(vals.stage), price: +String(vals.price || '').replace(/[^\d]/g, '') || 0, errors: [], dup: false };
+      if (!vals.name) row.errors.push('нет ФИО'); if (row.stage === -2) row.errors.push('непонятный этап «' + vals.stage + '»');
+      const k = nameKey(vals.name || ''); if (k && (exist.has(k) || seen.has(k))) row.dup = true; seen.add(k);
+      return row;
+    });
+    importRows = rows;
+    return { token: 'demo', mapping: table[0].map((h, j) => ({ header: h, field: cols[j] ? titles[cols[j]] : 'не используется' })), rows: rows.slice(0, 50), total: rows.length, ok: rows.filter(r => r.vals.name && !r.dup).length, dup: rows.filter(r => r.dup).length, bad: rows.filter(r => !r.vals.name).length, file: file.name };
+  }
+  route('POST', '/api/import/commit', (q, b) => {
+    if (!importRows) fail(400, 'Загрузка устарела. Выбери файл ещё раз.');
+    let created = 0, skipped = 0;
+    importRows.forEach(r => {
+      if (!r.vals.name || (r.dup && !b.with_dups)) { skipped++; return; }
+      const st = r.stage >= 0 ? r.stage : (+b.default_stage || 0), owner = pickOwner(st);
+      const x = { id: id(), name: r.vals.name, phone: r.vals.phone || '', mother_name: r.vals.mother_name || '', mother_phone: r.vals.mother_phone || '', father_name: r.vals.father_name || '', father_phone: r.vals.father_phone || '', university: r.vals.university || '', wish: '', manager: r.vals.manager || '', kandas: false, minor: false, stage: 0, sub: 0, owner_id: null, collector_id: st === 0 ? owner : null, stage_since: nowS(), deadline: '', checks: {}, inv_univ: '', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', flight: '', group_id: null, graduated: null, archived: false, created_at: nowS(), updated_at: nowS(), price: r.price, dir_note: '' };
+      D.students.push(x); moveTo(x, st, 0, owner, me.id, `Импортирован из Excel (строка ${r.line}): этап «${META.stages[st]}», ответственный ${label(owner)}`); created++;
+    });
+    importRows = null;
+    return { created, skipped };
+  }, dir);
 
   // ---------- вузы-партнёры (как partners.go) ----------
   const PFIELDS = ['name', 'city', 'programs', 'contact', 'phone', 'email', 'price', 'commission', 'note'];
@@ -552,6 +604,12 @@
     if (!path.startsWith('/api/')) return realFetch(url, opt);
     let status = 200, data;
     const started = nowS();
+    if ((opt.method || 'GET') === 'POST' && path === '/api/import/preview') {
+      try { if (!me || !isDir(me)) fail(403, 'Это доступно только директору'); data = await importPreview(opt.body.get('file')); writeAudit(me.id, 'Загрузил Excel для импорта', null, data.file, true); }
+      catch (e) { status = e.code || 400; data = { error: e.message }; }
+      return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+    }
+    lastMatch = null;
     try { data = handle(opt.method || 'GET', path, opt.body ? JSON.parse(opt.body) : undefined); checkOverdue(); }
     catch (e) { if (!(e instanceof HttpErr)) { console.error(e); e = new HttpErr(500, 'Ошибка демо: ' + e.message); } status = e.code; data = { error: e.message }; }
     try { auditAfter(lastMatch, status, started); } catch (e) { console.error(e); }
@@ -580,6 +638,7 @@
   });
   // ссылки на документы: открываем загруженный в демо файл, у выдуманных показываем подсказку
   document.addEventListener('click', e => {
+    if (e.target.closest('a[href="/api/import/template"]')) { e.preventDefault(); window.__demoToast && window.__demoToast('В демо шаблон не скачивается. В настоящей программе скачается файл Excel с нужными столбцами.'); return; }
     const a = e.target.closest('a[href^="/api/docs/"]'); if (!a) return;
     e.preventDefault();
     const did = +a.getAttribute('href').split('/').pop().split('?')[0], doc = D.docs.find(d => d.id === did);
@@ -588,20 +647,6 @@
     if (blob) { let w = null; try { w = window.open(URL.createObjectURL(blob), '_blank'); } catch (er) { } if (!w && window.__demoToast) window.__demoToast('Файл загружен. В этом режиме просмотра браузер не даёт его открыть, в настоящей программе он откроется.'); }
     else window.__demoToast && window.__demoToast('В демо выдуманные документы не открываются. Загрузи свой файл, и он откроется.');
   }, true);
-
-  // ---------- быстрый вход на экране входа ----------
-  const QUICK = [['director', 'Директор: видит всё'], ['bota', 'Бота: сбор документов'], ['aruzhan', 'Аружан: подача в вузы'], ['dulat', 'Дулат: виза'], ['eldar', 'Елдар: вылет'], ['nursultan', 'Нурсултан: контроль учащихся']];
-  new MutationObserver(() => {
-    const f = document.getElementById('lf'); if (!f || f.querySelector('.demo-quick')) return;
-    const box = document.createElement('div'); box.className = 'demo-quick';
-    box.innerHTML = '<span class="sub">Войти в демо одним нажатием:</span>' + QUICK.map(([l, t]) => `<button type="button" class="btn" data-demo-login="${l}">${t}</button>`).join('') + '<span class="sub">Или вручную: логин из списка (director, bota…), пароль demo123</span>';
-    box.addEventListener('click', e => {
-      const b = e.target.closest('[data-demo-login]'); if (!b) return;
-      f.login.value = b.dataset.demoLogin; f.password.value = 'demo123';
-      f.dispatchEvent(new Event('submit', { cancelable: true }));
-    });
-    const sub = f.querySelector('.sub'); sub ? sub.after(box) : f.prepend(box);
-  }).observe(document.documentElement, { childList: true, subtree: true });
 
   // ---------- выдуманные данные ----------
   function seed() {
