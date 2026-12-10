@@ -133,7 +133,7 @@ function renderSetup() {
 // ---------- каркас ----------
 function navItems() {
   const r = S.me.role;
-  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['users', 'Сотрудники'], ['settings', 'Настройки']];
+  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
@@ -249,8 +249,8 @@ function dlTag(s) {
 const lvl = s => s.days_left == null ? '' : s.days_left < 0 ? 'bad' : s.days_left <= 3 ? 'warn' : 'ok';
 const urgency = s => s.days_left == null ? 9999 : s.days_left;
 
-const FILTERS = [['all', 'Все'], ['bad', 'Просрочено'], ['soon', 'Срок ≤3 дн'], ['new', 'Новые']];
-const fltFn = { all: () => true, bad: s => s.days_left != null && s.days_left < 0, soon: s => s.days_left != null && s.days_left >= 0 && s.days_left <= 3, new: s => s.days <= 1 };
+const FILTERS = [['all', 'Все'], ['bad', 'Просрочено'], ['soon', 'Срок ≤3 дн'], ['forgot', 'Забытые'], ['new', 'Новые']];
+const fltFn = { all: () => true, bad: s => s.days_left != null && s.days_left < 0, soon: s => s.days_left != null && s.days_left >= 0 && s.days_left <= 3, new: s => s.days <= 1, forgot: s => s.forgotten };
 function filterBar() {
   return `<div class="row"><div class="filters">${FILTERS.map(([k, t]) => `<button data-flt="${k}" class="${S.flt === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <input type="search" id="q" placeholder="Поиск по имени" value="${esc(S.q)}" style="width:220px"></div>`;
@@ -266,13 +266,14 @@ function studentCard(s, opts = {}) {
   const need = S.meta.slots.filter(x => x.stage === 0 && x.required && (!x.cond || s[x.cond]));
   const have = need.filter(x => s.slots.includes(x.key)).length;
   const isNew = s.days <= 1 && s.days_left == null;
-  return `<div class="card ${lvl(s) || (isNew ? 'new' : '')}" data-open="${s.id}">
+  return `<div class="card ${lvl(s) || (isNew ? 'new' : '')}${s.forgotten ? ' forgot' : ''}" data-open="${s.id}">
     <b>${esc(s.name)}</b><span class="u">${esc(s.university || '—')}</span>
     <div class="m"><span>${opts.stageText || (s.days ? `у тебя ${days(s.days)}` : 'пришёл сегодня')}</span>${dlTag(s)}</div>
     ${opts.owner ? `<div class="m"><span>${esc(uname(s.owner_id))}</span>${s.stage === 0 ? `<span>док. ${have}/${need.length}</span>` : ''}</div>` : ''}
     ${s.stage === 0 && !opts.owner ? `<div class="m"><span>документы ${have} из ${need.length}</span></div><div class="meter"><i style="width:${need.length ? have / need.length * 100 : 0}%"></i></div>` : ''}
     ${s.stage === 1 && s.sub === 3 ? `<div class="m"><span class="tag ${s.slots.includes('adm') ? 'ok' : ''}">приглашение</span><span class="tag ${s.slots.includes('jw') ? 'ok' : ''}">JW202</span><span class="tag ${s.checks.achk ? 'ok' : ''}">проверено</span></div>` : ''}
     ${s.ret_pending ? '<div class="m"><span class="tag warn">ждёт ответа на возврат</span></div>' : ''}
+    ${s.forgotten ? `<div class="m"><span class="tag bad" title="По студенту ничего не делали: ни документов, ни комментариев, ни изменений">забыт: ${days(s.idle)} без действий</span></div>` : ''}
   </div>`;
 }
 function bindOpen(root = document) { $$('[data-open]', root).forEach(c => c.onclick = () => openStudent(+c.dataset.open)); }
@@ -290,6 +291,7 @@ async function viewMine() {
       ${inc.map(r => `<div class="banner warn"><b>«${esc(r.from)}» просит вернуть тебе студента ${esc(r.student)}</b><br>Причина: ${esc(r.reason)}
         <div class="row" style="margin-top:8px"><button class="btn ok sm" data-ret="${r.id}" data-a="approve">Принять, студент вернётся ко мне</button><button class="btn sm" data-ret="${r.id}" data-a="reject">Отклонить</button><button class="btn sm" data-open="${r.student_id}">Открыть студента</button></div></div>`).join('')}
       ${out.map(r => `<div class="banner">Ты попросил(а) «${esc(r.to)}» принять обратно студента <b>${esc(r.student)}</b>. Ждём ответа. <button class="btn sm" data-ret="${r.id}" data-a="cancel">Отменить</button></div>`).join('')}
+      ${list.some(fltFn.forgot) ? `<div class="banner bad"><b>Забытые студенты: ${list.filter(fltFn.forgot).length}.</b> По ним давно ничего не делали, директор это видит. Открой каждого и сделай следующий шаг или напиши комментарий. <button class="btn sm" data-flt="forgot">Показать их</button></div>` : ''}
       ${role === 'docs' ? `<div style="margin-bottom:12px"><button class="btn p" id="addSt">+ Добавить студента</button></div>` : ''}
       <div class="bar"><div><h1>Мои студенты</h1><p class="sub">${L.length} из ${list.length} · просрочено ${list.filter(fltFn.bad).length} · нажми на студента, чтобы открыть</p></div>${filterBar()}</div>
       ${cols ? `<div class="kb">${cols.map((c, k) => { const C = L.filter(s => s.sub === k); return `<div class="col"><h3><span>${esc(c.title)}<small>${esc(c.hint)}</small></span><span>${C.length}</span></h3>${C.map(s => studentCard(s)).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`
@@ -594,15 +596,39 @@ async function viewSummary() {
     ${d.pending_users ? `<div class="banner warn">Новые заявки на учётку: ${d.pending_users}. <a href="#" id="goUsers">Открыть «Сотрудники»</a>, подтвердить и выбрать должность.</div>` : ''}
     ${d.unassigned ? `<div class="banner warn">${d.unassigned} студентов без ответственного. Открой «Студенты» и назначь.</div>` : ''}
     ${rets.length ? `<div class="banner">Запросы на возврат: ${rets.map(r => `<a href="#" data-open="${r.student_id}">${esc(r.student)}</a> (${esc(r.from)} → ${esc(r.to)})`).join(', ')}</div>` : ''}
+    ${d.forgotten.length ? `<div class="banner bad"><b>Забытые клиенты: ${d.forgotten.length}.</b> По ним ${d.forgot_days}+ рабочих дней ничего не делали.<br>${d.forgotten.slice(0, 12).map(f => `<a href="#" data-open="${f.id}">${esc(f.name)}</a> <span class="sub">(${esc(f.owner)}, ${days(f.idle)})</span>`).join(', ')}${d.forgotten.length > 12 ? ` и ещё ${d.forgotten.length - 12}. Фильтр «Забытые» в «Студентах».` : ''}</div>` : ''}
     <div class="tiles">${S.meta.stages.map((t, i) => `<div class="tile"><span class="sub">${t}</span><b>${d.stages[i]}</b></div>`).join('')}<div class="tile"><span class="sub">В архиве</span><b>${d.archived}</b></div></div>
     <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr));align-items:start">
     <div><h2>Кто сейчас на работе</h2><div class="tablewrap"><table><tr><th>Сотрудник</th><th>Пришёл</th><th>Сейчас</th></tr>
       ${d.presence.map(p => `<tr><td>${ulabel(p)}</td><td>${p.came ? ft(p.came) + (p.late ? ' <span class="tag bad">опоздал</span>' : '') : '—'}</td><td><span class="dot ${p.status}"></span>${esc(p.status_text)}</td></tr>`).join('')}</table></div></div>
-    <div><h2>Нагрузка и сроки</h2><div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Студентов</th><th class="n">Просрочено</th><th class="n">Срок ≤3 дн</th></tr>
-      ${d.users.map(u => `<tr><td>${ulabel(u)}</td><td class="n">${u.total}</td><td class="n">${u.overdue ? `<span class="tag bad">${u.overdue}</span>` : 0}</td><td class="n">${u.soon ? `<span class="tag warn">${u.soon}</span>` : 0}</td></tr>`).join('') || '<tr><td colspan="4" class="sub">Сотрудников пока нет. Они регистрируются сами на странице входа, ты подтверждаешь в «Сотрудниках».</td></tr>'}</table></div></div></div>`;
+    <div><h2>Нагрузка и сроки</h2><div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Студентов</th><th class="n">Просрочено</th><th class="n">Срок ≤3 дн</th><th class="n">Забытые</th></tr>
+      ${d.users.map(u => `<tr><td>${ulabel(u)}</td><td class="n">${u.total}</td><td class="n">${u.overdue ? `<span class="tag bad">${u.overdue}</span>` : 0}</td><td class="n">${u.soon ? `<span class="tag warn">${u.soon}</span>` : 0}</td><td class="n">${u.forgot ? `<span class="tag bad">${u.forgot}</span>` : 0}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Сотрудников пока нет. Они регистрируются сами на странице входа, ты подтверждаешь в «Сотрудниках».</td></tr>'}</table></div></div></div>`;
   bindOpen();
   if ($('#goUpd')) $('#goUpd').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUsers')) $('#goUsers').onclick = e => { e.preventDefault(); S.view = 'users'; render(); };
+}
+
+// ---------- директор: журнал действий ----------
+async function viewAudit() {
+  const A = S.audit || (S.audit = { user: '', q: '', kind: '', from: '', to: '', offset: 0 });
+  const qs = new URLSearchParams(Object.entries(A).filter(([, v]) => v !== '' && v !== 0)).toString();
+  const d = await api('GET', '/api/audit' + (qs ? '?' + qs : ''));
+  const users = S.meta.users;
+  const kinds = [['', 'Все действия'], ['view', 'Что смотрели'], ['change', 'Что меняли'], ['delete', 'Что удаляли'], ['fail', 'Ошибки и отказы']];
+  $('#main').innerHTML = `<div class="bar"><div><h1>Журнал действий</h1><p class="sub">Кто, когда и с какого компьютера что открыл, изменил или удалил. Записи из журнала удалить нельзя. Найдено: ${d.total}</p></div></div>
+    <form id="auF" class="row" style="margin-bottom:12px;flex-wrap:wrap">
+      <select name="user" style="width:200px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === A.user ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>
+      <select name="kind" style="width:180px">${kinds.map(([k, t]) => `<option value="${k}" ${k === A.kind ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <input type="date" name="from" value="${A.from}" style="width:160px" title="С даты"><input type="date" name="to" value="${A.to}" style="width:160px" title="По дату">
+      <input type="text" name="q" value="${esc(A.q)}" placeholder="Поиск: студент, документ" style="width:220px"><button class="btn">Показать</button></form>
+    <div class="tablewrap"><table><tr><th>Когда</th><th>Кто</th><th>Что сделал</th><th>Студент</th><th>Подробно</th><th>Компьютер</th></tr>
+    ${d.rows.map(a => `<tr class="${a.ok ? '' : 'badrow'}"><td>${fdt(a.at)}</td><td>${esc(a.who)}</td><td>${esc(a.action)}${a.ok ? '' : ' <span class="tag bad">отказано</span>'}</td>
+      <td>${a.student_id && a.student !== 'удалён' ? `<a href="#" data-open="${a.student_id}">${esc(a.student)}</a>` : esc(a.student || '—')}</td><td>${esc(a.detail || '')}</td><td class="sub">${esc(a.ip)}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Пусто</td></tr>'}</table></div>
+    <div class="row" style="margin-top:10px">${d.offset > 0 ? '<button class="btn" id="auPrev">← Новее</button>' : ''}${d.offset + d.rows.length < d.total ? '<button class="btn" id="auNext">Старее →</button>' : ''}</div>`;
+  bindOpen();
+  $('#auF').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); ['user', 'kind', 'from', 'to', 'q'].forEach(k => A[k] = f.get(k) || ''); A.offset = 0; viewAudit(); };
+  if ($('#auPrev')) $('#auPrev').onclick = () => { A.offset = Math.max(0, d.offset - 200); viewAudit(); };
+  if ($('#auNext')) $('#auNext').onclick = () => { A.offset = d.offset + 200; viewAudit(); };
 }
 
 // ---------- директор: рабочее время ----------
@@ -795,7 +821,7 @@ async function viewSettings() {
     <form id="setF">
     <div class="panel"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
     <div class="panel"><h3>Сроки этапов</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
-    <div class="panel"><h3>Перерывы и премия</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Опоздание: снять с премии, ₸', 'number')}${f('fine_overdue', 'Просрочка: снять с премии, ₸', 'number')}${f('fine_break', 'Перерыв сверх лимита: снять, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
+    <div class="panel"><h3>Перерывы и премия</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Опоздание: снять с премии, ₸', 'number')}${f('fine_overdue', 'Просрочка: снять с премии, ₸', 'number')}${f('fine_break', 'Перерыв сверх лимита: снять, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
     <div class="panel"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}</p>
       <div class="grid2">${f('backup_dir', 'Папка для копий', 'text', 'Лучше другой диск, например D:\\QoldauBackup. Пусто = папка backups рядом с программой.')}${f('backup_keep', 'Хранить копии базы, дней', 'number')}</div>
       <p class="sub">Копия делается сама раз в день после 13:00. Сейчас копии лежат в: ${esc(b.dir)}</p>
@@ -818,6 +844,6 @@ async function viewSettings() {
   $('#bkNow').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Делаю копию…'; try { await api('POST', '/api/backup'); toast('Резервная копия готова'); } finally { viewSettings(); } });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, summary: viewSummary, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, settings: viewSettings };
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, summary: viewSummary, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings };
 
 boot();

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -46,8 +47,11 @@ type Student struct {
 	Days       int      `json:"days"`
 	DaysLeft   *int     `json:"days_left"`
 	RetPending bool     `json:"ret_pending"`
-	Slots      []string `json:"slots"` // какие слоты загружены
-	Need       []string `json:"need"`  // какие слоты нужны на текущем этапе и ещё не загружены
+	Slots      []string `json:"slots"`     // какие слоты загружены
+	Need       []string `json:"need"`      // какие слоты нужны на текущем этапе и ещё не загружены
+	LastAct    string   `json:"last_act"`  // последнее действие по студенту (любое: данные, документ, комментарий, этап)
+	Idle       int      `json:"idle"`      // рабочих дней без действий
+	Forgotten  bool     `json:"forgotten"` // «забытый клиент»
 }
 
 const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at`
@@ -130,9 +134,47 @@ func fillSlots(list []*Student) {
 		}
 		rows.Close()
 	}
+	in := strings.Join(ids, ",")
+	rows, err = db.Query(`SELECT student_id, MAX(at) FROM (
+		SELECT student_id, created_at AS at FROM history WHERE student_id IN (` + in + `)
+		UNION ALL SELECT student_id, created_at FROM comments WHERE student_id IN (` + in + `)
+		UNION ALL SELECT student_id, uploaded_at FROM docs WHERE student_id IN (` + in + `)) GROUP BY student_id`)
+	if err == nil {
+		for rows.Next() {
+			var sid int64
+			var at string
+			rows.Scan(&sid, &at)
+			idx[sid].LastAct = at
+		}
+		rows.Close()
+	}
+	limit := settingInt("forgot_days")
 	for _, s := range list {
 		s.Need = missing(s, s.Stage)
+		if s.UpdatedAt > s.LastAct {
+			s.LastAct = s.UpdatedAt
+		}
+		s.Idle = workdaysSince(parseTS(s.LastAct))
+		// учащихся (этап «Учится») не подсвечиваем: они годами без действий, это нормально
+		s.Forgotten = limit > 0 && !s.Archived && s.Stage < StStudy && s.Idle >= limit
 	}
+}
+
+// Сколько рабочих дней (пн–пт) прошло с момента t до сегодня.
+func workdaysSince(t time.Time) int {
+	if t.IsZero() {
+		return 0
+	}
+	d := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
+	today, _ := parseDay(todayS())
+	n := 0
+	for d.Before(today) && n < 1000 {
+		d = d.AddDate(0, 0, 1)
+		if d.Weekday() != time.Saturday && d.Weekday() != time.Sunday {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Student) has(slot string) bool {
@@ -1052,6 +1094,7 @@ func hSummary(w http.ResponseWriter, r *http.Request, u *User) {
 		Total   int    `json:"total"`
 		Overdue int    `json:"overdue"`
 		Soon    int    `json:"soon"`
+		Forgot  int    `json:"forgot"`
 	}
 	var users []*row
 	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND role<>'director' ORDER BY id`)
@@ -1069,6 +1112,37 @@ func hSummary(w http.ResponseWriter, r *http.Request, u *User) {
 		db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(deadline<>'' AND deadline<?),0), COALESCE(SUM(deadline<>'' AND deadline>=? AND deadline<=?),0) FROM students WHERE owner_id=? AND archived=0`, today, today, soon, x.ID).
 			Scan(&x.Total, &x.Overdue, &x.Soon)
 	}
+	// забытые клиенты
+	type fg struct {
+		ID    int64  `json:"id"`
+		Name  string `json:"name"`
+		Owner string `json:"owner"`
+		Idle  int    `json:"idle"`
+	}
+	forgotten := []fg{}
+	byUser := map[int64]*row{}
+	for _, x := range users {
+		byUser[x.ID] = x
+	}
+	var all []*Student
+	rows, _ = db.Query(`SELECT `+studentCols+` FROM students WHERE archived=0 AND stage<?`, StStudy)
+	for rows.Next() {
+		if st, err := scanStudent(rows); err == nil {
+			all = append(all, st)
+		}
+	}
+	rows.Close()
+	fillSlots(all)
+	for _, st := range all {
+		if !st.Forgotten {
+			continue
+		}
+		forgotten = append(forgotten, fg{st.ID, st.Name, userLabel(st.OwnerID), st.Idle})
+		if st.OwnerID != nil && byUser[*st.OwnerID] != nil {
+			byUser[*st.OwnerID].Forgot++
+		}
+	}
+	sort.Slice(forgotten, func(i, j int) bool { return forgotten[i].Idle > forgotten[j].Idle })
 	stages := make([]int, len(StageNames))
 	rows, _ = db.Query(`SELECT stage, COUNT(*) FROM students WHERE archived=0 GROUP BY stage`)
 	for rows.Next() {
@@ -1088,7 +1162,7 @@ func hSummary(w http.ResponseWriter, r *http.Request, u *User) {
 		users = []*row{}
 	}
 	writeJSON(w, map[string]any{"users": users, "stages": stages, "unassigned": unassigned, "pending_returns": pending, "archived": archived, "pending_users": pendingUsers, "update": setting("update_available"),
-		"presence": presenceToday(), "backup": lastBackupInfo()})
+		"presence": presenceToday(), "backup": lastBackupInfo(), "forgotten": forgotten, "forgot_days": settingInt("forgot_days")})
 }
 
 // Студенты сотрудника, который ушёл с должности (отключён или сменил должность), уходят коллеге той же должности.

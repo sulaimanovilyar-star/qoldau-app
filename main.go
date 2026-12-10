@@ -294,6 +294,7 @@ func routes() http.Handler {
 	d("POST /api/update/check", hUpdateCheck)
 	d("POST /api/update/apply", hUpdateApply)
 	d("POST /api/update/settings", hUpdateSettings)
+	d("GET /api/audit", hAudit)
 	return mux
 }
 

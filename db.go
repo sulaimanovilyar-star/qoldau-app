@@ -144,6 +144,17 @@ var schema = []string{
 		owner_id INTEGER,
 		at TEXT NOT NULL)`,
 	`CREATE INDEX IF NOT EXISTS handoffs_student ON handoffs(student_id)`,
+	`CREATE TABLE IF NOT EXISTS audit(
+		id INTEGER PRIMARY KEY,
+		at TEXT NOT NULL,
+		user_id INTEGER NOT NULL,
+		ip TEXT NOT NULL DEFAULT '',
+		action TEXT NOT NULL,
+		student_id INTEGER,
+		detail TEXT NOT NULL DEFAULT '',
+		ok INTEGER NOT NULL DEFAULT 1)`,
+	`CREATE INDEX IF NOT EXISTS audit_user ON audit(user_id, at)`,
+	`CREATE INDEX IF NOT EXISTS audit_student ON audit(student_id)`,
 }
 
 func migrate() error {

@@ -166,7 +166,7 @@ func auth(f func(http.ResponseWriter, *http.Request, *User), directorOnly bool) 
 			fail(w, 403, "Запрос отклонён")
 			return
 		}
-		f(w, r, u)
+		auditWrap(f)(w, r, u)
 	})
 }
 
@@ -248,6 +248,7 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || active != 1 || pass == "" || role == "pending" {
+		writeAudit(id, clientIP(r).String(), "Неудачный вход", nil, "логин: "+trunc(in.Login, 40), false)
 		time.Sleep(400 * time.Millisecond)
 		fail(w, 400, "Неверный логин или пароль")
 		return
@@ -264,12 +265,18 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 			failed = 0
 		}
 		db.Exec(`UPDATE users SET failed=?, locked_until=? WHERE id=?`, failed, lock, id)
+		d := "неверный пароль"
+		if lock != "" {
+			d += ", вход заблокирован на 15 минут"
+		}
+		writeAudit(id, clientIP(r).String(), "Неудачный вход", nil, d, false)
 		time.Sleep(400 * time.Millisecond)
 		fail(w, 400, "Неверный логин или пароль")
 		return
 	}
 	db.Exec(`UPDATE users SET failed=0, locked_until='' WHERE id=?`, id)
 	setSession(w, r, id)
+	writeAudit(id, clientIP(r).String(), "Вход в программу", nil, "", true)
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -310,11 +317,15 @@ func hRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Такой логин уже занят, придумай другой")
 		return
 	}
+	writeAudit(0, clientIP(r).String(), "Заявка на новую учётку", nil, name+", логин "+login, true)
 	log.Printf("Новая заявка на учётку: %s (%s)", login, name)
 	writeJSON(w, map[string]any{"ok": true})
 }
 
 func hLogout(w http.ResponseWriter, r *http.Request) {
+	if u := sessionUser(r); u != nil {
+		writeAudit(u.ID, clientIP(r).String(), "Выход из программы", nil, "", true)
+	}
 	if c, err := r.Cookie(cookieName); err == nil {
 		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
 	}
@@ -532,4 +543,12 @@ func applyUser(id int64, in *userIn, me *User) string {
 		}
 	}
 	return ""
+}
+
+func trunc(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }

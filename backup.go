@@ -162,7 +162,7 @@ func hBackupNow(w http.ResponseWriter, r *http.Request, u *User) {
 
 var editableSettings = map[string]string{
 	"work_start": "time", "work_end": "time", "lunch_start": "time", "lunch_end": "time", "late_after": "time",
-	"dl_docs": "int", "dl_visa": "int", "dl_travel": "int", "limit_wc": "int", "limit_brk": "int",
+	"dl_docs": "int", "dl_visa": "int", "dl_travel": "int", "limit_wc": "int", "forgot_days": "int", "limit_brk": "int",
 	"fine_late": "int", "fine_overdue": "int", "fine_break": "int", "overtime_coef": "float",
 	"backup_dir": "path", "backup_keep": "int", "session_hours": "int", "company": "text",
 }

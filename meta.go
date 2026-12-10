@@ -146,6 +146,7 @@ var DefaultSettings = map[string]string{
 	"dl_visa":       "14", // календарных
 	"dl_travel":     "7",
 	"limit_wc":      "10", // минут за раз
+	"forgot_days":   "3",  // через сколько рабочих дней без действий студент считается «забытым»
 	"limit_brk":     "30", // минут в день
 	"fine_late":     "2000",
 	"fine_overdue":  "5000",
