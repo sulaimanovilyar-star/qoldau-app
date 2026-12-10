@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"io"
+	"mime/multipart"
 	mrand "math/rand"
 	"net/http"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xuri/excelize/v2"
 )
 
 // Сервер с директором и сотрудником каждой должности.
@@ -310,5 +313,95 @@ func TestBackupHourlyAndSecondCopy(t *testing.T) {
 	}
 	if exists(old) {
 		t.Fatal("копия старше 30 дней должна удалиться")
+	}
+}
+
+func (c *client) uploadFile(path, name string, data []byte) (int, map[string]any) {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	fw, _ := w.CreateFormFile("file", name)
+	fw.Write(data)
+	w.Close()
+	req, _ := http.NewRequest("POST", c.srv.URL+path, &buf)
+	req.Header.Set("X-Qoldau", "1")
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	res, err := c.h.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var m map[string]any
+	json.NewDecoder(res.Body).Decode(&m)
+	return res.StatusCode, m
+}
+
+func TestImportExcel(t *testing.T) {
+	dir, emp := setupTeam(t)
+	emp["docs"].ok("POST", "/api/students", map[string]any{"name": "Уже Есть", "phone": "+7 701 555 44 33"})
+	f := excelize.NewFile()
+	rows := [][]any{
+		{"Список студентов 2026"},
+		{"№", "ФИО", "Номер телефона", "Мама", "Тел. мамы", "Вуз", "Менеджер продаж", "Статус", "Сумма", "Дата регистрации"},
+		{1, "Ким Диана", "87011112233", "Ольга", "87010000001", "Уханьский", "Асель", "виза", "1 500 000", 46400},
+		{2, "Оспанов Нурлан", "+7 702 111 22 33", "", "", "Харбин", "Марат", "", "", ""},
+		{3, "уже есть", "87015554433", "", "", "", "", "Сбор документов", "", ""},
+		{4, "", "87000000000", "", "", "", "", "", "", ""},
+		{5, "Странный Этап", "", "", "", "", "", "космос", "abc", "32.13.2026"},
+	}
+	for i, r := range rows {
+		for j, v := range r {
+			c, _ := excelize.CoordinatesToCellName(j+1, i+1)
+			f.SetCellValue("Sheet1", c, v)
+		}
+	}
+	var b bytes.Buffer
+	f.Write(&b)
+	emp["docs"].no("POST", "/api/import/commit", map[string]any{"token": "x"})
+	code, p := dir.uploadFile("/api/import/preview", "students.xlsx", b.Bytes())
+	if code != 200 {
+		t.Fatalf("preview: %d %v", code, p)
+	}
+	if p["total"].(float64) != 5 || p["dup"].(float64) != 1 || p["bad"].(float64) != 1 {
+		t.Fatalf("итоги: total=%v dup=%v bad=%v", p["total"], p["dup"], p["bad"])
+	}
+	r0 := p["rows"].([]any)[0].(map[string]any)
+	v := r0["vals"].(map[string]any)
+	if v["mother_phone"] != "87010000001" || v["manager"] != "Асель" || r0["stage"].(float64) != 2 || r0["price"].(float64) != 1500000 || v["inv_reg"] != "2027-01-13" {
+		t.Fatalf("строка 1 распознана неверно: %v", r0)
+	}
+	if errs := p["rows"].([]any)[4].(map[string]any)["errors"].([]any); len(errs) != 3 {
+		t.Fatalf("ошибки строки 5: %v", errs)
+	}
+	res := dir.ok("POST", "/api/import/commit", map[string]any{"token": p["token"], "default_stage": 1})
+	if res["created"].(float64) != 3 || res["skipped"].(float64) != 2 {
+		t.Fatalf("импорт: %v", res)
+	}
+	dir.no("POST", "/api/import/commit", map[string]any{"token": p["token"]}) // второй раз нельзя
+	all := dir.list("/api/students")
+	found := false
+	for _, x := range all {
+		s := x.(map[string]any)
+		if s["name"] == "Ким Диана" {
+			found = true
+			if s["stage"].(float64) != 2 || s["price"].(float64) != 1500000 || s["owner_id"] == nil {
+				t.Fatalf("Ким Диана: %v", s)
+			}
+		}
+		if s["name"] == "Оспанов Нурлан" && s["stage"].(float64) != 1 {
+			t.Fatal("этап по умолчанию не применился")
+		}
+	}
+	if !found {
+		t.Fatal("студент не создан")
+	}
+	// CSV через точку с запятой (так сохраняет русский Excel)
+	csvData := "\ufeffФИО студента;Телефон;Этап\nАбенов Тимур;87013334455;Учится\n"
+	code, p = dir.uploadFile("/api/import/preview", "s.csv", []byte(csvData))
+	if code != 200 || p["ok"].(float64) != 1 || p["rows"].([]any)[0].(map[string]any)["stage"].(float64) != 4 {
+		t.Fatalf("csv: %d %v", code, p)
+	}
+	// шаблон скачивается
+	if code, b, _ := dir.get("/api/import/template", nil); code != 200 || len(b) < 1000 {
+		t.Fatalf("шаблон: %d", code)
 	}
 }

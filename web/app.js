@@ -659,11 +659,12 @@ async function viewAll() {
     L.sort((a, b) => urgency(a) - urgency(b) || b.id - a.id);
     const users = S.meta.users.filter(u => u.role !== 'director');
     $('#main').innerHTML = `<div class="bar"><div><h1>Цепочка: у кого сейчас каждый студент</h1><p class="sub">${L.length} студентов · ${L.filter(fltFn.bad).length} с просроченным сроком</p></div>
-      <div class="row"><button class="btn p" id="addSt">+ Добавить студента</button><select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
+      <div class="row"><button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button><select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
       <div class="kb">${S.meta.stages.map((t, i) => { const C = L.filter(s => s.stage === i); return `<div class="col"><h3><span>${t}<small>${users.some(u => u.role === S.meta.stageRole[i] && u.active) ? '' : '<span style="color:var(--bad)">нет сотрудника на этой должности</span>'}</small></span><span>${C.length}</span></h3>
         ${C.map(s => studentCard(s, { owner: true, stageText: `${i === 4 ? 'учится' : 'на этапе'} ${since(s.days)}` })).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`;
     bindFilters(draw); bindOpen();
     $('#addSt').onclick = () => addStudentForm();
+    $('#impBtn').onclick = () => importDialog();
     $('#ownF').onchange = e => { S.ownerFlt = e.target.value; draw(); };
   };
   draw();
@@ -701,6 +702,44 @@ async function viewSummary() {
   if ($('#goKey')) $('#goKey').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUpd')) $('#goUpd').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUsers')) $('#goUsers').onclick = e => { e.preventDefault(); S.view = 'users'; render(); };
+}
+
+// ---------- директор: импорт из Excel ----------
+function importDialog() {
+  modal(`<h2>Импорт студентов из Excel</h2>
+    <p>Подойдёт твоя текущая таблица: программа сама узнает столбцы по заголовкам (ФИО, телефон, мама, папа, вуз, продажник, этап…). Обязателен только столбец с ФИО.</p>
+    <p><a href="/api/import/template">Скачать шаблон таблицы</a> · файлы .xlsx или .csv</p>
+    <div class="row"><label class="btn p upl">Выбрать файл<input type="file" id="impFile" accept=".xlsx,.csv"></label><span class="sub" id="impName"></span></div>
+    <div id="impRes" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    el.style.maxWidth = '1100px'; el.style.width = '95vw';
+    $('#impFile', el).onchange = run(async e => {
+      const f = e.target.files[0]; if (!f) return;
+      $('#impName', el).textContent = f.name + ' · читаю…';
+      const fd = new FormData(); fd.append('file', f);
+      const r = await fetch('/api/import/preview', { method: 'POST', headers: { 'X-Qoldau': '1' }, body: fd, credentials: 'same-origin' });
+      const d = await r.json().catch(() => ({}));
+      e.target.value = '';
+      if (!r.ok) { $('#impName', el).textContent = f.name; throw new Error(d.error || 'Не получилось прочитать файл'); }
+      $('#impName', el).textContent = f.name;
+      const stageName = i => i >= 0 ? S.meta.stages[i] : '<span class="sub">по умолчанию</span>';
+      $('#impRes', el).innerHTML = `<div class="panel"><b>Столбцы:</b> ${d.mapping.map(m => `<span class="tag ${m.field === 'не используется' ? '' : 'ok'}" title="${esc(m.field)}">${esc(m.header)} → ${esc(m.field)}</span>`).join(' ')}</div>
+        <p>Строк: <b>${d.total}</b> · будет добавлено <b>${d.ok}</b>${d.dup ? ` · уже есть в программе: <b>${d.dup}</b>` : ''}${d.bad ? ` · без ФИО (пропустим): <b>${d.bad}</b>` : ''}</p>
+        <div class="tablewrap" style="max-height:340px;overflow:auto"><table><tr><th>Стр.</th><th>ФИО</th><th>Телефон</th><th>Вуз</th><th>Этап</th><th>Замечания</th></tr>
+        ${d.rows.map(x => `<tr class="${x.dup || !x.vals.name ? 'badrow' : ''}"><td>${x.line}</td><td>${esc(x.vals.name || '—')}</td><td>${esc(x.vals.phone || '')}</td><td>${esc(x.vals.inv_univ || x.vals.university || '')}</td><td>${stageName(x.stage)}</td>
+          <td>${x.dup ? '<span class="tag warn">уже есть</span> ' : ''}${x.errors.map(esc).join(', ')}</td></tr>`).join('')}</table></div>
+        ${d.total > d.rows.length ? `<p class="sub">Показаны первые ${d.rows.length} строк из ${d.total}.</p>` : ''}
+        <div class="grid2" style="margin-top:10px"><label class="f">Этап для строк, где он не указан<select id="impStage">${S.meta.stages.map((t, i) => `<option value="${i}">${t}</option>`).join('')}</select></label>
+        ${d.dup ? '<label class="chk" style="align-self:end"><input type="checkbox" id="impDup"> Добавить и тех, кто уже есть (будут повторы)</label>' : ''}</div>
+        <p class="sub">Студенты уйдут ответственным своих этапов. Сумму договора увидит только директор.</p>
+        <button class="btn p" id="impGo" ${d.ok || d.dup ? '' : 'disabled'}>Импортировать</button>`;
+      $('#impGo', el).onclick = run(async () => {
+        $('#impGo', el).disabled = true;
+        const res = await api('POST', '/api/import/commit', { token: d.token, default_stage: +$('#impStage', el).value, with_dups: !!($('#impDup', el) && $('#impDup', el).checked) });
+        close(); toast(`Добавлено студентов: ${res.created}${res.skipped ? `, пропущено: ${res.skipped}` : ''}`); render();
+      });
+    });
+  });
 }
 
 // ---------- директор: вузы-партнёры ----------
