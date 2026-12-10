@@ -2,9 +2,24 @@
 
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
-// На других системах установки службой нет: qoldau просто запускает сервер.
+// На других системах нет ни установки службой, ни окна приложения: qoldau просто запускает сервер.
 func launcher() bool { return false }
 
 func cmdInstall() { fmt.Println("Установка службой есть только в Windows.") }
+
+func attachConsole(alloc bool) {}
+
+func cmdApp(args []string) {
+	fmt.Println("Окно приложения есть только в Windows.")
+}
+
+func cmdFind(args []string) {
+	for _, u := range discoverServers(discoverPort, 2*time.Second) {
+		fmt.Println(u)
+	}
+}

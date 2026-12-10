@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.2.3"
+var Version = "1.2.4"
 
 var (
 	baseDir  string
@@ -51,7 +51,16 @@ func main() {
 	filesDir = filepath.Join(dataDir, "files")
 
 	if len(os.Args) > 1 {
+		// exe оконный: для команд берём консоль того, кто запустил (или открываем свою)
+		attachConsole(os.Args[1] == "run" || os.Args[1] == "install")
 		switch os.Args[1] {
+		case "app":
+			// окно программы по адресу (или найти сервер в сети): qoldau.exe app [http://адрес:8080]
+			cmdApp(os.Args[2:])
+			return
+		case "find":
+			cmdFind(os.Args[2:])
+			return
 		case "address":
 			loadConfig()
 			printAddresses()
@@ -125,8 +134,20 @@ func setupLog() {
 	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err == nil {
-		log.SetOutput(io.MultiWriter(os.Stderr, f))
+		// сначала файл: у службы Windows нет консоли, запись в stderr там не удаётся,
+		// и MultiWriter со stderr первым не дописывал бы журнал в файл
+		log.SetOutput(io.MultiWriter(f, quietWriter{os.Stderr}))
 	}
+}
+
+// quietWriter пишет, сколько получится, и никогда не возвращает ошибку.
+type quietWriter struct{ w io.Writer }
+
+func (q quietWriter) Write(p []byte) (int, error) {
+	if q.w != nil {
+		q.w.Write(p)
+	}
+	return len(p), nil
 }
 
 // run запускает веб-сервер. stop закрывается, когда служба Windows останавливается.
@@ -141,6 +162,7 @@ func run(stop <-chan struct{}) {
 	go confirmUpdateHealthy()
 
 	go backgroundLoop()
+	go serveDiscovery(stop, cfg.Port) // приложения сотрудников находят сервер сами (discover.go)
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),

@@ -1,0 +1,311 @@
+//go:build windows
+
+package main
+
+// Окно приложения Qoldau: программа открывается в своём окне со своим значком, без браузера.
+// Внутри окна движок Microsoft Edge WebView2, он уже есть в Windows 10 и 11.
+//
+// На компьютере директора (там, где стоит служба) окно открывает http://localhost:8080.
+// На компьютере сотрудника приложение само находит сервер в сети (discover.go),
+// запоминает его и кладёт ярлык «Qoldau» на рабочий стол.
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+
+	webview2 "github.com/jchv/go-webview2"
+	"golang.org/x/sys/windows"
+)
+
+//go:embed assets/icon.png
+var iconPNG []byte
+
+var (
+	user32         = windows.NewLazySystemDLL("user32.dll")
+	kernel32       = windows.NewLazySystemDLL("kernel32.dll")
+	procShowWin    = user32.NewProc("ShowWindow")
+	procFindWin    = user32.NewProc("FindWindowW")
+	procSetFg      = user32.NewProc("SetForegroundWindow")
+	procSendMsg    = user32.NewProc("SendMessageW")
+	procIconFromRs = user32.NewProc("CreateIconFromResourceEx")
+	procDpiCtx     = user32.NewProc("SetProcessDpiAwarenessContext")
+	procAttachCon  = kernel32.NewProc("AttachConsole")
+	procAllocCon   = kernel32.NewProc("AllocConsole")
+)
+
+// sharpDPI: окна и текст чёткие при масштабе экрана 125–150% (иначе Windows растягивает картинку).
+// Вызывать до первого окна, в том числе до вопросов MessageBox.
+func sharpDPI() {
+	if procDpiCtx.Find() == nil {
+		procDpiCtx.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+	}
+}
+
+// setWindowIcon ставит значок Qoldau окну и кнопке на панели задач.
+func setWindowIcon(hwnd uintptr) {
+	h, _, _ := procIconFromRs.Call(uintptr(unsafe.Pointer(&iconPNG[0])), uintptr(len(iconPNG)), 1, 0x00030000, 0, 0, 0)
+	if h == 0 {
+		return
+	}
+	procSendMsg.Call(hwnd, 0x0080, 1, h) // WM_SETICON, ICON_BIG
+	procSendMsg.Call(hwnd, 0x0080, 0, h) // ICON_SMALL
+}
+
+// writeIcon кладёт qoldau.ico рядом с программой: им рисуются ярлыки на рабочем столе.
+// Формат ICO разрешает хранить картинку PNG как есть.
+func writeIcon(dir string) string {
+	var b bytes.Buffer
+	le := binary.LittleEndian
+	binary.Write(&b, le, [3]uint16{0, 1, 1})                  // заголовок: значок, одна картинка
+	b.Write([]byte{0, 0, 0, 0})                               // 256×256, без палитры
+	binary.Write(&b, le, [2]uint16{1, 32})                    // плоскости, бит на точку
+	binary.Write(&b, le, [2]uint32{uint32(len(iconPNG)), 22}) // размер и смещение картинки
+	b.Write(iconPNG)
+	p := filepath.Join(dir, "qoldau.ico")
+	if os.WriteFile(p, b.Bytes(), 0o644) != nil {
+		return ""
+	}
+	return p
+}
+
+// attachConsole: программа собрана как оконная (без чёрного окна при двойном щелчке).
+// Командам вроде «qoldau.exe version» нужна консоль: берём консоль того, кто запустил,
+// а для установки (alloc) открываем своё окно.
+func attachConsole(alloc bool) {
+	if h, err := windows.GetStdHandle(windows.STD_OUTPUT_HANDLE); err == nil && h != 0 && h != windows.InvalidHandle {
+		return // вывод уже куда-то направлен (консоль или файл)
+	}
+	if r, _, _ := procAttachCon.Call(uintptr(^uint32(0))); r == 0 { // ATTACH_PARENT_PROCESS
+		if !alloc {
+			return
+		}
+		if r, _, _ := procAllocCon.Call(); r == 0 {
+			return
+		}
+	}
+	if f, err := os.OpenFile("CONOUT$", os.O_RDWR, 0); err == nil {
+		os.Stdout, os.Stderr = f, f
+	}
+	if f, err := os.OpenFile("CONIN$", os.O_RDWR, 0); err == nil {
+		os.Stdin = f
+	}
+}
+
+// ---------- окно ----------
+
+// Защита от выноса данных: печать и сохранение страницы клавишами отключены,
+// меню правой кнопки и инструменты разработчика выключены (Debug: false).
+// Заголовок окна повторяет заголовок страницы.
+const appInitJS = `(function () {
+  document.addEventListener('keydown', function (e) {
+    var k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (k === 'p' || k === 's' || k === 'u')) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('DOMContentLoaded', function () { if (window.qoldauTitle) window.qoldauTitle(document.title || 'Qoldau'); });
+})();`
+
+const offlineHTML = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Qoldau — нет связи</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px/1.5 "Segoe UI",sans-serif;background:light-dark(#eef1f6,#0B0F19);color:light-dark(#15181e,#F8FAFC)}
+.b{background:light-dark(#fff,#111827);padding:28px 32px;border-radius:12px;max-width:470px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+h2{margin:0 0 10px;font-size:20px}.s{color:light-dark(#5f6470,#94A3B8);min-height:1.5em}
+button{background:#0b5cd5;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:15px;cursor:pointer}
+</style></head><body><div class="b">
+<h2>Нет связи с сервером Qoldau</h2>
+<p>Проверьте, что компьютер директора включён и этот компьютер подключён к сети офиса.</p>
+<p class="s" id="s"></p><button id="r">Повторить</button></div>
+<script>
+var s = document.getElementById('s'), busy = false;
+function retry() {
+  if (busy || !window.qoldauFind) return; busy = true; s.textContent = 'Ищу сервер…';
+  window.qoldauFind().then(function (u) { busy = false; if (u) location.href = u; else s.textContent = 'Сервер пока не найден. Повторю сам через 15 секунд.'; },
+                          function () { busy = false; s.textContent = 'Сервер пока не найден.'; });
+}
+document.getElementById('r').onclick = retry;
+setInterval(retry, 15000);
+</script></body></html>`
+
+// openApp открывает окно с программой. find возвращает рабочий адрес сервера или "" (нет связи).
+func openApp(find func() string) {
+	// одно окно на компьютер: повторный запуск просто показывает уже открытое
+	name, _ := windows.UTF16PtrFromString("Local\\QoldauAppWindow")
+	mu, err := windows.CreateMutex(nil, false, name)
+	if err == windows.ERROR_ALREADY_EXISTS {
+		cls, _ := windows.UTF16PtrFromString("webview")
+		if h, _, _ := procFindWin.Call(uintptr(unsafe.Pointer(cls)), 0); h != 0 {
+			procShowWin.Call(h, 9) // SW_RESTORE
+			procSetFg.Call(h)
+		}
+		return
+	}
+	if mu != 0 {
+		defer windows.CloseHandle(mu)
+	}
+
+	dataPath := filepath.Join(os.Getenv("LOCALAPPDATA"), "Qoldau", "WebView2")
+	os.MkdirAll(dataPath, 0o755)
+	w := webview2.NewWithOptions(webview2.WebViewOptions{
+		Debug:     false,
+		AutoFocus: true,
+		DataPath:  dataPath,
+		WindowOptions: webview2.WindowOptions{
+			Title: "Qoldau", Width: 1280, Height: 800, Center: true,
+		},
+	})
+	if w == nil {
+		// нет движка WebView2 (редко, на старой Windows 10): открываем в браузере
+		warn("Не найден компонент Windows «Microsoft Edge WebView2», без него окно приложения не открыть.\n\n" +
+			"Сейчас программа откроется в браузере. Компонент бесплатный, его можно установить с сайта Microsoft " +
+			"(поиск: «WebView2 Runtime»).")
+		if u := find(); u != "" {
+			exec.Command("explorer.exe", u+"/").Start()
+		}
+		return
+	}
+	defer w.Destroy()
+	setWindowIcon(uintptr(w.Window()))
+	procShowWin.Call(uintptr(w.Window()), 3) // SW_MAXIMIZE
+	w.Bind("qoldauTitle", func(t string) {
+		t = strings.TrimSpace(t)
+		if t == "" {
+			t = "Qoldau"
+		}
+		w.Dispatch(func() { w.SetTitle(t) })
+	})
+	w.Bind("qoldauFind", func() string { return find() })
+	w.Init(appInitJS)
+	if u := find(); u != "" {
+		w.Navigate(u + "/")
+	} else {
+		w.SetHtml(offlineHTML)
+	}
+	w.Run()
+}
+
+// reachable: отвечает ли программа Qoldau по этому адресу.
+func reachable(base string) bool {
+	cl := &http.Client{Timeout: 3 * time.Second}
+	res, err := cl.Get(base + "/api/state")
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	var st struct {
+		Version string `json:"version"`
+	}
+	return res.StatusCode == 200 && json.NewDecoder(res.Body).Decode(&st) == nil && st.Version != ""
+}
+
+// ---------- компьютер сотрудника ----------
+
+type clientConfig struct {
+	Server string `json:"server"`
+}
+
+func clientConfigPath() string {
+	return filepath.Join(os.Getenv("APPDATA"), "Qoldau", "client.json")
+}
+
+func loadClient() clientConfig {
+	var c clientConfig
+	if b, err := os.ReadFile(clientConfigPath()); err == nil {
+		json.Unmarshal(b, &c)
+	}
+	return c
+}
+
+func saveClient(c clientConfig) {
+	os.MkdirAll(filepath.Dir(clientConfigPath()), 0o755)
+	b, _ := json.MarshalIndent(c, "", "  ")
+	os.WriteFile(clientConfigPath(), b, 0o644)
+}
+
+// clientFind: запомненный сервер, а если он не отвечает (сменился адрес) — ищем заново.
+func clientFind() string {
+	c := loadClient()
+	if c.Server != "" && reachable(c.Server) {
+		return c.Server
+	}
+	for _, u := range discoverServers(discoverPort, 2*time.Second) {
+		if reachable(u) {
+			saveClient(clientConfig{Server: u})
+			return u
+		}
+	}
+	return ""
+}
+
+// setupClient: приложение сотрудника ставится в его папку программ (права администратора не нужны)
+// и кладёт ярлык на рабочий стол.
+func setupClient(server string) {
+	saveClient(clientConfig{Server: server})
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "Qoldau")
+	exe := filepath.Join(dir, "Qoldau.exe")
+	self, _ := os.Executable()
+	if !strings.EqualFold(filepath.Clean(self), exe) {
+		os.MkdirAll(dir, 0o755)
+		if copyFile(self, exe) != nil {
+			exe = self
+		}
+	}
+	if desk, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0); err == nil {
+		makeShortcut(filepath.Join(desk, "Qoldau.lnk"), exe)
+	}
+}
+
+// makeShortcut создаёт ярлык Windows (.lnk) средствами самой Windows. Значок — qoldau.ico рядом с программой.
+func makeShortcut(lnk, target string) error {
+	icon := writeIcon(filepath.Dir(target))
+	if icon == "" {
+		icon = target
+	}
+	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+	script := fmt.Sprintf("$s=(New-Object -ComObject WScript.Shell).CreateShortcut(%s);$s.TargetPath=%s;$s.WorkingDirectory=%s;$s.IconLocation=%s;$s.Description='Qoldau';$s.Save()",
+		q(lnk), q(target), q(filepath.Dir(target)), q(icon+",0"))
+	c := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	return c.Run()
+}
+
+// cmdApp: «qoldau.exe app [адрес]» — окно с программой по адресу (для проверки и ярлыков).
+func cmdApp(args []string) {
+	sharpDPI()
+	if len(args) > 0 {
+		u := strings.TrimRight(args[0], "/")
+		openApp(func() string {
+			if reachable(u) {
+				return u
+			}
+			return ""
+		})
+		return
+	}
+	openApp(clientFind)
+}
+
+// cmdFind: «qoldau.exe find [порт]» — какие серверы Qoldau видны в сети.
+func cmdFind(args []string) {
+	port := discoverPort
+	if len(args) > 0 {
+		fmt.Sscan(args[0], &port)
+	}
+	list := discoverServers(port, 2*time.Second)
+	if len(list) == 0 {
+		fmt.Println("Серверов Qoldau в сети не найдено")
+	}
+	for _, u := range list {
+		fmt.Println(u)
+	}
+}

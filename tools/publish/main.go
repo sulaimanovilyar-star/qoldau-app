@@ -98,7 +98,8 @@ func run(ver, notes, keyFile, out string, publish bool) error {
 	exe := filepath.Join(pkg, "qoldau.exe")
 	fmt.Println("== Сборка", ver)
 	env := append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0")
-	if err := sh(env, "go", "build", "-trimpath", "-ldflags", "-s -w -X main.Version="+ver, "-o", exe, "."); err != nil {
+	// -H windowsgui: оконная программа, двойной щелчок не открывает чёрное окно (install_windows.go, app_windows.go)
+	if err := sh(env, "go", "build", "-trimpath", "-ldflags", "-s -w -H windowsgui -X main.Version="+ver, "-o", exe, "."); err != nil {
 		return err
 	}
 	files, _ := filepath.Glob(filepath.Join("windows", "*.bat"))

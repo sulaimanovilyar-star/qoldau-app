@@ -45,6 +45,7 @@ func launcher() bool {
 	if os.Getenv("QOLDAU_DIR") != "" {
 		return false // разработка и проверки: сервер в окне
 	}
+	sharpDPI()
 	self, err := os.Executable()
 	if err != nil {
 		return false
@@ -58,9 +59,25 @@ func launcher() bool {
 
 	switch {
 	case installed == "":
+		// здесь сервера нет: это компьютер сотрудника или программу ещё не ставили
+		if loadClient().Server != "" {
+			openApp(clientFind)
+			return true
+		}
+		if found := discoverServers(discoverPort, 2*time.Second); len(found) > 0 {
+			if ask(fmt.Sprintf("В сети найдена программа Qoldau: %s\n\n"+
+				"Это компьютер сотрудника? Нажмите «Да», и программа откроется. На рабочем столе появится ярлык «Qoldau».\n\n"+
+				"Если это компьютер директора и программу нужно установить сюда, нажмите «Нет».", found[0])) {
+				setupClient(found[0])
+				openApp(clientFind)
+				return true
+			}
+		}
 		if ask(fmt.Sprintf("Установить Qoldau %s на этот компьютер?\n\n"+
-			"Программа встанет в папку C:\\Qoldau, будет работать как служба Windows и сама запускаться при включении компьютера.\n\n"+
-			"Windows попросит разрешение администратора: нажмите «Да».", Version)) {
+			"Это делается один раз на компьютере директора: там хранится вся база, а сотрудники подключаются к нему по сети.\n\n"+
+			"Программа встанет в папку C:\\Qoldau, будет работать как служба Windows и сама запускаться при включении компьютера. "+
+			"Windows попросит разрешение администратора: нажмите «Да».\n\n"+
+			"Если это компьютер сотрудника, нажмите «Нет»: сервер в сети не найден. Проверьте, что компьютер директора включён, и запустите файл ещё раз.", Version)) {
 			elevate(self)
 		}
 	case !isInstalled && newerVersion(Version, installed):
@@ -70,7 +87,7 @@ func launcher() bool {
 			elevate(self)
 		}
 	case running:
-		openBrowser()
+		openLocalApp()
 	default:
 		if ask("Qoldau установлена, но сейчас не работает.\n\nЗапустить её?") {
 			elevate(installedExe()) // запускаем установленную, а не этот файл: он может быть старее
@@ -81,6 +98,7 @@ func launcher() bool {
 
 // cmdInstall: «qoldau.exe install», запускается с правами администратора в своём окне.
 func cmdInstall() {
+	attachConsole(true)
 	fmt.Println("==============================================")
 	fmt.Println("   Установка программы Qoldau", Version)
 	fmt.Println("==============================================")
@@ -205,10 +223,12 @@ func doInstall() error {
 	step("Закрываю папку с данными: её видят только система и администраторы...")
 	exec.Command("icacls", dataDir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F").Run()
 
-	step(fmt.Sprintf("Открываю порт %d в брандмауэре Windows...", cfg.Port))
+	step(fmt.Sprintf("Открываю порт %d в брандмауэре Windows (TCP — программа, UDP — поиск сервера сотрудниками)...", cfg.Port))
 	exec.Command("netsh", "advfirewall", "firewall", "delete", "rule", "name=Qoldau").Run()
-	exec.Command("netsh", "advfirewall", "firewall", "add", "rule", "name=Qoldau", "dir=in", "action=allow",
-		"protocol=TCP", fmt.Sprintf("localport=%d", cfg.Port), "profile=any").Run()
+	for _, proto := range []string{"TCP", "UDP"} {
+		exec.Command("netsh", "advfirewall", "firewall", "add", "rule", "name=Qoldau", "dir=in", "action=allow",
+			"protocol="+proto, fmt.Sprintf("localport=%d", cfg.Port), "profile=any").Run()
+	}
 
 	step("Запускаю программу...")
 	if err := startAndWait(s); err != nil {
@@ -227,12 +247,14 @@ func doInstall() error {
 	fmt.Println()
 	fmt.Println("ГОТОВО! Qoldau", Version, "установлена и работает.")
 	printAddresses()
-	fmt.Println("Этот адрес сотрудники вводят в браузере (Chrome) на своих компьютерах.")
+	fmt.Println("Сотрудникам: скопируйте этот же файл Qoldau на их компьютеры и запустите двойным щелчком,")
+	fmt.Println("программа сама найдёт этот компьютер в сети. Можно и через браузер по адресу выше.")
 	if link != "" {
-		fmt.Println("На рабочем столе появился ярлык «Qoldau»: он открывает программу на этом компьютере.")
+		fmt.Println("На рабочем столе появился ярлык «Qoldau».")
 	}
-	fmt.Println("Сейчас программа откроется в браузере.")
-	openBrowser()
+	fmt.Println("Сейчас откроется окно программы.")
+	// окно открываем от имени обычного пользователя, а не администратора: через проводник
+	exec.Command("explorer.exe", target).Start()
 	return nil
 }
 
@@ -266,27 +288,30 @@ func startAndWait(s *mgr.Service) error {
 	return errors.New("программа не ответила за 30 секунд")
 }
 
-// desktopLink кладёт на общий рабочий стол ярлык, который открывает программу в браузере.
+// desktopLink кладёт на общий рабочий стол ярлык «Qoldau», который открывает окно программы.
 func desktopLink() string {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_PublicDesktop, 0)
 	if err != nil {
 		return ""
 	}
-	p := filepath.Join(dir, "Qoldau.url")
-	body := fmt.Sprintf("[InternetShortcut]\r\nURL=http://localhost:%d/\r\n", cfg.Port)
-	if os.WriteFile(p, []byte(body), 0o644) != nil {
+	os.Remove(filepath.Join(dir, "Qoldau.url")) // ярлык на сайт из версии 1.2.3
+	p := filepath.Join(dir, "Qoldau.lnk")
+	if makeShortcut(p, installedExe()) != nil {
 		return ""
 	}
 	return p
 }
 
-// openBrowser открывает программу в браузере. Через explorer.exe, чтобы браузер открылся
-// обычным пользователем, даже если нас запустили с правами администратора.
-func openBrowser() {
-	if cfg.Port == 0 {
-		loadConfigFrom(filepath.Join(installDir, "data"))
-	}
-	exec.Command("explorer.exe", fmt.Sprintf("http://localhost:%d/", cfg.Port)).Start()
+// openLocalApp открывает окно с программой, установленной на этом компьютере.
+func openLocalApp() {
+	loadConfigFrom(filepath.Join(installDir, "data"))
+	u := fmt.Sprintf("http://localhost:%d", cfg.Port)
+	openApp(func() string {
+		if reachable(u) {
+			return u
+		}
+		return ""
+	})
 }
 
 // loadConfigFrom только читает порт установленной программы: ничего не создаёт и не меняет.
