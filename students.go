@@ -42,8 +42,10 @@ type Student struct {
 	Archived    bool            `json:"archived"`
 	CreatedAt   string          `json:"created_at"`
 	UpdatedAt   string          `json:"updated_at"`
-	Price       int             `json:"price"`    // сумма договора, видит только директор
-	DirNote     string          `json:"dir_note"` // заметка директора
+	Price       int             `json:"price"`          // сумма договора, видит только директор
+	DirNote     string          `json:"dir_note"`       // заметка директора
+	Pay         string          `json:"pay,omitempty"`  // статус оплаты по договору — только директору
+	Debt        int64           `json:"debt,omitempty"` // долг по договору — только директору
 
 	// вычисляемые
 	Days       int      `json:"days"`
@@ -145,7 +147,7 @@ func redact(u *User, s *Student) {
 	clr("inv_pay", &s.InvPay)
 	clr("inv_arr", &s.InvArr)
 	clr("flight", &s.Flight)
-	s.Price, s.DirNote = 0, ""
+	s.Price, s.DirNote, s.Pay, s.Debt = 0, "", "", 0
 }
 
 func loadStudent(id int64) (*Student, error) {
@@ -445,6 +447,9 @@ func hStudents(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	rows.Close()
 	fillSlots(list)
+	if u.IsDirector() {
+		fillPay(list)
+	}
 	for _, s := range list {
 		redact(u, s)
 	}
@@ -537,6 +542,9 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		"return_to":  userLabel(retTo),
 		"required":   requiredSlots(s, s.Stage),
 		"fields":     visibleFields(u),
+	}
+	if u.IsDirector() {
+		out["deals"] = studentDeals(s.ID)
 	}
 	redact(u, s)
 	// у сотрудников не показываем этапы и историю
@@ -993,6 +1001,7 @@ func hDeleteStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		db.Exec(`DELETE FROM `+t+` WHERE student_id=?`, s.ID)
 	}
 	db.Exec(`UPDATE violations SET student_id=NULL WHERE student_id=?`, s.ID)
+	db.Exec(`UPDATE deals SET student_id=NULL WHERE student_id=?`, s.ID)
 	db.Exec(`DELETE FROM students WHERE id=?`, s.ID)
 	writeJSON(w, map[string]any{"ok": true})
 }
@@ -1228,7 +1237,9 @@ func hSummary(w http.ResponseWriter, r *http.Request, u *User) {
 	if users == nil {
 		users = []*row{}
 	}
-	writeJSON(w, map[string]any{"users": users, "stages": stages, "unassigned": unassigned, "pending_returns": pending, "archived": archived, "pending_users": pendingUsers, "update": setting("update_available"),
+	od, odSum, debt := dealAlerts()
+	writeJSON(w, map[string]any{"money": map[string]any{"overdue": od, "overdue_sum": odSum, "debt": debt},
+		"users": users, "stages": stages, "unassigned": unassigned, "pending_returns": pending, "archived": archived, "pending_users": pendingUsers, "update": setting("update_available"),
 		"presence": presenceToday(), "backup": lastBackupInfo(), "forgotten": forgotten, "forgot_days": settingInt("forgot_days")})
 }
 

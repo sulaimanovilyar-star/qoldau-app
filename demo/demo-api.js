@@ -578,6 +578,15 @@
   route('PATCH', '/api/partners/{id}', (q, b, p) => { const x = D.partners.find(y => y.id === +p.id); if (!x) fail(404, 'Вуз не найден'); Object.assign(x, partnerIn(b)); return { ok: true }; }, dir);
   route('DELETE', '/api/partners/{id}', (q, b, p) => { D.partners = D.partners.filter(y => y.id !== +p.id); return { ok: true }; }, dir);
 
+  // ---------- продажи: в демо только пустой раздел (настоящие деньги — только на сервере) ----------
+  const T0 = { count: 0, clients: 0, amount: 0, paid: 0, left: 0, refunded: 0, received: 0, retained: 0, flagged: 0 };
+  route('GET', '/api/deals', q => ({ mode: q.get('mode') || 'main', deals: [], totals: T0, by_status: {}, counts: { main: 0, archive: 0, refunds: 0, all: 0 }, managers: [], programs: ['6+6', '4+6', '1', '4+1'],
+    ...(q.get('mode') === 'archive' ? { archive: { '4+6': T0, '6+6': T0 } } : {}) }), dir);
+  route('GET', '/api/deals/due', () => [], dir);
+  route('GET', '/api/deals/control', () => [], dir);
+  route('POST', '/api/deals', () => fail(400, 'В демо продажи не сохраняются'), dir);
+  route('POST', '/api/deals/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {
     let L = D.audit.slice();

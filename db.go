@@ -167,6 +167,55 @@ var schema = []string{
 		commission TEXT NOT NULL DEFAULT '',
 		note TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL)`,
+	// Продажи (перенос из Бугмашины): сделки, оплаты, возвраты, график оплаты долга.
+	// Видит и меняет только директор.
+	`CREATE TABLE IF NOT EXISTS deals(
+		id INTEGER PRIMARY KEY,
+		ext_id TEXT NOT NULL DEFAULT '',
+		client_id TEXT NOT NULL DEFAULT '',
+		client TEXT NOT NULL DEFAULT '',
+		phone TEXT NOT NULL DEFAULT '',
+		student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+		date TEXT NOT NULL DEFAULT '',
+		period TEXT NOT NULL DEFAULT '',
+		contract_no TEXT NOT NULL DEFAULT '',
+		program TEXT NOT NULL DEFAULT '',
+		amount INTEGER NOT NULL DEFAULT 0,
+		manager TEXT NOT NULL DEFAULT '',
+		no_commission INTEGER NOT NULL DEFAULT 0,
+		resolution TEXT NOT NULL DEFAULT '',
+		legacy_paid INTEGER NOT NULL DEFAULT 0,
+		legacy_guess INTEGER NOT NULL DEFAULT 0,
+		note TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		imported_at TEXT NOT NULL DEFAULT '',
+		edited INTEGER NOT NULL DEFAULT 0)`, // 1 — сделку правили в Qoldau: повторный перенос её не трогает
+	`CREATE UNIQUE INDEX IF NOT EXISTS deals_ext ON deals(ext_id) WHERE ext_id<>''`,
+	`CREATE INDEX IF NOT EXISTS deals_student ON deals(student_id)`,
+	`CREATE TABLE IF NOT EXISTS deal_payments(
+		id INTEGER PRIMARY KEY,
+		deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+		date TEXT NOT NULL DEFAULT '',
+		amount INTEGER NOT NULL,
+		method TEXT NOT NULL DEFAULT '',
+		installment INTEGER NOT NULL DEFAULT 0,
+		note TEXT NOT NULL DEFAULT '')`,
+	`CREATE INDEX IF NOT EXISTS deal_payments_deal ON deal_payments(deal_id)`,
+	`CREATE TABLE IF NOT EXISTS deal_refunds(
+		id INTEGER PRIMARY KEY,
+		deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+		date TEXT NOT NULL DEFAULT '',
+		amount INTEGER NOT NULL,
+		reason TEXT NOT NULL DEFAULT '')`,
+	`CREATE INDEX IF NOT EXISTS deal_refunds_deal ON deal_refunds(deal_id)`,
+	`CREATE TABLE IF NOT EXISTS deal_plan(
+		id INTEGER PRIMARY KEY,
+		deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+		due TEXT NOT NULL,
+		amount INTEGER NOT NULL,
+		note TEXT NOT NULL DEFAULT '')`,
+	`CREATE INDEX IF NOT EXISTS deal_plan_deal ON deal_plan(deal_id)`,
 }
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).

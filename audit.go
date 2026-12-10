@@ -12,44 +12,53 @@ import (
 // карточек, документов, зарплат и списка сотрудников. Удалить записи из программы нельзя.
 
 var auditNames = map[string]string{
-	"POST /api/password":               "Сменил свой пароль",
-	"POST /api/login-name":             "Сменил свой логин",
-	"POST /api/students":               "Добавил студента",
-	"GET /api/students/{id}":           "Открыл карточку студента",
-	"PATCH /api/students/{id}":         "Изменил данные студента",
-	"POST /api/students/{id}/check":    "Отметил пункт чек-листа",
-	"POST /api/students/{id}/sub":      "Перенёс студента в другую колонку",
-	"POST /api/students/{id}/done":     "Нажал «Готово» (передал дальше)",
-	"POST /api/students/{id}/return":   "Запросил возврат студента",
-	"POST /api/students/{id}/graduate": "Отметил окончание учёбы",
-	"POST /api/students/{id}/comments": "Написал комментарий",
-	"POST /api/students/{id}/docs":     "Загрузил документ",
-	"GET /api/docs/{id}":               "Открыл документ",
-	"POST /api/returns/{id}/{act}":     "Ответил на запрос возврата",
-	"POST /api/groups":                 "Создал группу вылета",
-	"PATCH /api/groups/{id}":           "Изменил группу вылета",
-	"DELETE /api/groups/{id}":          "Удалил группу вылета",
-	"POST /api/time/{act}":             "Учёт времени",
-	"POST /api/students/{id}/move":     "Перенёс студента (директор)",
-	"DELETE /api/students/{id}":        "Удалил студента",
-	"GET /api/users":                   "Смотрел список сотрудников",
-	"POST /api/users":                  "Создал учётку сотрудника",
-	"PATCH /api/users/{id}":            "Изменил учётку сотрудника",
-	"DELETE /api/users/{id}":           "Удалил учётку",
-	"GET /api/payroll":                 "Смотрел зарплаты и премии",
-	"POST /api/violations/{id}/excuse": "Простил / вернул нарушение",
-	"POST /api/settings":               "Изменил настройки",
-	"POST /api/backup":                 "Сделал резервную копию",
-	"POST /api/update/check":           "Проверил обновления",
-	"POST /api/update/apply":           "Запустил обновление программы",
-	"POST /api/update/settings":        "Изменил настройки обновления",
-	"GET /api/audit":                   "Смотрел журнал действий",
-	"POST /api/partners":               "Добавил вуз-партнёр",
-	"PATCH /api/partners/{id}":         "Изменил вуз-партнёр",
-	"DELETE /api/partners/{id}":        "Удалил вуз-партнёр",
-	"POST /api/import/preview":         "Загрузил Excel для импорта",
-	"POST /api/import/commit":          "Импортировал студентов из Excel",
-	"GET /api/security/key":            "Смотрел ключ шифрования",
+	"POST /api/password":                        "Сменил свой пароль",
+	"POST /api/login-name":                      "Сменил свой логин",
+	"POST /api/students":                        "Добавил студента",
+	"GET /api/students/{id}":                    "Открыл карточку студента",
+	"PATCH /api/students/{id}":                  "Изменил данные студента",
+	"POST /api/students/{id}/check":             "Отметил пункт чек-листа",
+	"POST /api/students/{id}/sub":               "Перенёс студента в другую колонку",
+	"POST /api/students/{id}/done":              "Нажал «Готово» (передал дальше)",
+	"POST /api/students/{id}/return":            "Запросил возврат студента",
+	"POST /api/students/{id}/graduate":          "Отметил окончание учёбы",
+	"POST /api/students/{id}/comments":          "Написал комментарий",
+	"POST /api/students/{id}/docs":              "Загрузил документ",
+	"GET /api/docs/{id}":                        "Открыл документ",
+	"POST /api/returns/{id}/{act}":              "Ответил на запрос возврата",
+	"POST /api/groups":                          "Создал группу вылета",
+	"PATCH /api/groups/{id}":                    "Изменил группу вылета",
+	"DELETE /api/groups/{id}":                   "Удалил группу вылета",
+	"POST /api/time/{act}":                      "Учёт времени",
+	"POST /api/students/{id}/move":              "Перенёс студента (директор)",
+	"DELETE /api/students/{id}":                 "Удалил студента",
+	"GET /api/users":                            "Смотрел список сотрудников",
+	"POST /api/users":                           "Создал учётку сотрудника",
+	"PATCH /api/users/{id}":                     "Изменил учётку сотрудника",
+	"DELETE /api/users/{id}":                    "Удалил учётку",
+	"GET /api/payroll":                          "Смотрел зарплаты и премии",
+	"POST /api/violations/{id}/excuse":          "Простил / вернул нарушение",
+	"POST /api/settings":                        "Изменил настройки",
+	"POST /api/backup":                          "Сделал резервную копию",
+	"POST /api/update/check":                    "Проверил обновления",
+	"POST /api/update/apply":                    "Запустил обновление программы",
+	"POST /api/update/settings":                 "Изменил настройки обновления",
+	"GET /api/audit":                            "Смотрел журнал действий",
+	"POST /api/partners":                        "Добавил вуз-партнёр",
+	"PATCH /api/partners/{id}":                  "Изменил вуз-партнёр",
+	"DELETE /api/partners/{id}":                 "Удалил вуз-партнёр",
+	"POST /api/import/preview":                  "Загрузил Excel для импорта",
+	"POST /api/import/commit":                   "Импортировал студентов из Excel",
+	"GET /api/security/key":                     "Смотрел ключ шифрования",
+	"GET /api/deals":                            "Смотрел продажи",
+	"POST /api/deals":                           "Добавил сделку",
+	"GET /api/deals/{id}":                       "Открыл сделку",
+	"PATCH /api/deals/{id}":                     "Изменил сделку",
+	"DELETE /api/deals/{id}":                    "Удалил сделку",
+	"POST /api/deals/{id}/items":                "Добавил оплату, возврат или пункт графика",
+	"DELETE /api/deals/{id}/items/{kind}/{iid}": "Удалил оплату, возврат или пункт графика",
+	"POST /api/deals/{id}/link":                 "Связал сделку со студентом",
+	"POST /api/deals/import":                    "Переносил сделки из Бугмашины",
 }
 
 var timeActs = map[string]string{"in": "Отметил приход", "out": "Отметил уход", "away": "Отошёл", "back": "Вернулся"}
@@ -105,9 +114,23 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 		}
 		rec := &statusRec{ResponseWriter: w}
 		started := nowS()
+		// сделку читаем до обработчика: после удаления её уже не найти
+		dealDetail, dealStudent := "", (*int64)(nil)
+		if strings.Contains(r.Pattern, "/api/deals/{id}") {
+			var c, no string
+			if db.QueryRow(`SELECT client,contract_no,student_id FROM deals WHERE id=?`, pathID(r)).Scan(&c, &no, &dealStudent) == nil {
+				dealDetail = c
+				if no != "" {
+					dealDetail += " · №" + no
+				}
+			}
+		}
 		f(rec, r, u)
 		var sid *int64
 		detail := ""
+		if dealDetail != "" {
+			sid, detail = dealStudent, dealDetail
+		}
 		if strings.Contains(r.Pattern, "/api/students/{id}") {
 			id := pathID(r)
 			sid = &id

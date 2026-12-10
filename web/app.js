@@ -182,7 +182,7 @@ function renderSetup(st) {
 function navItems() {
   const r = S.me.role;
   const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
-  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (r === 'director') return [['summary', 'Сводка'], ['all', 'Студенты'], ['sales', 'Продажи'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   n.push(...web);
@@ -198,6 +198,7 @@ const NAV_ICON = {
   collected: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   time: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', mytime: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  sales: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
   groups: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
   archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
   partners: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
@@ -532,6 +533,7 @@ function studentCard(s, opts = {}) {
     ${opts.owner ? `<div class="m"><span>${esc(uname(s.owner_id))}</span>${s.stage === 0 ? `<span>док. ${have}/${need.length}</span>` : ''}</div>` : ''}
     ${s.stage === 0 && !opts.owner ? `<div class="m"><span>документы ${have} из ${need.length}</span></div><div class="meter"><i style="width:${need.length ? have / need.length * 100 : 0}%"></i></div>` : ''}
     ${s.stage === 1 && s.sub === 3 ? `<div class="m"><span class="tag ${s.slots.includes('adm') ? 'ok' : ''}">приглашение</span><span class="tag ${s.slots.includes('jw') ? 'ok' : ''}">JW202</span><span class="tag ${s.checks.achk ? 'ok' : ''}">проверено</span></div>` : ''}
+    ${s.pay ? `<div class="m">${s.debt ? `<span class="tag ${PAY_TAG[s.pay] || ''}" title="Долг по договору">долг ${money(s.debt)}</span>` : payTag(s.pay)}</div>` : ''}
     ${s.ret_pending ? '<div class="m"><span class="tag warn">ждёт ответа на возврат</span></div>' : ''}
     ${s.forgotten ? `<div class="m"><span class="tag bad" title="По студенту ничего не делали: ни документов, ни комментариев, ни изменений">забыт: ${days(s.idle)} без действий</span></div>` : ''}
   </div>`;
@@ -801,7 +803,7 @@ function drawCard() {
       <div class="grid2" style="margin-top:8px"><label class="f">Этап<select id="mvStage">${S.meta.stages.map((t, i) => `<option value="${i}" ${i === stage ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="f">Колонка<select id="mvSub"></select></label>
       <label class="f">Ответственный<select id="mvOwner"><option value="">не назначен</option>${S.meta.users.filter(u => u.active && u.role !== 'director').map(u => `<option value="${u.id}" ${u.id === s.owner_id ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select></label></div>
-      <div class="grid2" style="margin-top:8px"><label class="f">Сумма договора, ₸<input type="number" id="dPrice" min="0" step="1000" value="${s.price || ''}" placeholder="видит только директор"></label>
+      <div class="grid2" style="margin-top:8px"><label class="f">Сумма договора, ₸<input type="number" id="dPrice" min="0" step="1" value="${s.price || ''}" placeholder="видит только директор" ${d.deals && d.deals.length ? 'disabled title="Считается по сделкам: вкладка «Договор и оплаты»"' : ''}></label>
       <label class="f">Заметка директора<input type="text" id="dNote" value="${esc(s.dir_note || '')}" placeholder="видит только директор"></label></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="mvBtn">Применить</button><button class="btn" id="dSave">Сохранить сумму и заметку</button><button class="btn bad sm" id="delBtn" style="margin-left:auto">Удалить студента</button></div>
       <p class="sub" style="margin:6px 0 0">Сейчас: ${esc(S.meta.stages[stage])} · ${esc(d.owner_name)} · на этапе ${since(s.days)}${s.deadline ? ' · срок ' + fd(s.deadline) : ''}</p></div>` : '';
@@ -818,12 +820,17 @@ function drawCard() {
   tabs.push(['docs', 'Документы', `<div class="panel">${docBlock(d, allKeys, false) || '<p class="sub">Документов пока нет</p>'}</div>`]);
   tabs.push(['notes', `Комментарии${d.comments.length ? ` <span class="tn">${d.comments.length}</span>` : ''}`, `<form id="cmF" style="margin:6px 0 12px"><textarea name="t" placeholder="Что сделано по студенту, что дальше: увидят коллеги"></textarea><button class="btn" style="margin-top:6px">Отправить</button></form>
     ${d.comments.map(c => `<div class="cm"><span class="sub">${esc(c.who)} · ${fdt(c.at)}</span><p>${esc(c.text)}</p></div>`).join('') || '<p class="sub">Пока нет комментариев</p>'}`]);
+  if (isDir && d.deals) tabs.push(['money', `Договор и оплаты${d.deals.length ? ` <span class="tn">${d.deals.length}</span>` : ''}`, `<div class="panel"><div class="row"><b>Сделки клиента</b><button class="btn sm" id="dNew" style="margin-left:auto">+ Сделка</button></div>
+    ${d.deals.length ? `<table style="margin-top:8px"><tr><th>Дата</th><th>Программа</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th></tr>
+    ${d.deals.map(x => `<tr data-deal="${x.id}" style="cursor:pointer"><td>${fd(x.date) || '—'}${x.contract_no ? ` <span class="sub">№${esc(x.contract_no)}</span>` : ''}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
+      <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? ` <span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">следующая до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td></tr>`).join('')}</table>`
+    : '<p class="sub">Сделка не связана. Создай её здесь или свяжи в «Продажах».</p>'}</div>`]);
   if (isDir && d.history) tabs.push(['hist', 'История', d.history.map(h => `<div class="cm"><span class="sub">${fdt(h.at)} · ${esc(h.who)}</span><p>${esc(h.text)}</p></div>`).join('') || '<p class="sub">Пусто</p>']);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
 
   // слева: главное о студенте и, у директора, путь по этапам
   const info = [['Телефон', s.phone], ['Вуз', s.inv_univ || s.university], ['Продажник', s.manager],
-    ...(isDir ? [['Сейчас ведёт', d.owner_name], ['Сумма договора', s.price ? money(s.price) : ''], ['Заезд', fd(s.inv_arr)], ['Группа вылета', d.group]] : [])].filter(([, v]) => v);
+    ...(isDir ? [['Сейчас ведёт', d.owner_name], ['Сумма договора', s.price ? money(s.price) : ''], ['Долг по договору', debtText(d.deals)], ['Заезд', fd(s.inv_arr)], ['Группа вылета', d.group]] : [])].filter(([, v]) => v);
   const path = isDir && !s.archived ? `<b>Путь студента</b><div class="path">${S.meta.stages.map((t, i) => `<div class="${i < stage ? 'd' : i === stage ? 'c' : 'f'}"><span>${i < stage ? '✓ ' : ''}${esc(t)}</span><span>${i === stage ? since(s.days) : ''}</span></div>`).join('')}</div>` : '';
   const html = `<div class="ctb" id="ctb"><div class="t"><span class="ico"></span>Карточка студента — ${esc(s.name)}</div><button id="closeCard" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></div>
     <div class="cbody"><div class="info"><h1>${esc(s.name)}</h1>
@@ -845,6 +852,11 @@ function drawCard() {
   });
   dragWindow(dr, $('#ctb', dr));
   bindCard(dr);
+  if (isDir) {
+    const reload = () => openStudent(s.id);
+    $$('[data-deal]', dr).forEach(r => r.onclick = () => dealDialog(+r.dataset.deal, reload));
+    if ($('#dNew', dr)) $('#dNew', dr).onclick = () => newDealDialog({ student_id: s.id, client: s.name, phone: s.phone, after: reload });
+  }
 }
 
 // окно карточки можно сдвинуть за заголовок, как обычное окно Windows
@@ -923,7 +935,7 @@ function bindCard(dr) {
       await reload('Изменено');
     });
     $('#dSave', dr).onclick = run(async () => {
-      await api('PATCH', '/api/students/' + id, { price: +($('#dPrice', dr).value || 0), dir_note: $('#dNote', dr).value });
+      await api('PATCH', '/api/students/' + id, $('#dPrice', dr).disabled ? { dir_note: $('#dNote', dr).value } : { price: +($('#dPrice', dr).value || 0), dir_note: $('#dNote', dr).value });
       await reload('Сохранено');
     });
     $('#delBtn', dr).onclick = () => modal(`<h2>Удалить студента?</h2><p>${esc(s.name)} и все его документы будут удалены с сервера. В резервных копиях они останутся.</p>
@@ -1016,7 +1028,7 @@ async function viewSummary() {
   const by = S.meta.stages.map((t, i) => d.stages[i] || 0), mx = Math.max(1, ...by);
   const urow = Object.fromEntries(d.users.map(u => [u.id, u]));
   const hour = new Date().getHours();
-  setBadge('all', late.length); setBadge('users', d.pending_users || 0);
+  setBadge('all', late.length); setBadge('users', d.pending_users || 0); setBadge('sales', (d.money || {}).overdue || 0);
   $('#main').innerHTML = `<div class="bar"><div><h1>${hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'}! Вот что происходит сегодня</h1>
       <p class="sub">${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })} · данные на ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}</p></div>
       <button class="btn p" data-go="all">Открыть цепочку</button></div>
@@ -1025,6 +1037,7 @@ async function viewSummary() {
     ${b.error2 ? `<div class="banner warn"><b>Вторая копия не сделана.</b> ${esc(b.error2)}</div>` : ''}
     ${d.update ? `<div class="banner">Вышла новая версия программы ${esc(d.update)}. <a href="#" id="goUpd">Открыть «Настройки» → «Обновить»</a>.</div>` : ''}
     ${d.pending_users ? `<div class="banner warn">Новые заявки на учётку: ${d.pending_users}. <a href="#" id="goUsers">Открыть «Сотрудники»</a>, подтвердить и выбрать должность.</div>` : ''}
+    ${d.money && d.money.overdue ? `<div class="banner bad"><b>Просрочены оплаты по графику: ${d.money.overdue}</b> на ${money(d.money.overdue_sum)}. <a href="#" id="goDue">Открыть «Продажи» → «Оплаты по графику»</a></div>` : ''}
     ${d.unassigned ? `<div class="banner warn">${d.unassigned} студентов без ответственного. Открой «Студенты» и назначь.</div>` : ''}
     ${rets.length ? `<div class="banner">Запросы на возврат: ${rets.map(r => `<a href="#" data-open="${r.student_id}">${esc(r.student)}</a> (${esc(r.from)} → ${esc(r.to)})`).join(', ')}</div>` : ''}
     ${d.forgotten.length ? `<div class="banner bad"><b>Забытые клиенты: ${d.forgotten.length}.</b> По ним ${d.forgot_days}+ рабочих дней ничего не делали.<br>${d.forgotten.slice(0, 12).map(f => `<a href="#" data-open="${f.id}">${esc(f.name)}</a> <span class="sub">(${esc(f.owner)}, ${days(f.idle)})</span>`).join(', ')}${d.forgotten.length > 12 ? ` и ещё ${d.forgotten.length - 12}. Фильтр «Забытые» в «Студентах».` : ''}</div>` : ''}
@@ -1052,6 +1065,7 @@ async function viewSummary() {
   if ($('#goKey')) $('#goKey').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUpd')) $('#goUpd').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUsers')) $('#goUsers').onclick = e => { e.preventDefault(); S.view = 'users'; render(); };
+  if ($('#goDue')) $('#goDue').onclick = e => { e.preventDefault(); S.sales = { mode: 'due', month: thisMonth(), q: '', status: '', commission: '', manager: '', link: '' }; S.view = 'sales'; render(); };
 }
 
 // ---------- директор: импорт из Excel ----------
@@ -1382,6 +1396,241 @@ async function viewSettings() {
   $('#bkNow').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Делаю копию…'; try { await api('POST', '/api/backup'); toast('Резервная копия готова'); } finally { viewSettings(); } });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, web: viewWeb };
+// ---------- директор: продажи (перенос из Бугмашины) ----------
+// Деньги видит только директор. Правила те же, что в Бугмашине: 4+6/6+6 и расторгнутые
+// возвратом договоры живут в своих архивах и не попадают в обычные итоги.
+const PAY_TAG = { unpaid: 'bad', prepaid: 'warn', partial: 'warn', almost: 'acc', paid: 'ok', over: 'acc', refund: 'bad' };
+const PAY_NAME = { unpaid: 'Не оплачено', prepaid: 'Предоплата', partial: 'Пол транша', almost: 'Почти закрыт', paid: 'Оплачено', over: 'Переплата', refund: 'Возврат' };
+const payTag = st => st ? `<span class="tag ${PAY_TAG[st] || ''}">${PAY_NAME[st] || esc(st)}</span>` : '';
+const PAY_METHODS = [['', '—'], ['kaspi', 'Kaspi'], ['cash', 'Наличные'], ['card', 'Карта'], ['bank', 'Банк'], ['installment', 'Рассрочка'], ['other', 'Другое']];
+const methodName = m => (PAY_METHODS.find(([k]) => k === m) || [, m || ''])[1];
+const PROGRAMS = ['1', '4+1', '4+6', '6+6'];
+const SALES_TABS = [['main', 'Активные'], ['archive', 'Архив 4+6 / 6+6'], ['refunds', 'Архив возвратов'], ['all', 'Все сделки'], ['due', 'Оплаты по графику'], ['control', 'Контроль данных']];
+const debtText = deals => { if (!deals || !deals.length) return ''; const n = deals.reduce((a, x) => a + x.left, 0); return n ? money(n) : 'нет'; };
+const dealName = d =>esc(d.client || 'без клиента') + (d.contract_no ? ` <span class="sub">№${esc(d.contract_no)}</span>` : '');
+
+async function viewSales() {
+  const F = S.sales || (S.sales = { mode: 'main', month: thisMonth(), q: '', status: '', commission: '', manager: '', link: '' });
+  const head = `<div class="bar"><div><h1>Продажи</h1><p class="sub">Сделки, оплаты и долги клиентов. Видит только директор. 4+6/6+6 и договоры, расторгнутые возвратом, — в своих архивах и в обычные итоги не входят.</p></div>
+    <div class="row"><button class="btn" id="slImp">Перенести из Бугмашины</button><button class="btn p" id="slAdd">+ Сделка</button></div></div>
+    <div class="tabs" style="margin-bottom:12px;padding:0">${SALES_TABS.map(([k, t]) => `<button data-sm="${k}" class="${F.mode === k ? 'on' : ''}">${t}<span class="sub" data-cnt="${k}"></span></button>`).join('')}</div>`;
+  const bindHead = () => {
+    $$('[data-sm]').forEach(b => b.onclick = () => { F.mode = b.dataset.sm; F.status = ''; viewSales(); });
+    $('#slAdd').onclick = () => newDealDialog();
+    $('#slImp').onclick = () => importDealsDialog();
+  };
+  if (F.mode === 'due') return salesDue(head, bindHead);
+  if (F.mode === 'control') return salesControl(head, bindHead);
+  const qs = new URLSearchParams({ mode: F.mode, ...Object.fromEntries(['month', 'q', 'status', 'commission', 'manager', 'link'].filter(k => F[k]).map(k => [k, F[k]])) });
+  const d = await api('GET', '/api/deals?' + qs);
+  const t = d.totals, arch = F.mode === 'archive' || F.mode === 'refunds';
+  const tile = (cls, name, v, sub = '') => `<div class="tile ${cls}"><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
+  let tiles;
+  if (F.mode === 'refunds') tiles = tile('', 'Расторгнуто договоров', t.count, `на ${money(t.amount)}`) + tile('', 'Было получено', money(t.received)) + tile('bad', 'Возвращено', money(t.refunded)) + tile('ok', 'Осталось у компании', money(t.retained)) + (t.flagged ? tile('warn', 'Проверить данные', t.flagged) : '');
+  else tiles = tile('', 'Сделок', t.count, `клиентов: ${t.clients}`) + tile('', 'Сумма договоров', money(t.amount)) + tile('ok', 'Оплачено', money(t.paid)) + tile(t.left ? 'warn' : '', 'Долг клиентов', money(t.left))
+    + (d.flow ? tile('ok', 'Получено за месяц', money(d.flow.received), `все обычные сделки${d.flow.refunded ? ` · возвраты: ${money(d.flow.refunded)}` : ''}`) : '');
+  const archTbl = d.archive ? `<div class="tablewrap" style="margin-bottom:14px"><table><tr><th>Программа</th><th class="n">Сделок</th><th class="n">Клиентов</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th></tr>
+    ${['4+6', '6+6'].map(k => { const a = d.archive[k]; return `<tr><td><b>${k}</b></td><td class="n">${a.count}</td><td class="n">${a.clients}</td><td class="n">${money(a.amount)}</td><td class="n">${money(a.paid)}</td><td class="n">${money(a.left)}</td></tr>`; }).join('')}</table></div>` : '';
+  const stOpts = [['', 'Любой статус'], ['debt', 'Есть долг'], ['overdue', 'Просрочен график'], ...Object.entries(PAY_NAME)];
+  $('#main').innerHTML = head + `<form id="slF" class="row" style="margin-bottom:12px">
+      ${arch ? '' : `<input type="month" name="month" value="${esc(F.month)}" style="width:170px" title="Месяц продажи"><label class="row sub" style="gap:4px"><input type="checkbox" name="allm" ${F.month ? '' : 'checked'}> все месяцы</label>`}
+      <input type="text" name="q" value="${esc(F.q)}" placeholder="Клиент, № договора, телефон" style="width:230px">
+      <select name="status" style="width:170px">${stOpts.map(([k, v]) => `<option value="${k}" ${k === F.status ? 'selected' : ''}>${v}${k && d.by_status[k] ? ` (${d.by_status[k]})` : ''}</option>`).join('')}</select>
+      <select name="manager" style="width:170px"><option value="">Все менеджеры</option>${d.managers.map(m => `<option ${m === F.manager ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
+      <select name="commission" style="width:170px">${[['', 'Комиссия: все'], ['no', 'Без комиссии'], ['yes', 'С комиссией']].map(([k, v]) => `<option value="${k}" ${k === F.commission ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select name="link" style="width:170px">${[['', 'Студент: все'], ['none', 'Без студента'], ['yes', 'Со студентом']].map(([k, v]) => `<option value="${k}" ${k === F.link ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <button class="btn">Показать</button></form>
+    <div class="tiles">${tiles}</div>${archTbl}
+    <div class="tablewrap"><table><tr><th>Дата</th><th>Клиент</th><th>Студент</th><th>Программа</th><th>Менеджер</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th></tr>
+    ${d.deals.map(x => `<tr data-deal="${x.id}" style="cursor:pointer"><td>${fd(x.date) || '—'}</td>
+      <td><b>${dealName(x)}</b>${x.no_commission ? ' <span class="tag">без комиссии</span>' : ''}${x.flags.length ? ` <span class="tag warn" title="${esc(x.flags.join('; '))}">проверьте данные</span>` : ''}${x.legacy_guess ? ' <span class="tag warn" title="Старая запись Бугмашины без списка оплат">старая запись</span>' : ''}</td>
+      <td>${x.student_id ? `<a href="#" data-open="${x.student_id}">${esc(x.student)}</a>${x.student_archived ? ' <span class="tag">архив</span>' : ''}` : `<button class="btn sm" data-mkstu="${x.id}" title="Завести студента на «Сбор документов»">+ студент</button>`}</td>
+      <td>${esc(x.program || '—')}</td><td>${esc(x.manager || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
+      <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td></tr>`).join('') || `<tr><td colspan="9" class="sub">${d.counts.all ? 'Ничего не найдено. Измени фильтр или выбери «все месяцы».' : 'Сделок пока нет. Нажми «+ Сделка» или «Перенести из Бугмашины».'}</td></tr>`}</table></div>`;
+  bindHead();
+  for (const [k, n] of Object.entries(d.counts)) { const c = $(`[data-cnt="${k}"]`); if (c) c.textContent = ' ' + n; }
+  $('#slF').onsubmit = e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    if (!arch) F.month = f.get('allm') ? '' : (f.get('month') || thisMonth());
+    ['q', 'status', 'manager', 'commission', 'link'].forEach(k => F[k] = f.get(k) || '');
+    viewSales();
+  };
+  $$('[data-deal]').forEach(r => r.onclick = e => { if (e.target.closest('a,button')) return; dealDialog(+r.dataset.deal, viewSales); });
+  $$('[data-mkstu]').forEach(b => b.onclick = run(async () => {
+    b.disabled = true; const r = await api('POST', `/api/deals/${b.dataset.mkstu}/link`, { new: true });
+    toast('Студент заведён на «Сбор документов»'); openStudent(r.student_id);
+  }));
+  bindOpen();
+}
+
+async function salesDue(head, bindHead) {
+  const rows = await api('GET', '/api/deals/due');
+  const late = rows.filter(r => r.overdue_days > 0);
+  setBadge('sales', late.length);
+  $('#main').innerHTML = head + `<p class="sub">Неоплаченные пункты графиков по всем сделкам. Каждая новая оплата сама закрывает самые ранние пункты.</p>
+    <div class="tiles"><div class="tile ${late.length ? 'bad' : 'ok'}"><span class="sub">Просрочено</span><b>${late.length}</b><span class="sub">${money(late.reduce((a, r) => a + r.remaining, 0))}</span></div>
+      <div class="tile"><span class="sub">Ждём всего</span><b>${rows.length}</b><span class="sub">${money(rows.reduce((a, r) => a + r.remaining, 0))}</span></div></div>
+    <div class="tablewrap"><table><tr><th>Срок</th><th>Клиент</th><th>Студент</th><th>Программа</th><th class="n">По графику</th><th class="n">Осталось</th><th>Заметка</th></tr>
+    ${rows.map(r => `<tr data-deal="${r.deal_id}" class="${r.overdue_days ? 'badrow' : ''}" style="cursor:pointer"><td>${fd(r.due)}${r.overdue_days ? `<br><span class="tag bad">просрочка ${days(r.overdue_days)}</span>` : ''}</td>
+      <td><b>${esc(r.client)}</b>${r.contract_no ? ` <span class="sub">№${esc(r.contract_no)}</span>` : ''}</td><td>${esc(r.student || '—')}</td><td>${esc(r.program || '—')}</td>
+      <td class="n">${money(r.amount)}</td><td class="n">${money(r.remaining)}</td><td>${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="sub">Нет ожидаемых оплат. График добавляется в окне сделки.</td></tr>'}</table></div>`;
+  bindHead();
+  $$('[data-deal]').forEach(r => r.onclick = () => dealDialog(+r.dataset.deal, viewSales));
+}
+
+async function salesControl(head, bindHead) {
+  const checks = await api('GET', '/api/deals/control');
+  const bad = checks.filter(c => c.items.length);
+  $('#main').innerHTML = head + `<p class="sub">Только проверка: программа подсвечивает, что посмотреть руками, и сама суммы не исправляет.</p>
+    ${bad.length ? '' : '<div class="banner">Всё чисто: замечаний нет.</div>'}
+    ${bad.map(c => `<div class="panel"><b>${esc(c.title)}: ${c.items.length}</b> <span class="sub">${esc(c.hint)}</span>
+      <div style="margin-top:6px">${c.items.slice(0, 50).map(i => `<div><a href="#" data-deal="${i.deal_id}">${esc(i.label)}</a>${i.detail ? ` <span class="sub">— ${esc(i.detail)}</span>` : ''}</div>`).join('')}${c.items.length > 50 ? `<p class="sub">и ещё ${c.items.length - 50}</p>` : ''}</div></div>`).join('')}`;
+  bindHead();
+  $$('[data-deal]').forEach(a => a.onclick = e => { e.preventDefault(); dealDialog(+a.dataset.deal, viewSales); });
+}
+
+// поле «студент» в форме сделки: создать нового, выбрать из списка или не связывать
+async function studentPicker(cur) {
+  const list = await api('GET', '/api/students');
+  return `<option value="">— не связывать —</option><option value="new">+ завести нового на «Сбор документов»</option>
+    ${cur && !list.some(s => s.id === cur) ? `<option value="${cur}" selected>текущий студент (в архиве)</option>` : ''}
+    ${list.map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)} — ${esc(S.meta.stages[s.stage] || '')}</option>`).join('')}`;
+}
+
+async function newDealDialog(pre = {}) {
+  const stuOpts = pre.student_id ? '' : await studentPicker();
+  modal(`<h2>Новая сделка</h2><form id="ndF" style="display:grid;gap:10px">
+    <div class="grid2"><label class="f">ФИО клиента<input name="client" required value="${esc(pre.client || '')}"></label><label class="f">Телефон<input name="phone" value="${esc(pre.phone || '')}"></label></div>
+    <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${today()}" required></label><label class="f">№ договора<input name="contract_no"></label></div>
+    <div class="grid2"><label class="f">Программа<input name="program" list="progL" placeholder="1, 4+1, 4+6, 6+6 или своё"></label><label class="f">Сумма договора, ₸<input type="number" name="amount" min="0" step="1" required></label></div>
+    <div class="grid2"><label class="f">Первая оплата, ₸<input type="number" name="first" min="0" step="1" placeholder="если уже заплатили"></label><label class="f">Способ оплаты<select name="method">${PAY_METHODS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
+    <div class="grid2"><label class="f">Менеджер продаж<input name="manager"></label>${pre.student_id ? `<label class="f">Студент<input value="${esc(pre.client || '')}" disabled></label>` : `<label class="f">Студент в отделе<select name="stu">${stuOpts}</select></label>`}</div>
+    <label class="row sub" style="gap:6px"><input type="checkbox" name="nc"> Без комиссии (бонус менеджеру не начисляется)</label>
+    <label class="f">Заметка<input name="note"></label>
+    <datalist id="progL">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
+    <div class="row"><button class="btn p">Создать</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    $('#ndF', el).onsubmit = run(async e => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      const body = { client: f.client, phone: f.phone, date: f.date, contract_no: f.contract_no, program: f.program, amount: +f.amount || 0, manager: f.manager, note: f.note, no_commission: !!f.nc, payment_method: f.method };
+      if (+f.first) body.first_payment = +f.first;
+      if (pre.student_id) body.student_id = pre.student_id; else if (f.stu === 'new') body.new_student = true; else if (f.stu) body.student_id = +f.stu;
+      const r = await api('POST', '/api/deals', body);
+      close(); toast(r.warning || 'Сделка создана', !!r.warning);
+      if (pre.after) pre.after(); else viewSales();
+      dealDialog(r.id, pre.after || viewSales);
+    });
+  });
+}
+
+// окно сделки: данные, студент, оплаты, возвраты, график. after() обновляет то, что под окном.
+function dealDialog(id, after) {
+  modal('<p class="sub">Загрузка…</p>', (el, close) => {
+    el.style.width = 'min(900px,96vw)'; el.style.maxWidth = '900px';
+    const refresh = async () => { await draw(); after && after(); };
+    const draw = run(async () => {
+      const d = await api('GET', '/api/deals/' + id), stuOpts = await studentPicker(d.student_id);
+      const row = (cells) => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+      const del = (k, iid) => `<button class="btn sm bad" data-delit="${k}/${iid}" title="Удалить">✕</button>`;
+      el.innerHTML = `<h2 style="margin-bottom:4px">${dealName(d)}</h2>
+        <div class="row" style="margin-bottom:12px">${payTag(d.status)}${d.arch ? `<span class="tag">архив ${d.arch}</span>` : ''}${d.state === 'terminated' ? '<span class="tag bad">договор расторгнут возвратом</span>' : d.state === 'partial_active' ? '<span class="tag warn">частичный возврат, договор действует</span>' : ''}${d.ext_id ? '<span class="tag" title="Перенесена из Бугмашины">из Бугмашины</span>' : ''}${d.flags.map(f => `<span class="tag warn">${esc(f)}</span>`).join('')}</div>
+        <div class="tiles"><div class="tile"><span class="sub">Сумма договора</span><b>${money(d.amount)}</b></div><div class="tile ok"><span class="sub">Оплачено</span><b>${money(d.paid)}</b><span class="sub">${d.pct}%${d.refund ? ` · возвраты ${money(d.refund)}` : ''}</span></div>
+          <div class="tile ${d.left ? 'warn' : ''}"><span class="sub">Долг</span><b>${money(d.left)}</b>${d.overdue ? `<span class="sub" style="color:var(--bad)">просрочка ${days(d.overdue)}</span>` : ''}</div></div>
+        ${d.legacy_paid ? `<div class="banner warn">Из Бугмашины пришла оплата ${money(d.legacy_paid)} без списка платежей${d.legacy_guess ? ' (там она считалась равной сумме договора — проверьте)' : ''}. Она учтена в «Оплачено».</div>` : ''}
+        <details ${d.client ? '' : 'open'} class="panel"><summary><b>Данные сделки</b></summary><form id="dlF" style="display:grid;gap:10px;margin-top:10px">
+          <div class="grid2"><label class="f">ФИО клиента<input name="client" required value="${esc(d.client)}"></label><label class="f">Телефон<input name="phone" value="${esc(d.phone)}"></label></div>
+          <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${esc(d.date)}"></label><label class="f">№ договора<input name="contract_no" value="${esc(d.contract_no)}"></label></div>
+          <div class="grid2"><label class="f">Программа<input name="program" list="progL2" value="${esc(d.program)}"></label><label class="f">Сумма договора, ₸<input type="number" name="amount" min="0" step="1" value="${d.amount}"></label></div>
+          <div class="grid2"><label class="f">Менеджер продаж<input name="manager" value="${esc(d.manager)}"></label>
+            ${d.refund ? `<label class="f">Что с договором после возврата<select name="res"><option value="">Расторгнут</option><option value="partial_active" ${d.refund_resolution === 'partial_active' ? 'selected' : ''}>Частичный возврат, договор действует</option></select></label>` : ''}</div>
+          <label class="row sub" style="gap:6px"><input type="checkbox" name="nc" ${d.no_commission ? 'checked' : ''}> Без комиссии</label>
+          <label class="f">Заметка<textarea name="note" rows="2">${esc(d.note)}</textarea></label>
+          <datalist id="progL2">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
+          <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn bad sm" id="dlDel" style="margin-left:auto">Удалить сделку</button></div></form></details>
+        <div class="panel"><b>Студент в отделе</b><div class="row" style="margin-top:8px">
+          ${d.student_id ? `<a href="#" id="dlOpen">${esc(d.student)}</a>${d.student_archived ? '<span class="tag">в архиве</span>' : ''}` : '<span class="sub">не связан</span>'}
+          <select id="dlStu" style="width:300px">${stuOpts}</select><button class="btn sm" id="dlLink">Связать</button>${d.student_id ? '<button class="btn sm" id="dlUnlink">Отвязать</button>' : ''}</div></div>
+        <div class="panel"><b>Оплаты</b><table style="margin:8px 0">${d.payments.map(p => row([fd(p.date) || '<span class="tag warn">без даты</span>', money(p.amount), esc(methodName(p.method)) + (p.installment ? ' · рассрочка' : ''), esc(p.note), del('payment', p.id)])).join('') || '<tr><td class="sub">Оплат ещё не было</td></tr>'}</table>
+          <form id="dlPay" class="row"><input type="date" name="date" value="${today()}" required style="width:160px"><input type="number" name="amount" min="1" step="1" placeholder="Сумма" required style="width:140px">
+          <select name="method" style="width:140px">${PAY_METHODS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input name="note" placeholder="Заметка" style="width:160px"><button class="btn">+ Оплата</button></form></div>
+        <div class="panel"><b>График оплаты долга</b>${d.unscheduled ? ` <span class="sub">· без даты: ${money(d.unscheduled)}</span>` : ''}<table style="margin:8px 0">${d.plan_status.map(p => row([fd(p.due), money(p.amount), p.remaining ? `осталось ${money(p.remaining)}${p.overdue_days ? ` <span class="tag bad">просрочка ${days(p.overdue_days)}</span>` : ''}` : '<span class="tag ok">закрыт</span>', esc(p.note), del('plan', p.id)])).join('') || '<tr><td class="sub">Графика нет</td></tr>'}</table>
+          <form id="dlPlan" class="row"><input type="date" name="date" required style="width:160px"><input type="number" name="amount" min="1" step="1" placeholder="Сумма" required style="width:140px" value="${d.unscheduled || ''}"><input name="note" placeholder="Например: после приглашения" style="width:220px"><button class="btn">+ В график</button></form></div>
+        <div class="panel"><b>Возвраты</b><table style="margin:8px 0">${d.refunds.map(r => row([fd(r.date) || '<span class="tag warn">без даты</span>', money(r.amount), esc(r.reason), del('refund', r.id)])).join('') || '<tr><td class="sub">Возвратов не было</td></tr>'}</table>
+          <form id="dlRef" class="row"><input type="date" name="date" value="${today()}" required style="width:160px"><input type="number" name="amount" min="1" step="1" placeholder="Сумма" required style="width:140px"><input name="note" placeholder="Причина" style="width:200px">
+          ${d.student_id && !d.student_archived ? '<label class="row sub" style="gap:4px"><input type="checkbox" name="arch" checked> убрать студента в архив</label>' : ''}<button class="btn bad">+ Возврат</button></form>
+          <p class="sub" style="margin:6px 0 0">Возврат расторгает договор: сделка уходит в «Архив возвратов», долга больше нет. Если договор продолжается — после возврата выбери «Частичный возврат, договор действует».</p></div>
+        <div class="row"><button class="btn" data-close>Закрыть</button></div>`;
+      $('#dlF', el).onsubmit = run(async e => {
+        e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+        const body = { client: f.client, phone: f.phone, contract_no: f.contract_no, program: f.program, amount: +f.amount || 0, manager: f.manager, note: f.note, no_commission: !!f.nc };
+        if (f.date) body.date = f.date;
+        if ('res' in f) body.refund_resolution = f.res;
+        await api('PATCH', '/api/deals/' + id, body); toast('Сохранено'); refresh();
+      });
+      $('#dlDel', el).onclick = run(async () => {
+        if (!confirm('Удалить сделку вместе с оплатами, возвратами и графиком? Вернуть будет нельзя.')) return;
+        await api('DELETE', '/api/deals/' + id); close(); toast('Сделка удалена'); after && after();
+      });
+      if ($('#dlOpen', el)) $('#dlOpen', el).onclick = e => { e.preventDefault(); close(); openStudent(d.student_id); };
+      $('#dlLink', el).onclick = run(async () => {
+        const v = $('#dlStu', el).value;
+        await api('POST', `/api/deals/${id}/link`, v === 'new' ? { new: true } : { student_id: +v || 0 });
+        toast(v === 'new' ? 'Студент заведён на «Сбор документов»' : v ? 'Связано' : 'Отвязано'); refresh();
+      });
+      if ($('#dlUnlink', el)) $('#dlUnlink', el).onclick = run(async () => { await api('POST', `/api/deals/${id}/link`, { student_id: 0 }); toast('Отвязано'); refresh(); });
+      const add = (form, kind) => $(form, el).onsubmit = run(async e => {
+        e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+        await api('POST', `/api/deals/${id}/items`, { kind, date: f.date, amount: +f.amount, method: f.method || '', installment: f.method === 'installment', note: f.note || '', archive_student: !!f.arch });
+        toast('Записано'); refresh();
+      });
+      add('#dlPay', 'payment'); add('#dlPlan', 'plan'); add('#dlRef', 'refund');
+      $$('[data-delit]', el).forEach(b => b.onclick = run(async () => {
+        if (!confirm('Удалить эту запись?')) return;
+        await api('DELETE', `/api/deals/${id}/items/${b.dataset.delit}`); toast('Удалено'); refresh();
+      }));
+    });
+    draw();
+  });
+}
+
+function importDealsDialog() {
+  let file = null;
+  modal(`<h2>Перенос сделок из Бугмашины</h2>
+    <p>Нужна выгрузка таблицы <b>app_state</b> из Supabase: Table Editor → app_state → Export → CSV (или JSON). В ней все сделки, оплаты, возвраты и графики.</p>
+    <p class="sub">Сначала программа покажет, что будет перенесено, и ничего не запишет. Повторный перенос не создаёт дублей и не трогает сделки, которые уже изменили здесь. Файл никуда не сохраняется. Саму Бугмашину перенос не меняет.</p>
+    <div class="row"><label class="btn p upl">Выбрать файл<input type="file" id="bmFile" accept=".csv,.json"></label><span class="sub" id="bmName"></span></div>
+    <div id="bmRes" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    el.style.width = 'min(900px,95vw)'; el.style.maxWidth = '900px';
+    const send = async commit => {
+      const fd = new FormData(); fd.append('file', file); if (commit) fd.append('commit', '1');
+      const r = await fetch('/api/deals/import', { method: 'POST', headers: { 'X-Qoldau': '1' }, body: fd, credentials: 'same-origin' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Не получилось прочитать файл');
+      return d;
+    };
+    $('#bmFile', el).onchange = run(async e => {
+      file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      $('#bmName', el).textContent = file.name + ' · читаю…';
+      const d = await send(false).finally(() => { $('#bmName', el).textContent = file.name; });
+      $('#bmRes', el).innerHTML = `<div class="tiles"><div class="tile"><span class="sub">Сделок в файле</span><b>${d.total}</b></div><div class="tile ok"><span class="sub">Новых</span><b>${d.new}</b></div>
+        <div class="tile"><span class="sub">Обновятся</span><b>${d.update}</b></div>${d.kept ? `<div class="tile warn"><span class="sub">Изменены здесь — не трогаем</span><b>${d.kept}</b></div>` : ''}
+        <div class="tile"><span class="sub">Свяжутся со студентом по ФИО</span><b>${d.link}</b></div></div>
+        <p>Оплат: <b>${d.payments}</b> · возвратов: <b>${d.refunds}</b> · в архив 4+6/6+6: <b>${d.archived}</b> · расторгнуто возвратом: <b>${d.terminated}</b></p>
+        ${d.problems.length ? `<div class="banner warn">${d.problems.map(esc).join('<br>')}</div>` : ''}
+        <div class="tablewrap"><table><tr><th>Клиент</th><th>Дата</th><th>Программа</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th></tr>
+        ${d.sample.map(x => `<tr><td>${esc(x.client || '—')}</td><td>${fd(x.date)}</td><td>${esc(x.program)}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td><td class="n">${money(x.left)}</td><td>${payTag(x.status)}</td></tr>`).join('')}</table></div>
+        <p class="sub">Показаны последние ${d.sample.length} сделок. Сверь цифры с Бугмашиной.</p>
+        <button class="btn p" id="bmGo" ${d.new + d.update ? '' : 'disabled'}>Перенести</button>`;
+      $('#bmGo', el).onclick = run(async () => {
+        $('#bmGo', el).disabled = true;
+        const res = await send(true).catch(err => { $('#bmGo', el).disabled = false; throw err; });
+        close(); toast(`Перенесено: новых ${res.new}, обновлено ${res.update}${res.kept ? `, не тронуто ${res.kept}` : ''}`);
+        S.sales = null; if (S.view === 'sales') viewSales();
+      });
+    });
+  });
+}
+
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, web: viewWeb };
 
 boot();
