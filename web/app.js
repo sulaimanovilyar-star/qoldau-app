@@ -43,6 +43,8 @@ function upload(sid, slot, file, onProgress) {
     x.open('POST', `/api/students/${sid}/docs`);
     x.setRequestHeader('X-Qoldau', '1');
     x.upload.onprogress = e => e.lengthComputable && onProgress && onProgress(Math.round(e.loaded / e.total * 100));
+    uploading++; // пока идёт загрузка, страница не перезагрузится ради новой версии
+    x.onloadend = () => { uploading--; };
     x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (e) { } x.status < 300 ? res(d) : rej(new Error(d.error || 'Ошибка загрузки')); };
     x.onerror = () => rej(new Error('Нет связи с сервером'));
     x.send(fdata);
@@ -98,14 +100,19 @@ applyTheme(getTheme());
 async function boot() {
   const st = await api('GET', '/api/state').catch(e => ({ error: e.message }));
   if (st.error) { $('#app').innerHTML = `<div class="login"><form><div class="logo">Qoldau</div><p class="err">${esc(st.error)}</p></form></div>`; return; }
+  // версию запоминаем один раз: это версия кода, который сейчас загружен в браузер
+  if (!pageVersion) { pageVersion = st.version || ''; verCheckedAt = Date.now(); }
   if (st.setup) return renderSetup();
   if (!st.user) return renderLogin();
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
   document.body.classList.toggle('emp', S.me.role !== 'director');
+  // после обновления возвращаем сотрудника в тот же раздел
+  if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
   if (!S.view) S.view = S.me.role === 'director' ? 'summary' : 'mine';
   if (S.me.role !== 'director') { await refreshStatus(); }
   render();
+  if (afterUpdate) { afterUpdate = null; toast('Программа обновлена до версии ' + pageVersion); }
 }
 
 function renderLogin(msg) {
@@ -267,6 +274,40 @@ function renderAwayOverlay() {
 setInterval(() => { if (S.me && S.me.role !== 'director') api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { }); }, 60000);
 // при первом входе за день отмечаем приход
 const firstPing = () => S.me && S.me.role !== 'director' && api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { });
+
+// ---------- новая версия программы ----------
+// Раз в минуту сверяем версию на сервере. Если сервер обновили, страница сама переходит на новую версию,
+// но только когда сотрудник ничего не вводит: не открыты карточка, окно или документ, нет загрузки файла
+// и минуту не было ввода с клавиатуры. Иначе показываем плашку и ждём.
+let pageVersion = '', updPending = '', verCheckedAt = 0, lastInput = 0, uploading = 0;
+let afterUpdate = null;
+try { afterUpdate = JSON.parse(sessionStorage.getItem('qoldau-updated') || 'null'); sessionStorage.removeItem('qoldau-updated'); } catch (e) { }
+document.addEventListener('input', () => { lastInput = Date.now(); }, true);
+const busyNow = () => uploading > 0 || !!$('.modal, .ov, .viewer') || Date.now() - lastInput < 60000;
+function reloadForUpdate() {
+  try { sessionStorage.setItem('qoldau-updated', JSON.stringify({ view: S.view })); } catch (e) { }
+  location.reload();
+}
+function showUpdateBar() {
+  if ($('.upd-bar')) return;
+  const b = document.createElement('div');
+  b.className = 'upd-bar';
+  b.innerHTML = '<span>Программу обновили. Страница перейдёт на новую версию сама, когда ты закроешь карточку или окно.</span><button class="btn sm">Обновить сейчас</button>';
+  $('button', b).onclick = reloadForUpdate;
+  document.body.appendChild(b);
+}
+async function checkVersion() {
+  if (!pageVersion) return;
+  if (!updPending) {
+    verCheckedAt = Date.now();
+    const st = await api('GET', '/api/state').catch(() => null); // сервер может перезапускаться
+    if (!st || !st.version || st.version === pageVersion) return;
+    updPending = st.version;
+  }
+  if (busyNow()) showUpdateBar(); else reloadForUpdate();
+}
+setInterval(() => { if (updPending || Date.now() - verCheckedAt > 60000) checkVersion(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
 
 // ---------- общие куски ----------
 const slot = k => S.meta.slots.find(s => s.key === k);
