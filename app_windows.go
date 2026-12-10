@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -118,6 +119,9 @@ const appInitJS = `(function () {
   document.addEventListener('DOMContentLoaded', function () { if (window.qoldauTitle) window.qoldauTitle(document.title || 'Qoldau'); });
 })();`
 
+// hostJS: версия самого окна. Страница сравнивает её с версией сервера (renew_windows.go).
+func hostJS() string { return "window.qoldauHostVersion = " + strconv.Quote(Version) + ";" }
+
 const offlineHTML = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Qoldau — нет связи</title>
 <style>
 :root{color-scheme:light dark}
@@ -145,7 +149,10 @@ setInterval(retry, 15000);
 func init() { runtime.LockOSThread() }
 
 // openApp открывает окно с программой. find возвращает рабочий адрес сервера или "" (нет связи).
-func openApp(find func() string) { openWindow(find, false) }
+func openApp(find func() string) {
+	openWindow(find, false)
+	runRenew() // окно закрылось, чтобы открыться новой версией (renew_windows.go)
+}
 
 // openWindow: kiosk — окно для заблокированной учётки «Сотрудник» (kiosk_windows.go): на весь экран,
 // не закрывается, в меню «Выключить компьютер». Возвращает false, если нет движка WebView2.
@@ -207,12 +214,13 @@ func openWindow(find func() string, kiosk bool) bool {
 	newWebHost(w, hwnd) // WhatsApp и браузер внутри окна (webpane_windows.go)
 	if kiosk {
 		w.Bind("qoldauPower", func(a string) { kioskPower(a) })
-		w.Init(appInitJS + "window.qoldauKiosk = true;")
+		w.Init(appInitJS + hostJS() + "window.qoldauKiosk = true;")
 	} else {
 		// директор блокирует этот компьютер для сотрудников из меню программы
 		w.Bind("qoldauPC", func() kioskState { return loadKioskState() })
 		w.Bind("qoldauLockPC", func(on bool) string { return startLockPC(w, on) })
-		w.Init(appInitJS)
+		bindRenew(w, find) // окно старее сервера: обновиться и открыться заново
+		w.Init(appInitJS + hostJS())
 	}
 	if u := find(); u != "" {
 		w.Navigate(u + "/")

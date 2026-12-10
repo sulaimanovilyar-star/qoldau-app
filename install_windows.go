@@ -92,6 +92,11 @@ func launcher() bool {
 			"Пока идёт обновление (около минуты), программа у сотрудников не откроется.", installed, Version)) {
 			elevate(self)
 		}
+	case !isInstalled && running && newerVersion(installed, Version):
+		// старый файл (например, с рабочего стола): открываем окно установленной новой программой
+		if exec.Command(installedExe()).Start() != nil {
+			openLocalApp()
+		}
 	case running:
 		openLocalApp()
 	default:

@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -42,6 +43,14 @@ func TestInstallFromServer(t *testing.T) {
 			t.Fatal("не под Windows программы для Windows нет")
 		}
 		return
+	}
+	// подписи нет: программу в тесте ставили не обновлением, и чужую подпись сервер не отдаёт
+	os.MkdirAll(updateDir(), 0o755)
+	os.WriteFile(filepath.Join(updateDir(), "qoldau.new.exe.sig"), []byte("bm90IGEgc2ln"), 0o644)
+	if res, err := http.Get(srv.URL + "/qoldau.exe.sig"); err != nil || res.StatusCode != 404 {
+		t.Fatalf("чужая подпись: %v %v", res, err)
+	} else {
+		res.Body.Close()
 	}
 	self, _ := os.Executable()
 	fi, _ := os.Stat(self)

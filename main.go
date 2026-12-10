@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.5.0"
+var Version = "1.6.0"
 
 var (
 	baseDir  string
@@ -68,6 +68,10 @@ func main() {
 			return
 		case "find":
 			cmdFind(os.Args[2:])
+			return
+		case "renew-client":
+			// новая программа, скачанная окном сотрудника после обновления сервера (renew_windows.go)
+			cmdRenewClient()
 			return
 		case "connect":
 			// компьютер сотрудника: подключиться к серверу директора (так запускает строка установки, getapp.go)
@@ -304,6 +308,7 @@ func routes() http.Handler {
 	// без входа
 	mux.HandleFunc("GET /install", hInstallScript) // установка у сотрудника одной строкой (getapp.go)
 	mux.HandleFunc("GET /qoldau.exe", hAppExe)
+	mux.HandleFunc("GET /qoldau.exe.sig", hAppSig) // подпись этой программы: окно сотрудника проверяет её перед обновлением
 	mux.HandleFunc("GET /api/state", hState)
 	mux.HandleFunc("POST /api/setup", hSetup)
 	mux.HandleFunc("POST /api/login", hLogin)
@@ -385,6 +390,13 @@ func routes() http.Handler {
 	d("DELETE /api/expenses/{id}", hDeleteExpense)
 	d("GET /api/admissions", hAdmissions)
 	d("POST /api/admissions/import", hAdmissionsImport)
+	a("GET /api/advance/me", hMyAdvance)
+	a("POST /api/advance", hAskAdvance)
+	a("POST /api/advance/{id}/cancel", hCancelAdvance)
+	d("GET /api/advances", hAdvances)
+	d("POST /api/advances/import", hAdvancesImport)
+	d("POST /api/advances/{id}/decide", hAdvanceDecide)
+	d("POST /api/users/{id}/advance-block", hAdvanceBlock)
 	return mux
 }
 

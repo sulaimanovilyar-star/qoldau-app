@@ -138,28 +138,29 @@ var ViolationNames = map[string]string{
 }
 
 var DefaultSettings = map[string]string{
-	"work_start":    "10:00",
-	"work_end":      "19:00",
-	"lunch_start":   "13:00",
-	"lunch_end":     "14:00",
-	"late_after":    "10:05",
-	"dl_docs":       "6",  // рабочих дней
-	"dl_visa":       "14", // календарных
-	"dl_travel":     "7",
-	"limit_wc":      "10",                              // минут за раз
-	"update_repo":   "sulaimanovilyar-star/qoldau-app", // откуда брать новые версии
-	"update_branch": "updates",
-	"backup_hours":  "1",  // как часто делать резервную копию, часов
-	"backup_dir2":   "",   // вторая папка для копий (другой диск или компьютер)
-	"forgot_days":   "3",  // через сколько рабочих дней без действий студент считается «забытым»
-	"limit_brk":     "30", // минут в день
-	"fine_late":     "2000",
-	"fine_overdue":  "5000",
-	"fine_break":    "2000",
-	"overtime_coef": "1.5",
-	"backup_dir":    "",
-	"backup_keep":   "30",
-	"session_hours": "8",
-	"company":       "Qoldau Study",
-	"web_allow":     "", // сайты для встроенного браузера сотрудников; пусто — все
+	"work_start":     "10:00",
+	"work_end":       "19:00",
+	"lunch_start":    "13:00",
+	"lunch_end":      "14:00",
+	"late_after":     "10:05",
+	"dl_docs":        "6",  // рабочих дней
+	"dl_visa":        "14", // календарных
+	"dl_travel":      "7",
+	"limit_wc":       "10",                              // минут за раз
+	"update_repo":    "sulaimanovilyar-star/qoldau-app", // откуда брать новые версии
+	"update_branch":  "updates",
+	"backup_hours":   "1",  // как часто делать резервную копию, часов
+	"backup_dir2":    "",   // вторая папка для копий (другой диск или компьютер)
+	"forgot_days":    "3",  // через сколько рабочих дней без действий студент считается «забытым»
+	"limit_brk":      "30", // минут в день
+	"fine_late":      "2000",
+	"fine_overdue":   "5000",
+	"fine_break":     "2000",
+	"overtime_coef":  "1.5",
+	"backup_dir":     "",
+	"backup_keep":    "30",
+	"session_hours":  "8",
+	"company":        "Qoldau Study",
+	"web_allow":      "",  // сайты для встроенного браузера сотрудников; пусто — все
+	"adv_week_limit": "0", // аванс: сколько можно попросить за неделю, 0 — без лимита
 }

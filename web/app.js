@@ -112,9 +112,11 @@ async function boot() {
   if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
   if (!S.view) S.view = fullRole(S.me.role) ? 'summary' : 'mine';
   if (!fullRole(S.me.role)) { await refreshStatus(); }
+  if (fullRole(S.me.role)) S.badges.advances = S.meta.adv_pending || 0;
   webProfile(true);
   render();
   if (afterUpdate) { afterUpdate = null; toast('Программа обновлена до версии ' + pageVersion); }
+  checkHost();
 }
 
 function renderLogin(msg) {
@@ -183,12 +185,12 @@ function renderSetup(st) {
 function navItems() {
   const r = S.me.role;
   const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
-  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['sales', 'Продажи'], ['admissions', 'Поступление'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['sales', 'Продажи'], ['admissions', 'Поступление'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   n.push(...web);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
-  n.push(['mytime', 'Моё время'], ['stats', 'Мои показатели']);
+  n.push(['mytime', 'Моё время'], ['stats', 'Мои показатели'], ['advance', 'Аванс']);
   return n;
 }
 
@@ -199,6 +201,7 @@ const NAV_ICON = {
   collected: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   time: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', mytime: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  advance: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01', advances: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01',
   sales: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
   expenses: 'M3 6h18v12H3zM3 10h18M7 15h3',
   admissions: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
@@ -376,7 +379,7 @@ if (hasWeb()) {
   window.addEventListener('resize', webSoon);
   document.addEventListener('visibilitychange', webSoon);
   // правила директора о сайтах могли поменяться: раз в 10 минут берём свежие
-  setInterval(() => { if (S.me) api('GET', '/api/meta').then(m => { S.meta.web = m.web; webProfile(); }).catch(() => { }); }, 600000);
+  setInterval(() => { if (S.me) api('GET', '/api/meta').then(m => { S.meta.web = m.web; if (S.me && fullRole(S.me.role)) setBadge('advances', m.adv_pending || 0); webProfile(); }).catch(() => { }); }, 600000);
 }
 
 // события от программы: адрес и заголовок страницы, новые сообщения WhatsApp, закрытый сайт
@@ -394,10 +397,53 @@ window.qoldauWebEvent = ev => {
   if (ev.pane === 'web') drawWebBar(st);
 };
 
+// ---------- окно программы старее сервера ----------
+// После обновления из «Настроек» страница уже новая, а само окно (программа на компьютере) прежнее:
+// новых вкладок окна (ChatGPT) в нём нет. Окно с версии 1.6.0 говорит свою версию и умеет обновиться само.
+const hostVer = window.qoldauHostVersion || '';
+const verNum = v => String(v || '').replace(/^v/, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+function verNewer(a, b) { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; }
+const hostOld = () => hasWeb() && !!pageVersion && (!hostVer || verNewer(pageVersion, hostVer));
+function hostHelp() {
+  if (window.qoldauKiosk) return 'Программа на этом компьютере старой версии: ChatGPT и новое в окне здесь не работают. Скажи директору.';
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return 'Окно программы осталось от прежней версии, поэтому ChatGPT в нём не открывается. Закрой Qoldau (крестик справа вверху) и открой снова ярлыком «Qoldau».';
+  return `Программа на этом компьютере старой версии, поэтому ChatGPT в ней не открывается. Обнови её один раз: закрой Qoldau, нажми Win+R, вставь <b>powershell irm ${esc(location.host)}/install|iex</b> и нажми Enter. Дальше программа будет обновляться сама.|iex</b> → Enter. Дальше окно будет обновляться само.`;
+}
+function hostBar(html, closable = true) {
+  let b = $('.host-bar');
+  if (!b) { b = document.createElement('div'); b.className = 'upd-bar host-bar'; document.body.appendChild(b); }
+  b.innerHTML = `<span>${html}</span>${closable ? '<button class="btn sm">Понятно</button>' : ''}`;
+  if (closable) $('button', b).onclick = () => b.remove();
+}
+function checkHost() {
+  if (!S.me || !hostOld()) return;
+  if (window.qoldauRenew && !window.qoldauKiosk) {
+    let last = 0;
+    try { last = +localStorage.getItem('qoldau-renew') || 0; } catch (e) { }
+    if (Date.now() - last > 10 * 60000) { // не чаще раза в 10 минут: если не вышло, не перезапускаемся по кругу
+      try { localStorage.setItem('qoldau-renew', String(Date.now())); } catch (e) { }
+      hostBar(`Обновляю окно программы до версии ${esc(pageVersion)}. Окно закроется и через несколько секунд откроется само.`, false);
+      window.qoldauRenew().catch(() => { });
+      return;
+    }
+  }
+  hostBar(hostHelp());
+}
+window.qoldauRenewFail = msg => hostBar(`Окно программы не обновилось: ${esc(msg)}.`);
+
+// webWait: если раздел окна долго не открывается, говорим, что делать, а не висим на «Открываю…»
+function webWait(pane) {
+  setTimeout(() => {
+    const el = $('#webpane'), st = webState[pane] || {};
+    if (S.view !== pane || !el || st.url || st.error || st.loading != null) return;
+    el.innerHTML = `<p><b>${esc(WEBV[pane])} не открывается</b></p><p class="sub">${hostOld() ? hostHelp() : 'Закрой Qoldau (крестик справа вверху) и открой снова ярлыком «Qoldau». Если не помогло, перезагрузи компьютер.'}</p>`;
+  }, 15000);
+}
+
 function viewWA() {
   $('#main').innerHTML = `<div id="webpane" class="webpane"><p><b>Открываю WhatsApp…</b></p>
     <p class="sub">В первый раз WhatsApp покажет QR-код. На телефоне открой WhatsApp → «Настройки» → «Связанные устройства» → «Привязка устройства» и наведи камеру на код.</p></div>`;
-  webLast = ''; webSoon();
+  webLast = ''; webSoon(); webWait('wa');
 }
 
 // ChatGPT: у каждого сотрудника свой вход (бесплатный аккаунт подходит). Ссылки из ответов открываются во вкладке «Браузер».
@@ -405,7 +451,7 @@ function viewGPT() {
   $('#main').innerHTML = `<div class="wbar gptwarn">Не вставляй в ChatGPT паспорта, ИИН, телефоны и документы клиентов: всё, что пишешь сюда, уходит на серверы OpenAI.</div>
     <div id="webpane" class="webpane"><p><b>Открываю ChatGPT…</b></p>
     <p class="sub">В первый раз нажми «Войти» и войди в свой аккаунт ChatGPT (можно через Google). Программа запомнит вход.</p></div>`;
-  webLast = ''; webSoon();
+  webLast = ''; webSoon(); webWait('gpt');
 }
 
 function viewWeb() {
@@ -420,7 +466,7 @@ function viewWeb() {
   $('#wurlf').onsubmit = e => { e.preventDefault(); const v = $('#wurl').value.trim(); if (v) { webCall({ op: 'go', pane: 'web', url: v }); $('#wurl').blur(); } };
   $('#wurl').onfocus = e => e.target.select();
   drawWebBar(webState.web);
-  webLast = ''; webSoon();
+  webLast = ''; webSoon(); webWait('web');
 }
 
 function drawWebBar(st) {
@@ -1191,18 +1237,163 @@ async function viewPay() {
   const vname = S.meta.violations;
   $('#main').innerHTML = `<div class="bar"><div><h1>Зарплата и премии</h1><p class="sub">Видит только директор. Нарушения снижают только премию (первое нарушение каждого вида за месяц — предупреждение). Оклад не уменьшается.</p></div>
     <input type="month" id="mP" value="${S.month}" style="width:180px"></div>
-    <div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Оклад</th><th class="n">Премия</th><th class="n">Снято с премии</th><th class="n">Нарушения</th><th class="n">Переработка</th><th class="n">Итого</th></tr>
+    <div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Оклад</th><th class="n">Премия</th><th class="n">Снято с премии</th><th class="n">Нарушения</th><th class="n">Переработка</th><th class="n">Итого</th><th class="n">Аванс</th><th class="n">К выплате</th></tr>
     ${d.rows.map((p, i) => `<tr class="click" data-pi="${i}"><td>${ulabel(p)}</td><td class="n">${money(p.salary)}</td><td class="n">${money(p.bonus_after)}<br><span class="sub">из ${money(p.bonus)}</span></td>
       <td class="n">${p.deductions ? `<span class="tag bad">−${money(p.deductions)}</span>` : '0'}</td>
       <td class="n">${Object.entries(p.counts).map(([k, n]) => `${esc(vname[k])}: ${n}`).join('<br>') || '—'}${p.warnings ? `<br><span class="sub">предупреждений: ${p.warnings}</span>` : ''}</td>
-      <td class="n">${p.overtime_min ? hmin(p.overtime_min) + '<br>' + money(p.overtime_pay) : '—'}</td><td class="n"><b>${money(p.total)}</b></td></tr>
-      <tr class="hidden" data-pd="${i}"><td colspan="7" style="background:var(--pan)">${p.violations.length ? p.violations.map(v => `<div class="row" style="padding:3px 0"><span style="min-width:90px">${fd(v.day)}</span><span style="flex:1">${esc(v.title)}${v.minutes ? `, ${v.minutes} мин` : ''} · <span class="sub">${esc(v.note)}</span></span>
+      <td class="n">${p.overtime_min ? hmin(p.overtime_min) + '<br>' + money(p.overtime_pay) : '—'}</td><td class="n"><b>${money(p.total)}</b></td><td class="n">${p.advance ? `<span class="tag warn">−${money(p.advance)}</span>` : '0'}</td><td class="n"><b>${money(p.to_pay)}</b></td></tr>
+      <tr class="hidden" data-pd="${i}"><td colspan="9" style="background:var(--pan)">${p.violations.length ? p.violations.map(v => `<div class="row" style="padding:3px 0"><span style="min-width:90px">${fd(v.day)}</span><span style="flex:1">${esc(v.title)}${v.minutes ? `, ${v.minutes} мин` : ''} · <span class="sub">${esc(v.note)}</span></span>
         ${v.excused ? '<span class="tag">отменено</span>' : v.warning ? '<span class="tag warn">предупреждение</span>' : `<span class="tag bad">−${money(v.amount)}</span>`}
         <button class="btn sm" data-ex="${v.id}" data-v="${v.excused ? 0 : 1}">${v.excused ? 'Вернуть' : 'Отменить (уважительная причина)'}</button></div>`).join('') : '<span class="sub">Нарушений нет</span>'}</td></tr>`).join('')}</table></div>
-    <p class="sub">Суммы снятия: опоздание ${money(d.fines.late)}, просрочка ${money(d.fines.overdue)}, перерыв сверх лимита ${money(d.fines.break)}. Меняются в «Настройках». Нажми на строку, чтобы увидеть нарушения. Перед тем как применять схему, покажите её бухгалтеру: по ТК РК штрафовать из зарплаты нельзя, можно только не доплачивать премию по положению о премировании.</p>`;
+    <p class="sub">Суммы снятия: опоздание ${money(d.fines.late)}, просрочка ${money(d.fines.overdue)}, перерыв сверх лимита ${money(d.fines.break)}. Меняются в «Настройках». Нажми на строку, чтобы увидеть нарушения. «Аванс» — выплаченный за месяц аванс (раздел «Аванс»), он вычитается из итога. Перед тем как применять схему, покажите её бухгалтеру: по ТК РК штрафовать из зарплаты нельзя, можно только не доплачивать премию по положению о премировании.</p>`;
   $('#mP').onchange = e => { S.month = e.target.value || thisMonth(); viewPay(); };
   $$('[data-pi]').forEach(r => r.onclick = () => $(`[data-pd="${r.dataset.pi}"]`).classList.toggle('hidden'));
   $$('[data-ex]').forEach(b => b.onclick = run(async e => { e.stopPropagation(); await api('POST', `/api/violations/${b.dataset.ex}/excuse`, { excused: b.dataset.v === '1' }); viewPay(); }));
+}
+
+// ---------- аванс (перенос из Бугмашины) ----------
+// Сотрудник просит часть зарплаты заранее, директор одобряет и отмечает «Выплачено».
+// Выплаченный аванс вычитается из зарплаты месяца («Зарплата и премии» → «К выплате»).
+const ADV_TAG = { pending: 'warn', approved: '', rejected: 'bad', paid: 'ok', cancelled: '' };
+const weekLabel = w => {
+  if (!w) return '';
+  const a = new Date(w + 'T00:00:00'), b = new Date(a); b.setDate(a.getDate() + 6);
+  const p = x => String(x).padStart(2, '0');
+  return `${p(a.getDate())}.${p(a.getMonth() + 1)}–${p(b.getDate())}.${p(b.getMonth() + 1)}`;
+};
+const advTag = (a, names) => `<span class="tag ${ADV_TAG[a.status] || ''}">${esc(names[a.status] || a.status)}</span>`;
+const advWay = a => a.method === 'kaspi' ? `Kaspi${a.kaspi_phone ? `<br><span class="sub">${esc(a.kaspi_phone)}</span>` : ''}` : 'Наличные';
+
+async function viewMyAdvance() {
+  const d = await api('GET', '/api/advance/me');
+  const st = d.state, color = { green: '', yellow: 'warn', red: 'bad' }[st.status];
+  $('#main').innerHTML = `<div class="bar"><div><h1>Аванс</h1><p class="sub">Попроси часть зарплаты заранее. Решает директор, выплаченный аванс вычитается из зарплаты этого месяца.</p></div></div>
+    <div class="banner ${color}">${st.status === 'green' ? 'Можно попросить аванс.' : esc(st.reason)}${st.limit ? ` Лимит в неделю ${money(st.limit)}, на этой неделе (${weekLabel(st.week)}) уже ${money(st.taken_week)}.` : ''}</div>
+    ${st.can_ask ? `<form id="avF" class="panel" style="display:grid;gap:10px;max-width:520px">
+      <h3>Новая заявка</h3>
+      <label class="f">Сумма, ₸<input type="number" name="amount" min="1" step="1" required></label>
+      <div class="row"><label class="chk"><input type="radio" name="method" value="cash" checked> <span>Наличными</span></label><label class="chk"><input type="radio" name="method" value="kaspi"> <span>Переводом на Kaspi</span></label></div>
+      <label class="f" id="avK" hidden>Номер Kaspi<input type="tel" name="kaspi" placeholder="+7 7__ ___ __ __" maxlength="30"></label>
+      <label class="f">Комментарий<input type="text" name="comment" maxlength="300" placeholder="Необязательно"></label>
+      <label class="chk"><input type="checkbox" name="urgent"> <span>Срочно</span></label>
+      <div class="row"><button class="btn p">Отправить заявку</button></div></form>` : ''}
+    <h3 style="margin-top:16px">Мои заявки</h3>
+    <div class="tablewrap"><table><tr><th>Дата</th><th class="n">Сумма</th><th>Способ</th><th>Комментарий</th><th>Статус</th><th></th></tr>
+    ${d.rows.map(a => `<tr><td>${fdt(a.created_at)}</td><td class="n">${money(a.amount)}</td><td>${advWay(a)}</td><td>${esc(a.comment)}${a.urgent ? ' <span class="tag warn">срочно</span>' : ''}</td>
+      <td>${advTag(a, d.status_names)}${a.status === 'paid' && a.paid_at ? `<br><span class="sub">${fdt(a.paid_at)}</span>` : ''}${a.reason ? `<br><span class="sub">${esc(a.reason)}</span>` : ''}</td>
+      <td class="n">${a.status === 'pending' ? `<button class="btn sm" data-avc="${a.id}">Отменить</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Заявок пока нет</td></tr>'}</table></div>`;
+  const f = $('#avF');
+  if (f) {
+    $$('[name=method]', f).forEach(r => r.onchange = () => { $('#avK').hidden = f.method.value !== 'kaspi'; });
+    f.onsubmit = run(async e => {
+      e.preventDefault();
+      await api('POST', '/api/advance', { amount: +f.amount.value, method: f.method.value, kaspi_phone: f.kaspi.value, comment: f.comment.value, urgent: f.urgent.checked });
+      toast('Заявка отправлена директору'); viewMyAdvance();
+    });
+  }
+  $$('[data-avc]').forEach(b => b.onclick = run(async () => { await api('POST', `/api/advance/${b.dataset.avc}/cancel`); toast('Заявка отменена'); viewMyAdvance(); }));
+}
+
+async function viewAdvances() {
+  const F = S.adv || (S.adv = { tab: 'req', user: '', status: '', month: '', week: '' });
+  const qs = new URLSearchParams(Object.entries({ user: F.user, status: F.status, month: F.month, week: F.week }).filter(([, v]) => v !== ''));
+  const d = await api('GET', '/api/advances?' + qs);
+  const t = d.tiles;
+  setBadge('advances', t.pending_n || 0);
+  const tile = (cls, name, v, sub = '') => `<div class="tile ${cls}"><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
+  const n = k => t[k + '_n'] || 0;
+  const opt = (v, cur, label = v) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(label)}</option>`;
+  const act = a => ({
+    pending: [['approve', 'Одобрить', ''], ['pay', 'Выплачено', 'p'], ['reject', 'Отклонить', 'bad']],
+    approved: [['pay', 'Выплачено', 'p'], ['reject', 'Отклонить', 'bad']],
+    paid: [['unpay', 'Отменить выплату', '']],
+  }[a.status] || []).map(([k, l, c]) => `<button class="btn sm ${c}" data-ava="${a.id}:${k}">${l}</button>`).join(' ');
+  const req = `<form id="avFl" class="row" style="margin:12px 0">
+      <select name="user" style="width:220px"><option value="">Все сотрудники</option>${d.employees.map(e => opt(e.id, F.user, e.name)).join('')}</select>
+      <select name="status" style="width:170px"><option value="">Все статусы</option>${Object.entries(d.status_names).map(([k, v]) => opt(k, F.status, v)).join('')}</select>
+      <select name="month" style="width:170px"><option value="">Все месяцы</option>${d.months.map(m => opt(m, F.month, monthLabel(m))).join('')}</select>
+      <select name="week" style="width:150px"><option value="">Все недели</option>${d.weeks.map(w => opt(w, F.week, weekLabel(w))).join('')}</select>
+      <button type="button" class="btn" id="avReset">Сбросить</button></form>
+    <div class="tablewrap"><table><tr><th>Дата</th><th>Сотрудник</th><th>Неделя</th><th>Месяц</th><th class="n">Сумма</th><th>Способ</th><th>Комментарий</th><th>Статус</th><th></th></tr>
+    ${d.rows.map(a => `<tr><td>${fdt(a.created_at)}</td><td>${esc(a.name)}${a.user_id ? '' : '<br><span class="sub">не сотрудник Qoldau</span>'}</td><td>${weekLabel(a.week)}</td><td>${monthLabel(a.month)}</td>
+      <td class="n"><b>${money(a.amount)}</b></td><td>${advWay(a)}</td><td>${esc(a.comment)}${a.urgent ? ' <span class="tag warn">срочно</span>' : ''}</td>
+      <td>${advTag(a, d.status_names)}${a.decided_by || a.paid_at ? `<br><span class="sub">${a.status === 'paid' ? fdt(a.paid_at) : fdt(a.decided_at)}${a.decided_by ? ' · ' + esc(a.decided_by) : ''}</span>` : ''}${a.reason ? `<br><span class="sub">${esc(a.reason)}</span>` : ''}</td>
+      <td class="n" style="white-space:nowrap">${act(a)}</td></tr>`).join('') || '<tr><td colspan="9" class="sub">Заявок нет</td></tr>'}</table></div>`;
+  const rules = `<div class="panel" style="max-width:640px"><h3>Правила</h3>
+      <ul class="sub" style="margin:6px 0 12px;padding-left:18px"><li>Сотрудник сам пишет сумму и способ: наличными или переводом на Kaspi.</li><li>Пока одна заявка ждёт решения, вторую отправить нельзя.</li>
+      <li>Нельзя попросить больше, чем осталось к выплате за месяц (оклад, премия после снятий, переработка минус уже взятый аванс).</li>
+      <li>«Выплачено» вычитает аванс из зарплаты месяца. «Отменить выплату» возвращает заявку в «Одобрено».</li></ul>
+      <form id="avLim" class="row"><label class="f" style="width:240px">Лимит аванса в неделю, ₸ (0 — без лимита)<input type="number" name="lim" min="0" step="1000" value="${d.week_limit || 0}"></label><button class="btn p">Сохранить</button></form></div>
+    <h3>Сотрудники</h3>
+    <div class="tablewrap"><table><tr><th>Сотрудник</th><th>Должность</th><th>Последняя заявка</th><th class="n">Выплачено за ${monthLabel(d.month)}</th><th>Аванс</th><th></th></tr>
+    ${d.employees.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(S.meta.roles[e.role] || e.role)}</td><td>${e.last ? fdt(e.last) : '—'}</td><td class="n">${money(e.paid_month)}</td>
+      <td>${e.blocked ? `<span class="tag bad">закрыт</span>${e.reason ? `<br><span class="sub">${esc(e.reason)}</span>` : ''}` : '<span class="tag ok">можно</span>'}</td>
+      <td class="n"><button class="btn sm" data-avb="${e.id}" data-on="${e.blocked ? 0 : 1}">${e.blocked ? 'Открыть' : 'Закрыть аванс'}</button></td></tr>`).join('') || '<tr><td colspan="6" class="sub">Сотрудников нет</td></tr>'}</table></div>`;
+  $('#main').innerHTML = `<div class="bar"><div><h1>Аванс сотрудников</h1><p class="sub">Заявки на аванс и правила. Видит только директор.</p></div>
+    <div class="row"><button class="btn" id="avImp">Перенести из Бугмашины</button></div></div>
+    <div class="tiles">${tile(n('pending') ? 'warn' : '', 'Ждут решения', money(t.pending), `${n('pending')} ${plural(n('pending'), 'заявка', 'заявки', 'заявок')}`)}
+      ${tile('', 'Одобрено, не выплачено', money(t.approved), `${n('approved')} ${plural(n('approved'), 'заявка', 'заявки', 'заявок')}`)}
+      ${tile('ok', `Выплачено за неделю ${weekLabel(d.week)}`, money(t.paid_week), `${n('paid_week')} ${plural(n('paid_week'), 'выплата', 'выплаты', 'выплат')}`)}
+      ${tile('ok', `Выплачено за ${monthLabel(d.month)}`, money(t.paid_month), `${n('paid_month')} ${plural(n('paid_month'), 'выплата', 'выплаты', 'выплат')}`)}</div>
+    <div class="tabs" style="margin:12px 0 0;padding:0"><button data-avt="req" class="${F.tab === 'req' ? 'on' : ''}">Заявки</button><button data-avt="rules" class="${F.tab === 'rules' ? 'on' : ''}">Правила и сотрудники</button></div>
+    ${F.tab === 'req' ? req : rules}`;
+  $$('[data-avt]').forEach(b => b.onclick = () => { F.tab = b.dataset.avt; viewAdvances(); });
+  $('#avImp').onclick = importAdvancesDialog;
+  const fl = $('#avFl');
+  if (fl) {
+    $$('select', fl).forEach(s => s.onchange = () => { F[s.name] = s.value; viewAdvances(); });
+    $('#avReset').onclick = () => { Object.assign(F, { user: '', status: '', month: '', week: '' }); viewAdvances(); };
+  }
+  $$('[data-ava]').forEach(b => b.onclick = run(async () => {
+    const [id, action] = b.dataset.ava.split(':');
+    let reason = '';
+    if (action === 'reject') { reason = prompt('Причина отказа (необязательно, сотрудник её увидит):', ''); if (reason === null) return; }
+    if (action === 'unpay' && !confirm('Отменить выплату? Аванс перестанет вычитаться из зарплаты, заявка вернётся в «Одобрено».')) return;
+    await api('POST', `/api/advances/${id}/decide`, { action, reason });
+    toast({ approve: 'Одобрено', pay: 'Отмечено: выплачено', reject: 'Отклонено', unpay: 'Выплата отменена' }[action]);
+    viewAdvances();
+  }));
+  const lim = $('#avLim');
+  if (lim) lim.onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/settings', { adv_week_limit: String(+lim.lim.value || 0) }); toast('Сохранено'); viewAdvances(); });
+  $$('[data-avb]').forEach(b => b.onclick = run(async () => {
+    const on = b.dataset.on === '1';
+    let reason = '';
+    if (on) { reason = prompt('Почему закрыть аванс? Сотрудник увидит эту причину.', ''); if (reason === null) return; }
+    await api('POST', `/api/users/${b.dataset.avb}/advance-block`, { blocked: on, reason });
+    viewAdvances();
+  }));
+}
+
+function importAdvancesDialog() {
+  let file = null;
+  modal(`<h2>Перенос авансов из Бугмашины</h2>
+    <p>Нужна та же выгрузка таблицы <b>app_state</b>, что и для сделок и расходов.</p>
+    <p class="sub">Сначала программа покажет, что будет перенесено, и ничего не запишет. Сотрудники находятся по ФИО. Кого нет в Qoldau, тот останется в истории под своим именем, но в зарплату не попадёт. Повторный перенос не создаёт дублей. Саму Бугмашину перенос не меняет.</p>
+    <div class="row"><label class="btn p upl">Выбрать файл<input type="file" id="bmFile" accept=".csv,.json"></label><span class="sub" id="bmName"></span></div>
+    <div id="bmRes" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    const send = async commit => {
+      const fdata = new FormData(); fdata.append('file', file); if (commit) fdata.append('commit', '1');
+      const r = await fetch('/api/advances/import', { method: 'POST', headers: { 'X-Qoldau': '1' }, body: fdata, credentials: 'same-origin' });
+      const res = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(res.error || 'Не получилось прочитать файл');
+      return res;
+    };
+    $('#bmFile', el).onchange = run(async ev => {
+      file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+      $('#bmName', el).textContent = file.name + ' · читаю…';
+      const r = await send(false).finally(() => { $('#bmName', el).textContent = file.name; });
+      $('#bmRes', el).innerHTML = `<div class="tiles"><div class="tile"><span class="sub">Заявок в файле</span><b>${r.total}</b><span class="sub">выплачено ${money(r.paid)}</span></div>
+        <div class="tile ok"><span class="sub">Новых</span><b>${r.new}</b></div><div class="tile"><span class="sub">Сотрудник найден в Qoldau</span><b>${r.matched}</b></div></div>
+        ${r.unmatched.length ? `<div class="banner warn">Нет в Qoldau (останутся только в истории): ${r.unmatched.map(esc).join(', ')}</div>` : ''}
+        <button class="btn p" id="bmGo" ${r.new ? '' : 'disabled'}>Перенести</button>`;
+      $('#bmGo', el).onclick = run(async () => {
+        $('#bmGo', el).disabled = true;
+        const res = await send(true).catch(err => { $('#bmGo', el).disabled = false; throw err; });
+        close(); toast(`Перенесено заявок: ${res.new}`); viewAdvances();
+      });
+    });
+  });
 }
 
 // ---------- группы вылета ----------
@@ -1878,6 +2069,6 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb };
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb };
 
 boot();

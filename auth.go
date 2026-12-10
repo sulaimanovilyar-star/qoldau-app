@@ -434,10 +434,14 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 		users = append(users, m)
 	}
 	rows.Close()
+	advPending := 0
+	if u.IsDirector() {
+		db.QueryRow(`SELECT COUNT(*) FROM advances WHERE status='pending'`).Scan(&advPending) // значок у «Аванса» в меню
+	}
 	writeJSON(w, map[string]any{
 		"stages": StageNames, "stageRole": StageRole, "roles": RoleNames, "cols": StageCols,
 		"slots": Slots, "checks": Checks, "away": AwayKinds, "violations": ViolationNames,
-		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()},
+		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "adv_pending": advPending,
 		"work":   map[string]string{"start": setting("work_start"), "end": setting("work_end"), "lunch_start": setting("lunch_start"), "lunch_end": setting("lunch_end"), "late_after": setting("late_after")},
 		"limits": map[string]int{"wc": settingInt("limit_wc"), "brk": settingInt("limit_brk"), "dl_docs": settingInt("dl_docs"), "dl_visa": settingInt("dl_visa"), "dl_travel": settingInt("dl_travel")},
 	})

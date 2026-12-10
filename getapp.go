@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -66,4 +67,18 @@ func hAppExe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="Qoldau-`+Version+`.exe"`)
 	w.Header().Set("Cache-Control", "no-store")
 	http.ServeFile(w, r, self)
+}
+
+// hAppSig отдаёт подпись программы, которую отдаёт /qoldau.exe. Подпись остаётся после обновления
+// из «Настроек» (updater.go); отдаём её, только если она подходит к этой программе.
+func hAppSig(w http.ResponseWriter, r *http.Request) {
+	self, err := os.Executable()
+	sig := filepath.Join(updateDir(), "qoldau.new.exe.sig")
+	if err != nil || verifySignature(self, sig) != nil {
+		http.Error(w, "Подписи нет: программу на сервере ставили не обновлением", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeFile(w, r, sig)
 }

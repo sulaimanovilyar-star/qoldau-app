@@ -234,6 +234,27 @@ var schema = []string{
 		edited INTEGER NOT NULL DEFAULT 0)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS expenses_ext ON expenses(ext_id) WHERE ext_id<>''`,
 	`CREATE INDEX IF NOT EXISTS expenses_period ON expenses(period)`,
+	// Аванс сотрудника (перенос из Бугмашины): заявки и решения директора.
+	`CREATE TABLE IF NOT EXISTS advances(
+		id INTEGER PRIMARY KEY,
+		ext_id TEXT NOT NULL DEFAULT '',
+		user_id INTEGER REFERENCES users(id),
+		emp_name TEXT NOT NULL DEFAULT '',
+		amount INTEGER NOT NULL,
+		comment TEXT NOT NULL DEFAULT '',
+		method TEXT NOT NULL DEFAULT 'cash',
+		kaspi_phone TEXT NOT NULL DEFAULT '',
+		urgent INTEGER NOT NULL DEFAULT 0,
+		week TEXT NOT NULL,
+		month TEXT NOT NULL,
+		status TEXT NOT NULL,
+		reason TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL,
+		decided_at TEXT NOT NULL DEFAULT '',
+		decided_by INTEGER,
+		paid_at TEXT NOT NULL DEFAULT '')`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS advances_ext ON advances(ext_id) WHERE ext_id<>''`,
+	`CREATE INDEX IF NOT EXISTS advances_user ON advances(user_id, month)`,
 }
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
@@ -245,6 +266,8 @@ var addColumns = [][3]string{
 	{"students", "city", "TEXT NOT NULL DEFAULT ''"},
 	{"students", "program", "TEXT NOT NULL DEFAULT ''"},
 	{"students", "intake", "TEXT NOT NULL DEFAULT ''"},
+	{"users", "adv_blocked", "INTEGER NOT NULL DEFAULT 0"}, // аванс закрыт директором
+	{"users", "adv_reason", "TEXT NOT NULL DEFAULT ''"},
 }
 
 func addColumn(table, col, def string) error {

@@ -201,6 +201,7 @@
     userDays(uid, from, to).forEach(d => { p.days_worked++; p.overtime_min += d.overtime_min; if (!d.late && isWeekday(d.day)) p.on_time++; });
     p.overtime_pay = Math.round(p.salary / (workdaysInMonth(mt) * 8) * +settings.overtime_coef * p.overtime_min / 60);
     p.total = p.salary + p.bonus_after + p.overtime_pay;
+    p.advance = 0; p.to_pay = p.total;
     p.passed = D.history.filter(h => h.user_id === uid && h.action.startsWith('Готово:') && h.created_at >= from && h.created_at <= to + ' 23:59:59').length;
     return p;
   }
@@ -591,6 +592,11 @@
   route('POST', '/api/expenses/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
   route('GET', '/api/admissions', () => ({ steps: [['prep', 'Подготовка'], ['docs', 'Сбор документов'], ['applied', 'Документы поданы'], ['invited', 'Приглашение'], ['jw202', 'JW202'], ['visa', 'Виза'], ['tickets', 'Билеты и вылет'], ['departed', 'Вылетел'], ['refused', 'Отказ']].map(([key, label]) => ({ key, label, next: '' })), counts: {}, rows: [], kpi: { total: 0, active: 0, enrolled: 0, departed: 0, refused: 0, rate: 0, stale: 0, overdue: 0, nouni: 0, nodocs: 0 }, universities: [], intakes: [], stale_days: 14 }), dir);
   route('POST', '/api/admissions/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  const ADV_NAMES = { pending: 'Ждёт решения', approved: 'Одобрено', rejected: 'Отклонено', paid: 'Выплачено', cancelled: 'Отменена' };
+  route('GET', '/api/advance/me', () => ({ state: { status: 'green', reason: '', blocked: false, week: '', can_ask: true, limit: 0, taken_week: 0 }, rows: [], status_names: ADV_NAMES }));
+  route('POST', '/api/advance', () => fail(400, 'В демо заявки на аванс не сохраняются'));
+  route('GET', '/api/advances', () => ({ rows: [], tiles: {}, week: '', month: new Date().toISOString().slice(0, 7), weeks: [], months: [], employees: [], status_names: ADV_NAMES, week_limit: 0 }), dir);
+  route('POST', '/api/advances/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {

@@ -14,7 +14,7 @@ h1{font-size:22px;margin:0 0 4px}
 h2{font-size:17px;margin:18px 0 8px}
 h3{font-size:15px;margin:0}
 .sub{color:var(--mut);font-size:13px}
-.hidden{display:none!important}
+.hidden,[hidden]{display:none!important}
 
 /* окно программы: меню слева, справа шапка и раздел */
 .shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}

@@ -65,6 +65,12 @@ var auditNames = map[string]string{
 	"DELETE /api/expenses/{id}":                 "Удалил расход",
 	"GET /api/admissions":                       "Смотрел поступление",
 	"POST /api/admissions/import":               "Перенёс поступление из Бугмашины",
+	"POST /api/advance":                         "Попросил аванс",
+	"POST /api/advance/{id}/cancel":             "Отменил заявку на аванс",
+	"GET /api/advances":                         "Смотрел заявки на аванс",
+	"POST /api/advances/import":                 "Перенёс авансы из Бугмашины",
+	"POST /api/advances/{id}/decide":            "Решил по заявке на аванс",
+	"POST /api/users/{id}/advance-block":        "Закрыл или открыл аванс сотруднику",
 	"POST /api/deals/import":                    "Переносил сделки из Бугмашины",
 }
 
@@ -130,6 +136,13 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				if no != "" {
 					dealDetail += " · №" + no
 				}
+			}
+		}
+		if strings.Contains(r.Pattern, "/api/advances/{id}") || strings.Contains(r.Pattern, "/api/advance/{id}") {
+			var n string
+			var a int64
+			if db.QueryRow(`SELECT COALESCE(u.name,x.emp_name),x.amount FROM advances x LEFT JOIN users u ON u.id=x.user_id WHERE x.id=?`, pathID(r)).Scan(&n, &a) == nil {
+				dealDetail = n + " · " + fmtMoney(a)
 			}
 		}
 		if strings.Contains(r.Pattern, "/api/expenses/{id}") {

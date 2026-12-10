@@ -290,6 +290,8 @@ type Pay struct {
 	OvertimeMin int            `json:"overtime_min"`
 	OvertimePay int            `json:"overtime_pay"`
 	Total       int            `json:"total"`
+	Advance     int            `json:"advance"` // выплаченный аванс за месяц
+	ToPay       int            `json:"to_pay"`  // к выплате: итого минус аванс
 	Counts      map[string]int `json:"counts"`
 	Warnings    int            `json:"warnings"`
 	DaysWorked  int            `json:"days_worked"`
@@ -354,6 +356,8 @@ func computePay(uid int64, month string) *Pay {
 		p.OvertimePay = int(math.Round(float64(p.Salary) / hours * settingFloat("overtime_coef") * float64(p.OvertimeMin) / 60))
 	}
 	p.Total = p.Salary + p.BonusAfter + p.OvertimePay
+	p.Advance = advancesPaid(uid, mt.Format("2006-01"))
+	p.ToPay = p.Total - p.Advance
 	db.QueryRow(`SELECT COUNT(*) FROM history WHERE user_id=? AND action LIKE 'Готово:%' AND created_at>=? AND created_at<=?`, uid, from, to+" 23:59:59").Scan(&p.Passed)
 	return p
 }

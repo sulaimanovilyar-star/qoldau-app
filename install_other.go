@@ -24,6 +24,8 @@ func cmdKiosk() {
 
 func cmdKioskSet(on bool) { cmdKiosk() }
 
+func cmdRenewClient() { cmdApp(nil) }
+
 func cmdFind(args []string) {
 	for _, u := range discoverServers(discoverPort, 2*time.Second) {
 		fmt.Println(u)
