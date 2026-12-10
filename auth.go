@@ -180,7 +180,20 @@ func hState(w http.ResponseWriter, r *http.Request) {
 	var n int
 	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='director' AND pass<>''`).Scan(&n)
 	u := sessionUser(r)
-	writeJSON(w, map[string]any{"setup": n == 0, "user": u.Public(), "version": Version, "company": setting("company")})
+	out := map[string]any{"setup": n == 0, "user": u.Public(), "version": Version, "company": setting("company")}
+	if n == 0 {
+		out["director_login"] = directorLogin() // подставить в форму «Первый запуск»
+	}
+	writeJSON(w, out)
+}
+
+// directorLogin: логин директора (после сброса пароля остаётся прежним), для новой базы «director».
+func directorLogin() string {
+	var login string
+	if db.QueryRow(`SELECT login FROM users WHERE role='director' ORDER BY id LIMIT 1`).Scan(&login) != nil || login == "" {
+		return "director"
+	}
+	return login
 }
 
 func validPassword(p string) string {
@@ -200,7 +213,7 @@ func hSetup(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "Запрос отклонён")
 		return
 	}
-	var in struct{ Name, Password string }
+	var in struct{ Name, Login, Password string }
 	if readJSON(r, &in) != nil {
 		fail(w, 400, "Неверные данные")
 		return
@@ -209,6 +222,15 @@ func hSetup(w http.ResponseWriter, r *http.Request) {
 	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='director' AND pass<>''`).Scan(&n)
 	if n > 0 {
 		fail(w, 400, "Директор уже настроен")
+		return
+	}
+	// логин директора можно выбрать свой; не указан — остаётся прежний (по умолчанию «director»)
+	login := strings.ToLower(strings.TrimSpace(in.Login))
+	if login == "" {
+		login = directorLogin()
+	}
+	if !loginRe.MatchString(login) {
+		fail(w, 400, "Логин: от 3 до 30 латинских букв или цифр, без пробелов. Например: director")
 		return
 	}
 	if m := validPassword(in.Password); m != "" {
@@ -220,11 +242,17 @@ func hSetup(w http.ResponseWriter, r *http.Request) {
 		res, _ := db.Exec(`INSERT INTO users(login,name,role,created_at) VALUES('director','Директор','director',?)`, nowS())
 		id, _ = res.LastInsertId()
 	}
+	var taken int
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE login=? AND id<>?`, login, id).Scan(&taken)
+	if taken > 0 {
+		fail(w, 400, "Такой логин уже есть у сотрудника, придумай другой")
+		return
+	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		name = "Директор"
 	}
-	db.Exec(`UPDATE users SET pass=?, name=?, active=1, failed=0, locked_until='' WHERE id=?`, hashPass(in.Password), name, id)
+	db.Exec(`UPDATE users SET login=?, pass=?, name=?, active=1, failed=0, locked_until='' WHERE id=?`, login, hashPass(in.Password), name, id)
 	setSession(w, r, id)
 	writeJSON(w, map[string]any{"ok": true})
 }
@@ -242,7 +270,8 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	var pass, locked, role string
 	var active, failed int
-	err := db.QueryRow(`SELECT id,pass,active,failed,locked_until,role FROM users WHERE login=?`, strings.TrimSpace(in.Login)).Scan(&id, &pass, &active, &failed, &locked, &role)
+	// логины хранятся маленькими буквами: «Slnot» и «slnot» — один и тот же логин
+	err := db.QueryRow(`SELECT id,pass,active,failed,locked_until,role FROM users WHERE login=?`, strings.ToLower(strings.TrimSpace(in.Login))).Scan(&id, &pass, &active, &failed, &locked, &role)
 	if err == nil && role == "pending" && pass != "" && bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) == nil {
 		fail(w, 400, "Учётка ещё не подтверждена. Попроси директора подтвердить её в разделе «Сотрудники».")
 		return

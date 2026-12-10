@@ -102,7 +102,7 @@ async function boot() {
   if (st.error) { $('#app').innerHTML = `<div class="login"><form><div class="logo">Qoldau</div><p class="err">${esc(st.error)}</p></form></div>`; return; }
   // версию запоминаем один раз: это версия кода, который сейчас загружен в браузер
   if (!pageVersion) { pageVersion = st.version || ''; verCheckedAt = Date.now(); }
-  if (st.setup) return renderSetup();
+  if (st.setup) return renderSetup(st);
   if (!st.user) return renderLogin();
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
@@ -155,11 +155,12 @@ function renderRegister() {
   };
 }
 
-function renderSetup() {
+function renderSetup(st) {
   $('#app').innerHTML = `<div class="login"><form id="sf">
     <div class="logo">Первый запуск</div>
-    <p class="sub">Задай пароль директора. Логин директора: <b>director</b>. Пароль запиши и храни в надёжном месте.</p>
+    <p class="sub">Задай логин и пароль директора. Запиши их и храни в надёжном месте.</p>
     <label class="f">Имя директора<input type="text" name="name" placeholder="Например: Ерлан Серикович"></label>
+    <label class="f">Логин директора (латинские буквы и цифры)<input type="text" name="login" required minlength="3" maxlength="30" autocomplete="username" value="${esc((st && st.director_login) || 'director')}"></label>
     <label class="f">Пароль (не короче 6 символов)<input type="password" name="p1" required minlength="6"></label>
     <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="6"></label>
     <div class="err"></div><button class="btn p">Сохранить и войти</button></form></div>`;
@@ -167,7 +168,7 @@ function renderSetup() {
     e.preventDefault();
     const f = new FormData(e.target);
     if (f.get('p1') !== f.get('p2')) { $('.err').textContent = 'Пароли не совпадают'; return; }
-    try { await api('POST', '/api/setup', { name: f.get('name'), password: f.get('p1') }); boot(); }
+    try { await api('POST', '/api/setup', { name: f.get('name'), login: f.get('login'), password: f.get('p1') }); boot(); }
     catch (er) { $('.err').textContent = er.message; }
   };
 }
