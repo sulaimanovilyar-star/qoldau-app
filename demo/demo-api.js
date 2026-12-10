@@ -121,7 +121,7 @@
     const a = openAway(uid); if (!a) return;
     a.end_at = nowS();
     const dur = Math.floor((parseTS(a.end_at) - parseTS(a.start)) / 6e4);
-    if (a.kind === 'wc' && dur > si('limit_wc')) addViol(uid, a.day, 'break', dur - si('limit_wc'), null, '', `Туалет ${dur} мин (лимит ${si('limit_wc')})`);
+    if (a.kind === 'wc' && dur > si('limit_wc')) addViol(uid, a.day, 'break', dur - si('limit_wc'), null, '', `Короткий перерыв ${dur} мин (лимит ${si('limit_wc')})`);
     if (a.kind === 'brk') { const tot = breakMinutes(uid, a.day); if (tot > si('limit_brk')) addViol(uid, a.day, 'break', Math.min(dur, tot - si('limit_brk')), null, '', `Перерывы за день ${tot} мин (лимит ${si('limit_brk')})`); }
   }
   function myStatus(uid) {
@@ -353,7 +353,7 @@
     if (!p.counts.break) good.push('Укладываешься в перерывы'); else work.push('Перерывы сверх лимита: ' + p.counts.break);
     if (p.passed) good.push('Передал дальше студентов: ' + p.passed);
     return { counts: p.counts, warnings: p.warnings, days_worked: p.days_worked, on_time: p.on_time, overtime_min: p.overtime_min, passed: p.passed, violations: p.violations, good, work,
-      rules: [`Рабочий день ${settings.work_start}–${settings.work_end}, обед ${settings.lunch_start}–${settings.lunch_end}`, `Опоздание считается после ${settings.late_after}`, `Туалет до ${si('limit_wc')} мин за раз, перерывы до ${si('limit_brk')} мин в день (кнопка «Отойти»)`, 'Первое нарушение каждого вида за месяц — только предупреждение', 'Нарушения влияют только на премию, оклад не уменьшается', 'Работа после конца дня считается переработкой'] };
+      rules: [`Рабочий день ${settings.work_start}–${settings.work_end}, обед ${settings.lunch_start}–${settings.lunch_end}`, `Опоздание считается после ${settings.late_after}`, `Короткий перерыв до ${si('limit_wc')} мин за раз, обычные перерывы до ${si('limit_brk')} мин в день (кнопка «Отойти»)`, 'Первое нарушение каждого вида за месяц — только предупреждение', 'Нарушения влияют только на премию, оклад не уменьшается', 'Работа после конца дня считается переработкой'] };
   });
 
   route('GET', '/api/users', () => D.users.map(pubUser), dir);

@@ -124,7 +124,7 @@ func checkByKey(k string) *Check {
 }
 
 var AwayKinds = map[string]string{
-	"wc":   "Туалет",
+	"wc":   "Короткий перерыв",
 	"brk":  "Перерыв",
 	"call": "Звонок / встреча с клиентом",
 	"help": "Помогаю коллеге",

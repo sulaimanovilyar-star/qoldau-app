@@ -69,7 +69,7 @@ func closeAway(uid int64, endAt string) {
 	case "wc":
 		lim := settingInt("limit_wc")
 		if dur > lim {
-			addViolation(uid, day, "break", dur-lim, nil, "", fmt.Sprintf("Туалет %d мин (лимит %d)", dur, lim))
+			addViolation(uid, day, "break", dur-lim, nil, "", fmt.Sprintf("Короткий перерыв %d мин (лимит %d)", dur, lim))
 		}
 	case "brk":
 		lim := settingInt("limit_brk")
@@ -421,7 +421,7 @@ func hMyStats(w http.ResponseWriter, r *http.Request, u *User) {
 		"rules": []string{
 			fmt.Sprintf("Рабочий день %s–%s, обед %s–%s", setting("work_start"), setting("work_end"), setting("lunch_start"), setting("lunch_end")),
 			fmt.Sprintf("Опоздание считается после %s", setting("late_after")),
-			fmt.Sprintf("Туалет до %d мин за раз, перерывы до %d мин в день (кнопка «Отойти»)", settingInt("limit_wc"), settingInt("limit_brk")),
+			fmt.Sprintf("Короткий перерыв до %d мин за раз, обычные перерывы до %d мин в день (кнопка «Отойти»)", settingInt("limit_wc"), settingInt("limit_brk")),
 			"Первое нарушение каждого вида за месяц — только предупреждение",
 			"Нарушения влияют только на премию, оклад не уменьшается",
 			"Работа после конца дня считается переработкой",

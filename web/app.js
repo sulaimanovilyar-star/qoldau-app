@@ -687,7 +687,7 @@ async function viewMyTime() {
       <div class="tile"><span class="sub">Переработка за месяц</span><b>${hmin(ot)}</b></div></div>
     <div class="panel"><div class="row">${st.left ? `<span>Ты отметил уход в ${ft(st.left)}.</span><button class="btn" id="tIn">Я снова на работе</button>` : st.came ? `<button class="btn" id="tOut">Ушёл домой (закончить день)</button>` : `<button class="btn p" id="tIn">Я пришёл</button>`}
       ${Object.entries(S.meta.away).map(([k, t]) => `<button class="btn" data-aw="${k}">Отойти: ${esc(t.toLowerCase())}</button>`).join('')}</div>
-      <p class="sub">Туалет до ${S.meta.limits.wc} мин за раз, перерывы до ${S.meta.limits.brk} мин в день. Звонок и помощь коллеге без лимита.</p>
+      <p class="sub">Короткий перерыв до ${S.meta.limits.wc} мин за раз, обычные перерывы до ${S.meta.limits.brk} мин в день. Звонок и помощь коллеге без лимита.</p>
       ${d.aways.length ? `<b>Сегодня отходил(а):</b> ${d.aways.map(a => `${ft(a.start)} ${esc(a.title.toLowerCase())} ${a.minutes} мин`).join(', ')}` : ''}</div>
     <div class="bar"><h2>По дням</h2><input type="month" id="mP" value="${S.month}" style="width:180px"></div>
     <div class="tablewrap"><table><tr><th>День</th><th>Пришёл</th><th>Ушёл</th><th class="n">Отработал</th><th class="n">Перерывы</th><th class="n">Переработка</th></tr>
@@ -795,7 +795,7 @@ async function viewSettings() {
     <form id="setF">
     <div class="panel"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
     <div class="panel"><h3>Сроки этапов</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
-    <div class="panel"><h3>Перерывы и премия</h3><div class="grid2">${f('limit_wc', 'Туалет, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Опоздание: снять с премии, ₸', 'number')}${f('fine_overdue', 'Просрочка: снять с премии, ₸', 'number')}${f('fine_break', 'Перерыв сверх лимита: снять, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
+    <div class="panel"><h3>Перерывы и премия</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Опоздание: снять с премии, ₸', 'number')}${f('fine_overdue', 'Просрочка: снять с премии, ₸', 'number')}${f('fine_break', 'Перерыв сверх лимита: снять, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
     <div class="panel"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}</p>
       <div class="grid2">${f('backup_dir', 'Папка для копий', 'text', 'Лучше другой диск, например D:\\QoldauBackup. Пусто = папка backups рядом с программой.')}${f('backup_keep', 'Хранить копии базы, дней', 'number')}</div>
       <p class="sub">Копия делается сама раз в день после 13:00. Сейчас копии лежат в: ${esc(b.dir)}</p>
