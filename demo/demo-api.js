@@ -773,6 +773,9 @@
   route('POST', '/api/attachments', () => fail(400, 'В демо файлы не загружаются'));
   route('GET', '/api/attachments/{id}', () => fail(404, 'В демо файлы не открываются'));
   route('POST', '/api/comms/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  route('GET', '/api/contracts/templates', () => ({ templates: [], requisites: [], req_missing: [], req_missing_kk: [] }), dir);
+  route('GET', '/api/contracts', () => [], dir);
+  route('POST', '/api/contracts/preview', () => fail(400, 'В демо договоры не составляются'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {
