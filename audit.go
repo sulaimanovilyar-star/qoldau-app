@@ -72,6 +72,17 @@ var auditNames = map[string]string{
 	"POST /api/advances/{id}/decide":            "Решил по заявке на аванс",
 	"POST /api/users/{id}/advance-block":        "Закрыл или открыл аванс сотруднику",
 	"POST /api/deals/import":                    "Переносил сделки из Бугмашины",
+	"GET /api/doclib":                           "Смотрел библиотеку документов",
+	"GET /api/doclib/packs":                     "Смотрел пакеты документов",
+	"GET /api/doclib/log":                       "Смотрел журнал документов",
+	"GET /api/doclib/{id}":                      "Открыл карточку документа",
+	"POST /api/doclib/{id}/status":              "Изменил статус документа",
+	"POST /api/doclib/{id}/dates":               "Изменил сроки документа",
+	"POST /api/doclib/{id}/note":                "Написал комментарий к документу",
+	"POST /api/doclib/{id}/move":                "Переложил документ (студент, тип, название)",
+	"DELETE /api/doclib/{id}":                   "Удалил документ",
+	"POST /api/doclib/import":                   "Переносил документы из Бугмашины",
+	"GET /api/students/{id}/docs.zip":           "Скачал все документы студента (ZIP)",
 }
 
 var timeActs = map[string]string{"in": "Отметил приход", "out": "Отметил уход", "away": "Отошёл", "back": "Вернулся"}
@@ -152,6 +163,16 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				dealDetail = c + " · " + fmtMoney(a) // для расхода sid не нужен: он не про студента
 			}
 		}
+		if strings.Contains(r.Pattern, "/api/doclib/{id}") { // документ библиотеки: до обработчика, после удаления его не найти
+			var s int64
+			var slot, orig string
+			if db.QueryRow(`SELECT student_id,slot,orig_name FROM docs WHERE id=?`, pathID(r)).Scan(&s, &slot, &orig) == nil {
+				dealDetail = slotTitle(slot) + " (" + orig + ")"
+				if s != 0 {
+					dealStudent = &s
+				}
+			}
+		}
 		f(rec, r, u)
 		var sid *int64
 		detail := ""
@@ -170,7 +191,9 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 			var s int64
 			var slot, orig string
 			if db.QueryRow(`SELECT student_id,slot,orig_name FROM docs WHERE id=?`, pathID(r)).Scan(&s, &slot, &orig) == nil {
-				sid = &s
+				if s != 0 { // 0 — документ без студента (библиотека)
+					sid = &s
+				}
 				if sl := slotByKey(slot); sl != nil {
 					detail = sl.Title + " (" + orig + ")"
 				}

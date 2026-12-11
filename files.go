@@ -187,10 +187,13 @@ func hDownload(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 404, "Файл не найден")
 		return
 	}
-	s, err := loadStudent(sid)
-	if err != nil || !canSee(u, s) {
-		fail(w, 404, "Файл не найден")
-		return
+	// документ без студента (из библиотеки) открывает только директор
+	if sid != 0 || !u.IsDirector() {
+		s, err := loadStudent(sid)
+		if err != nil || !canSee(u, s) {
+			fail(w, 404, "Файл не найден")
+			return
+		}
 	}
 	full := filepath.Join(filesDir, filepath.FromSlash(path))
 	if _, err := os.Stat(full); err != nil {
