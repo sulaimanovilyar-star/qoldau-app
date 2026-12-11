@@ -52,7 +52,7 @@ func TestTeachingAccess(t *testing.T) {
 	emp["docs"].no("GET", "/api/teaching", nil)
 	emp["visa"].no("POST", "/api/teaching/students", map[string]any{"name": "Чужой"})
 	// учитель заводит ученика на себя
-	sid := idOf(t1.ok("POST", "/api/teaching/students", map[string]any{"name": "Айгерим Сапарова", "phone": "+77011112233", "teacher_id": 999}))
+	sid := idOf(t1.ok("POST", "/api/teaching/students", map[string]any{"name": "Айгерим Сапарова", "phone": "+77000000011", "teacher_id": 999}))
 	s := studentsOf(teachList(t1, ""))["Айгерим Сапарова"]
 	if s == nil || int64(s["teacher_id"].(float64)) != t1id || s["program"] != "4+1" {
 		t.Fatalf("ученик должен быть у создавшего учителя, программа 4+1: %v", s)
@@ -293,12 +293,12 @@ func TestTeachingReports(t *testing.T) {
 
 func TestTeachingFromDeals(t *testing.T) {
 	dir, _, _, _, t1id, _ := teachTeam(t)
-	dir.ok("POST", "/api/deals", map[string]any{"client": "Ильяс Каримов", "program": "4+1", "date": todayS(), "amount": 900000, "phone": "+77015556677"})
+	dir.ok("POST", "/api/deals", map[string]any{"client": "Ильяс Каримов", "program": "4+1", "date": todayS(), "amount": 900000, "phone": "+77000000016"})
 	dir.ok("POST", "/api/deals", map[string]any{"client": "Мадина Ахмет", "program": "6+6", "date": todayS(), "amount": 900000})
 	db.Exec(`INSERT INTO deals(client,program,date,amount,created_at,updated_at) VALUES('Старый Ученик','4+1','2023-01-10',100,?,?)`, nowS(), nowS())
 	ss := studentsOf(teachList(dir, ""))
 	s := ss["Ильяс Каримов"]
-	if s == nil || s["teacher_id"] != nil || s["deal_id"] == nil || s["phone"] != "+77015556677" || !s["auto"].(bool) {
+	if s == nil || s["teacher_id"] != nil || s["deal_id"] == nil || s["phone"] != "+77000000016" || !s["auto"].(bool) {
 		t.Fatalf("из сделки 4+1 должен появиться ученик без учителя: %v", s)
 	}
 	if ss["Мадина Ахмет"] != nil {

@@ -95,7 +95,7 @@ func hImportTemplate(w http.ResponseWriter, r *http.Request, u *User) {
 		c, _ := excelize.CoordinatesToCellName(i+1, 1)
 		f.SetCellValue(sh, c, h)
 	}
-	ex := []any{"Сериккызы Айдана", "+7 701 123 45 67", "Гульмира", "+7 701 000 00 01", "Ерлан", "+7 701 000 00 02",
+	ex := []any{"Сериккызы Айдана", "+7 700 000 00 13", "Гульмира", "+7 701 000 00 01", "Ерлан", "+7 701 000 00 02",
 		"Пекинский университет", "бакалавр, экономика", "Асель", "Сбор документов", "нет", "да", "", "", "", "", "", 1500000}
 	for i, v := range ex {
 		c, _ := excelize.CoordinatesToCellName(i+1, 2)

@@ -195,7 +195,7 @@ func TestFullChain(t *testing.T) {
 	}
 
 	// --- сбор документов ---
-	r := docs.ok("POST", "/api/students", map[string]any{"name": "Айдана Сериккызы", "phone": "+77011234567", "university": "Пекинский ун-т", "kandas": true})
+	r := docs.ok("POST", "/api/students", map[string]any{"name": "Айдана Сериккызы", "phone": "+77000000013", "university": "Пекинский ун-т", "kandas": true})
 	sid := int64(r["id"].(float64))
 	s := student(docs, sid)
 	if req := s["required"].([]any); len(req) != 15 {

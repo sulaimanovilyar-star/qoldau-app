@@ -46,7 +46,7 @@ func TestAdvanceFlow(t *testing.T) {
 	c.no("POST", "/api/advance", map[string]any{"amount": 0})
 	c.no("POST", "/api/advance", map[string]any{"amount": 1000, "method": "kaspi", "kaspi_phone": "123"})
 	c.no("POST", "/api/advance", map[string]any{"amount": 10_000_000}) // больше, чем зарплата месяца
-	id := num(c.ok("POST", "/api/advance", map[string]any{"amount": 50000, "method": "kaspi", "kaspi_phone": "+7 701 111 22 33", "comment": "на лекарства", "urgent": true})["id"])
+	id := num(c.ok("POST", "/api/advance", map[string]any{"amount": 50000, "method": "kaspi", "kaspi_phone": "+7 700 000 00 11", "comment": "на лекарства", "urgent": true})["id"])
 	// вторая заявка, пока первая ждёт, — нельзя
 	if m := c.no("POST", "/api/advance", map[string]any{"amount": 1000}); m == "" {
 		t.Fatal("вторая заявка прошла")
@@ -59,7 +59,7 @@ func TestAdvanceFlow(t *testing.T) {
 		t.Errorf("плитки: %v", tl)
 	}
 	r := a["rows"].([]any)[0].(map[string]any)
-	if r["name"] != "Сотрудник docs" || r["kaspi_phone"] != "+7 701 111 22 33" || r["urgent"] != true {
+	if r["name"] != "Сотрудник docs" || r["kaspi_phone"] != "+7 700 000 00 11" || r["urgent"] != true {
 		t.Errorf("заявка: %v", r)
 	}
 	dec := func(action string) {
