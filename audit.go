@@ -72,6 +72,25 @@ var auditNames = map[string]string{
 	"POST /api/advances/{id}/decide":            "Решил по заявке на аванс",
 	"POST /api/users/{id}/advance-block":        "Закрыл или открыл аванс сотруднику",
 	"POST /api/deals/import":                    "Переносил сделки из Бугмашины",
+	"POST /api/tasks":                           "Поставил задачу",
+	"PATCH /api/tasks/{id}":                     "Изменил задачу",
+	"POST /api/tasks/{id}/status":               "Изменил статус задачи",
+	"POST /api/tasks/{id}/ack":                  "Подтвердил получение задачи",
+	"POST /api/tasks/{id}/cancel":               "Отменил задачу",
+	"POST /api/tasks/{id}/reopen":               "Вернул задачу в работу",
+	"POST /api/feed":                            "Написал в ленту",
+	"DELETE /api/feed/{id}":                     "Удалил запись в ленте",
+	"POST /api/feed/{id}/comments":              "Прокомментировал запись в ленте",
+	"POST /api/feed/{id}/ack":                   "Ознакомился с объявлением",
+	"POST /api/feed/{id}/pin":                   "Закрепил или открепил объявление",
+	"DELETE /api/feed/comments/{id}":            "Удалил комментарий в ленте",
+	"POST /api/chats/all":                       "Написал в общий чат",
+	"POST /api/chats/dm/{id}":                   "Написал личное сообщение",
+	"GET /api/chats/pair":                       "Смотрел переписку сотрудников",
+	"DELETE /api/messages/{id}":                 "Удалил сообщение",
+	"POST /api/attachments":                     "Прикрепил файл к сообщению или записи",
+	"GET /api/attachments/{id}":                 "Открыл файл из сообщений или ленты",
+	"POST /api/comms/import":                    "Перенёс задачи, ленту и сообщения из Бугмашины",
 }
 
 var timeActs = map[string]string{"in": "Отметил приход", "out": "Отметил уход", "away": "Отошёл", "back": "Вернулся"}
@@ -152,6 +171,21 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				dealDetail = c + " · " + fmtMoney(a) // для расхода sid не нужен: он не про студента
 			}
 		}
+		if strings.HasPrefix(r.Pattern, "POST /api/tasks/{id}") || r.Pattern == "PATCH /api/tasks/{id}" {
+			// задача: название и студент (tasks.go)
+			if db.QueryRow(`SELECT title,student_id FROM tasks WHERE id=?`, pathID(r)).Scan(&dealDetail, &dealStudent) == nil {
+				dealDetail = "«" + trunc(dealDetail, 100) + "»"
+			}
+		}
+		if r.Pattern == "POST /api/chats/dm/{id}" || r.Pattern == "GET /api/chats/pair" {
+			dealDetail = commsAuditDetail(r) // кому написал или чью переписку смотрел (messages.go)
+		}
+		if r.Pattern == "GET /api/attachments/{id}" {
+			db.QueryRow(`SELECT orig_name FROM attachments WHERE id=?`, pathID(r)).Scan(&dealDetail)
+			if r.URL.Query().Get("dl") != "" {
+				action = "Скачал файл из сообщений или ленты"
+			}
+		}
 		f(rec, r, u)
 		var sid *int64
 		detail := ""
@@ -161,6 +195,16 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 		if strings.Contains(r.Pattern, "/api/students/{id}") {
 			id := pathID(r)
 			sid = &id
+		}
+		if r.Pattern == "POST /api/tasks" && rec.code < 400 {
+			// новая задача: название и студент (tasks.go)
+			var t string
+			if db.QueryRow(`SELECT title,student_id FROM tasks WHERE author_id=? AND created_at>=? ORDER BY id DESC LIMIT 1`, u.ID, started).Scan(&t, &sid) == nil {
+				detail = "«" + trunc(t, 100) + "»"
+			}
+		}
+		if r.Pattern == "POST /api/comms/import" && r.FormValue("commit") != "1" {
+			detail = "предпросмотр, ничего не записано" // форму уже разобрал обработчик
 		}
 		if sid != nil && r.Method != "GET" {
 			// подробность берём из истории студента, которую записал сам обработчик

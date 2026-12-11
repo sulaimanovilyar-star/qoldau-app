@@ -69,6 +69,12 @@ func main() {
 		os.Exit(1)
 	}
 	app = strings.Replace(app, old, old+"\n  return window.__demoUpload(sid, slot, file, onProgress);", 1)
+	// задачи, лента и сообщения (web/tasks.js): в демо файлы к ним не загружаются
+	tasks := read(filepath.Join("web", "tasks.js"))
+	if t := "function tkUpload(file, onProgress) {"; strings.Contains(tasks, t) {
+		tasks = strings.Replace(tasks, t, t+"\n  return Promise.reject(new Error('В демо файлы не загружаются'));", 1)
+	}
+	app += "\n" + tasks
 	app += "\nwindow.__demoToast = toast;\n"
 	// просмотр документов: в демо нет pdf.js, документы рисуются образцом страницы с водяным знаком
 	if v := "async function viewDoc(id) {"; strings.Contains(app, v) {

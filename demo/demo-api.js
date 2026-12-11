@@ -597,6 +597,182 @@
   route('POST', '/api/advance', () => fail(400, 'В демо заявки на аванс не сохраняются'));
   route('GET', '/api/advances', () => ({ rows: [], tiles: {}, week: '', month: new Date().toISOString().slice(0, 7), weeks: [], months: [], employees: [], status_names: ADV_NAMES, week_limit: 0 }), dir);
   route('POST', '/api/advances/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  // ---------- задачи, лента и сообщения (как tasks.go, feed.go, messages.go, упрощённо; файлы в демо не загружаются) ----------
+  const TK_ST = { todo: 'Новая', accepted: 'Принята', in_progress: 'В работе', done: 'Выполнена', cancelled: 'Отменена' };
+  const TK_IMP = { low: 'Низкая', normal: 'Обычная', high: 'Высокая', critical: 'Критическая' };
+  const C = { tasks: [], log: [], posts: [], comments: [], likes: [], acks: [], msgs: [], chatRead: {}, seeded: false };
+  const minS = () => nowS().slice(0, 16);
+  const cUsers = () => D.users.filter(u => u.active && u.role !== 'pending').map(u => ({ id: u.id, label: label(u.id), role: u.role, me: u.id === me.id, ...(isDir(me) ? { name: u.name } : {}) }));
+  function cSeed() {
+    if (C.seeded) return; C.seeded = true;
+    const dirU = D.users.find(u => u.role === 'director'), by = r => (D.users.find(u => u.role === r) || {}).id;
+    if (!dirU) return;
+    const ago = (d, h) => { const x = addDays(now(), -d); x.setHours(h, 0, 0, 0); return tstr(x).slice(0, 16); };
+    const st = D.students.find(s => s.stage === 1);
+    C.tasks.push({ id: id(), title: 'Проверить перевод аттестата', body: 'Перевод пришёл от переводчика, проверь даты и печать.', importance: 'high', status: 'todo', author_id: dirU.id, assignee_id: by('apply'), student_id: st ? st.id : null, due: ago(1, 18), seen_at: '', started_at: '', done_at: '', result: '', cancelled_at: '', created_at: ago(3, 10) + ':00', updated_at: ago(3, 10) + ':00' });
+    C.tasks.push({ id: id(), title: 'Позвонить в посольство по записи', body: '', importance: 'normal', status: 'in_progress', author_id: dirU.id, assignee_id: by('visa'), student_id: null, due: tstr(addDays(now(), 2)).slice(0, 10) + ' 19:00', seen_at: ago(1, 11), started_at: ago(1, 12), done_at: '', result: '', cancelled_at: '', created_at: ago(1, 10) + ':00', updated_at: ago(1, 12) + ':00' });
+    C.posts.push({ id: id(), kind: 'post', author_id: dirU.id, body: 'С понедельника приходим к 9:30: начинается приём документов на осенний набор.', important: true, pinned: true, mentions: [], student_id: null, repost_of: null, created_at: ago(2, 9) + ':00' });
+    C.posts.push({ id: id(), kind: 'post', author_id: by('docs'), body: 'Кто знает, сколько сейчас делают апостиль в ЦОНе?', important: false, pinned: false, mentions: [], student_id: null, repost_of: null, created_at: ago(1, 15) + ':00' });
+    C.msgs.push({ id: id(), room: 'all', sender_id: by('docs'), recipient_id: null, body: 'Всем доброе утро!', important: false, read_at: '', created_at: ago(0, 9) + ':05', deleted_at: '', deleted_by: null });
+    C.msgs.push({ id: id(), room: 'dm', sender_id: dirU.id, recipient_id: by('apply'), body: 'Аружан, по Пекинскому университету есть новости?', important: false, read_at: '', created_at: ago(0, 10) + ':12', deleted_at: '', deleted_by: null });
+  }
+  const tkOut = t => {
+    const s = t.student_id ? D.students.find(x => x.id === t.student_id) : null, open = t.status !== 'done' && t.status !== 'cancelled';
+    return { ...t, author: label(t.author_id), assignee: label(t.assignee_id), student: s ? s.name : '', student_stage: s ? (META.stages[s.stage] || '') : '', can_open: !!s, client: '',
+      open, overdue: open && !!t.due && t.due < minS(), mine: t.assignee_id === me.id, manage: t.author_id === me.id || isDir(me), imported: false };
+  };
+  const tkVisible = t => isDir(me) || t.author_id === me.id || t.assignee_id === me.id;
+  const tkFor = tid => { cSeed(); const t = C.tasks.find(x => x.id === tid); if (!t || !tkVisible(t)) fail(404, 'Задача не найдена'); return t; };
+  const tkLog = (t, text) => { C.log.push({ task_id: t.id, user_id: me.id, text, at: nowS() }); t.updated_at = nowS(); };
+  function tkCounts() {
+    cSeed();
+    const l = C.tasks.map(tkOut), mine = l.filter(t => t.mine && t.open), given = l.filter(t => t.author_id === me.id && t.assignee_id !== me.id && t.open);
+    const c = { mine_open: mine.length, mine_new: mine.filter(t => !t.seen_at).length, mine_overdue: mine.filter(t => t.overdue).length, given_open: given.length, given_overdue: given.filter(t => t.overdue).length, all_overdue: isDir(me) ? l.filter(t => t.overdue).length : 0 };
+    c.badge = isDir(me) ? c.all_overdue + mine.filter(t => !t.seen_at && !t.overdue).length : c.mine_new + c.mine_overdue;
+    return c;
+  }
+  const tkDueIn = v => { v = String(v || '').trim(); if (!v) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v + ' ' + settings.work_end; if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(v)) fail(400, 'Неверный срок'); return v; };
+  route('GET', '/api/tasks', q => {
+    cSeed();
+    const box = q.get('box') || 'mine', sid = +q.get('student') || 0;
+    if ((box === 'all' || box === 'overdue') && !isDir(me)) fail(403, 'Это доступно только директору');
+    let l = C.tasks.filter(tkVisible).map(tkOut);
+    if (sid) l = l.filter(t => t.student_id === sid);
+    else if (box === 'mine') l = l.filter(t => t.mine);
+    else if (box === 'given') l = l.filter(t => t.author_id === me.id && t.assignee_id !== me.id);
+    else if (box === 'overdue') l = l.filter(t => t.overdue);
+    l.sort((a, b) => (b.open - a.open) || (a.due || '9').localeCompare(b.due || '9'));
+    return sid ? { rows: l } : { box, rows: l, counts: tkCounts(), statuses: TK_ST, importances: TK_IMP, users: cUsers() };
+  });
+  route('POST', '/api/tasks', (q, b) => {
+    cSeed();
+    const title = String(b.title || '').trim(); if (!title) fail(400, 'Напиши, что нужно сделать');
+    const a = user(+b.assignee_id); if (!a || !a.active || a.role === 'pending') fail(400, 'Выбери, кому поручить');
+    if (!TK_IMP[b.importance || 'normal']) fail(400, 'Неверная важность');
+    const t = { id: id(), title: title.slice(0, 300), body: String(b.body || '').slice(0, 5000), importance: b.importance || 'normal', status: 'todo', author_id: me.id, assignee_id: a.id, student_id: +b.student_id || null,
+      due: tkDueIn(b.due), seen_at: a.id === me.id ? nowS() : '', started_at: '', done_at: '', result: '', cancelled_at: '', created_at: nowS(), updated_at: nowS() };
+    C.tasks.push(t); tkLog(t, 'Поставил задачу для ' + label(a.id));
+    if (t.student_id) hist(t.student_id, me.id, `Поставил задачу «${t.title}» для ${label(a.id)}`);
+    return { id: t.id };
+  });
+  route('POST', '/api/tasks/seen', () => { cSeed(); C.tasks.forEach(t => { if (t.assignee_id === me.id && !t.seen_at && (t.importance === 'low' || t.importance === 'normal')) t.seen_at = nowS(); }); return { ok: true }; });
+  route('GET', '/api/tasks/{id}', (q, b, p) => { const t = tkFor(+p.id); return { ...tkOut(t), log: C.log.filter(l => l.task_id === t.id).map(l => ({ at: l.at, who: label(l.user_id), text: l.text })) }; });
+  route('PATCH', '/api/tasks/{id}', (q, b, p) => {
+    const t = tkFor(+p.id), o = tkOut(t);
+    if (!o.manage || !o.open) fail(403, 'Менять задачу может тот, кто её поставил, или директор');
+    if (b.title !== undefined) { const v = String(b.title).trim(); if (!v) fail(400, 'Напиши, что нужно сделать'); t.title = v.slice(0, 300); }
+    if (b.body !== undefined) t.body = String(b.body).slice(0, 5000);
+    if (b.importance && TK_IMP[b.importance]) t.importance = b.importance;
+    if (b.due !== undefined) t.due = tkDueIn(b.due);
+    if (b.student_id !== undefined) t.student_id = +b.student_id || null;
+    if (b.assignee_id && +b.assignee_id !== t.assignee_id) { t.assignee_id = +b.assignee_id; t.status = 'todo'; t.seen_at = ''; t.started_at = ''; }
+    tkLog(t, 'Изменил задачу'); return { ok: true };
+  });
+  route('POST', '/api/tasks/{id}/{act}', (q, b, p) => {
+    const t = tkFor(+p.id), o = tkOut(t);
+    if (p.act === 'status' || p.act === 'ack') {
+      if (!o.mine) fail(403, 'Статус меняет исполнитель');
+      if (p.act === 'ack') { t.seen_at = t.seen_at || nowS(); tkLog(t, 'Подтвердил получение'); return { ok: true }; }
+      const ok = { todo: ['accepted', 'in_progress', 'done'], accepted: ['in_progress', 'done'], in_progress: ['done'] }[t.status] || [];
+      if (!ok.includes(b.status)) fail(400, 'Так статус поменять нельзя');
+      t.status = b.status; t.seen_at = t.seen_at || nowS();
+      if (b.status === 'in_progress') t.started_at = nowS();
+      if (b.status === 'done') { t.done_at = nowS(); t.result = String(b.result || '').slice(0, 3000); if (t.student_id) hist(t.student_id, me.id, `Выполнена задача «${t.title}»${t.result ? ': ' + t.result : ''}`); }
+      tkLog(t, TK_ST[b.status] + (t.result && b.status === 'done' ? ': ' + t.result : '')); return { ok: true, status: t.status };
+    }
+    if (!o.manage) fail(403, 'Это может тот, кто поставил задачу, или директор');
+    if (p.act === 'cancel') { if (!o.open) fail(400, 'Задача уже закрыта'); t.status = 'cancelled'; t.cancelled_at = nowS(); tkLog(t, 'Отменил задачу' + (b.reason ? ': ' + b.reason : '')); return { ok: true }; }
+    if (p.act === 'reopen') { if (o.open) fail(400, 'Задача и так открыта'); t.status = 'todo'; t.seen_at = ''; t.done_at = ''; t.cancelled_at = ''; if (b.clear_result) t.result = ''; tkLog(t, 'Вернул в работу' + (b.reason ? ': ' + b.reason : '')); return { ok: true }; }
+    fail(404, 'Нет такого действия');
+  });
+  // лента
+  const feOut = p => {
+    const s = p.student_id ? D.students.find(x => x.id === p.student_id) : null, lk = C.likes.filter(l => l.post_id === p.id);
+    const others = D.users.filter(u => u.active && u.role !== 'pending' && u.id !== p.author_id), acked = C.acks.filter(a => a.post_id === p.id).map(a => a.user_id);
+    const rp = p.repost_of ? C.posts.find(x => x.id === p.repost_of) : null;
+    return { id: p.id, kind: p.kind, author_id: p.author_id, author: p.author_id ? label(p.author_id) : '', body: p.body, important: p.important, pinned: p.pinned, mentions: p.mentions.map(i => ({ id: i, label: label(i) })),
+      student_id: p.student_id, student: s ? s.name : '', can_open: !!s, created_at: p.created_at, likes: lk.length, liked: lk.some(l => l.user_id === me.id), liked_by: lk.map(l => label(l.user_id)),
+      repost: p.repost_of ? (rp ? { ...feOut(rp), comments: [] } : { body: 'Исходная запись удалена', mentions: [], files: [], comments: [], liked_by: [] }) : undefined,
+      comments: C.comments.filter(c => c.post_id === p.id).map(c => ({ id: c.id, parent_id: c.parent_id, author_id: c.author_id, author: label(c.author_id), body: c.body, mentions: c.mentions.map(i => ({ id: i, label: label(i) })), created_at: c.created_at, can_delete: isDir(me) || c.author_id === me.id })),
+      files: [], acked: acked.includes(me.id), ...(isDir(me) && p.important ? { ack_yes: others.filter(u => acked.includes(u.id)).map(u => label(u.id)), ack_no: others.filter(u => !acked.includes(u.id)).map(u => label(u.id)) } : {}),
+      can_delete: isDir(me) || (p.kind === 'post' && p.author_id === me.id), imported: false, limited: false };
+  };
+  const feFor = pid => { cSeed(); const p = C.posts.find(x => x.id === pid); if (!p) fail(404, 'Запись не найдена'); return p; };
+  route('GET', '/api/feed', q => {
+    cSeed();
+    const k = q.get('kind') || 'all';
+    let l = C.posts.slice().sort((a, b) => b.id - a.id);
+    if (k === 'important') l = l.filter(p => p.important); else if (k === 'post' || k === 'event') l = l.filter(p => p.kind === k);
+    else if (k === 'mine') l = l.filter(p => p.author_id === me.id || p.mentions.includes(me.id));
+    return { pinned: l.filter(p => p.pinned).map(feOut), rows: l.filter(p => !p.pinned).map(feOut), more: false, users: cUsers() };
+  });
+  route('POST', '/api/feed', (q, b) => {
+    cSeed();
+    if ((b.files || []).length) fail(400, 'В демо файлы не прикрепляются');
+    const body = String(b.body || '').trim(); if (!body && !b.repost_of) fail(400, 'Напиши текст');
+    C.posts.push({ id: id(), kind: 'post', author_id: me.id, body: body.slice(0, 5000), important: isDir(me) && !!b.important, pinned: isDir(me) && !!b.pinned, mentions: (b.mentions || []).map(Number), student_id: null, repost_of: +b.repost_of || null, created_at: nowS() });
+    return { ok: true };
+  });
+  route('DELETE', '/api/feed/{id}', (q, b, p) => { const x = feFor(+p.id); if (!feOut(x).can_delete) fail(403, 'Удалить может автор или директор'); C.posts = C.posts.filter(y => y !== x); return { ok: true }; });
+  route('POST', '/api/feed/{id}/{act}', (q, b, p) => {
+    const x = feFor(+p.id);
+    if (p.act === 'like') { const i = C.likes.findIndex(l => l.post_id === x.id && l.user_id === me.id); if (i >= 0) C.likes.splice(i, 1); else C.likes.push({ post_id: x.id, user_id: me.id }); return { ok: true }; }
+    if (p.act === 'comments') { const t = String(b.body || '').trim(); if (!t) fail(400, 'Пустой комментарий'); C.comments.push({ id: id(), post_id: x.id, parent_id: +b.parent_id || null, author_id: me.id, body: t.slice(0, 3000), mentions: (b.mentions || []).map(Number), created_at: nowS() }); return { ok: true }; }
+    if (p.act === 'ack') { if (!C.acks.some(a => a.post_id === x.id && a.user_id === me.id)) C.acks.push({ post_id: x.id, user_id: me.id }); return { ok: true }; }
+    if (p.act === 'pin') { if (!isDir(me)) fail(403, 'Это доступно только директору'); if (b.pinned !== undefined) x.pinned = !!b.pinned; if (b.important !== undefined) x.important = !!b.important; return { ok: true }; }
+    fail(404, 'Нет такого действия');
+  });
+  route('DELETE', '/api/feed/comments/{id}', (q, b, p) => { const c = C.comments.find(x => x.id === +p.id); if (!c) fail(404, 'Комментарий не найден'); if (!isDir(me) && c.author_id !== me.id) fail(403, 'Удалить может автор или директор'); C.comments = C.comments.filter(x => x !== c); return { ok: true }; });
+  // сообщения и общий чат
+  const msOut = m => ({ id: m.id, room: m.room, sender_id: m.sender_id, sender: label(m.sender_id), recipient_id: m.recipient_id, recipient: m.recipient_id ? label(m.recipient_id) : '', body: m.deleted_at ? '' : m.body, important: m.important, read_at: m.read_at, created_at: m.created_at,
+    deleted: !!m.deleted_at, deleted_by: m.deleted_by ? label(m.deleted_by) : '', mine: m.sender_id === me.id, can_delete: !m.deleted_at && (isDir(me) || (m.sender_id === me.id && Date.now() - parseTS(m.created_at) < 15 * 60000)), imported: false, files: [] });
+  const msLast = m => m ? (m.deleted_at ? 'Сообщение удалено' : m.body.slice(0, 80)) : '';
+  const msAllUnread = () => C.msgs.filter(m => m.room === 'all' && m.sender_id !== me.id && m.id > (C.chatRead[me.id] || 0)).length;
+  const msDmUnread = () => C.msgs.filter(m => m.room === 'dm' && m.recipient_id === me.id && !m.read_at && !m.deleted_at).length;
+  route('GET', '/api/chats', () => {
+    cSeed();
+    const contacts = D.users.filter(u => u.active && u.role !== 'pending' && u.id !== me.id).map(u => {
+      const l = C.msgs.filter(m => m.room === 'dm' && ((m.sender_id === me.id && m.recipient_id === u.id) || (m.sender_id === u.id && m.recipient_id === me.id))), last = l[l.length - 1];
+      return { id: u.id, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}), role: u.role, unread: l.filter(m => m.recipient_id === me.id && !m.read_at && !m.deleted_at).length, last_at: last ? last.created_at : '', last_text: msLast(last) };
+    });
+    const la = C.msgs.filter(m => m.room === 'all').pop();
+    const out = { me: me.id, contacts, all: { unread: msAllUnread(), ...(la ? { last_at: la.created_at, last_text: label(la.sender_id) + ': ' + msLast(la) } : {}) } };
+    if (isDir(me)) {
+      const pairs = {};
+      C.msgs.filter(m => m.room === 'dm' && m.sender_id !== me.id && m.recipient_id !== me.id).forEach(m => { const [a, b2] = [m.sender_id, m.recipient_id].sort((x, y) => x - y), k = a + '|' + b2; pairs[k] = pairs[k] || { a: String(a), b: String(b2), a_label: label(a), b_label: label(b2), count: 0, last_at: '' }; pairs[k].count++; pairs[k].last_at = m.created_at; });
+      out.pairs = Object.values(pairs);
+    }
+    return out;
+  });
+  const msSend = (room, to, b) => {
+    if ((b.files || []).length) fail(400, 'В демо файлы не прикрепляются');
+    const body = String(b.body || '').trim(); if (!body) fail(400, 'Пустое сообщение');
+    C.msgs.push({ id: id(), room, sender_id: me.id, recipient_id: to, body: body.slice(0, 5000), important: isDir(me) && !!b.important, read_at: '', created_at: nowS(), deleted_at: '', deleted_by: null });
+    return { ok: true };
+  };
+  route('GET', '/api/chats/all', () => { cSeed(); const l = C.msgs.filter(m => m.room === 'all'); C.chatRead[me.id] = l.length ? l[l.length - 1].id : 0; return { rows: l.map(msOut), more: false }; });
+  route('POST', '/api/chats/all', (q, b) => { cSeed(); return msSend('all', null, b); });
+  route('GET', '/api/chats/dm/{id}', (q, b, p) => {
+    cSeed(); const peer = +p.id;
+    const l = C.msgs.filter(m => m.room === 'dm' && ((m.sender_id === me.id && m.recipient_id === peer) || (m.sender_id === peer && m.recipient_id === me.id)));
+    l.forEach(m => { if (m.recipient_id === me.id && !m.read_at) m.read_at = nowS(); });
+    return { rows: l.map(msOut), more: false };
+  });
+  route('POST', '/api/chats/dm/{id}', (q, b, p) => { cSeed(); const u = user(+p.id); if (!u || !u.active || u.id === me.id) fail(400, 'Нельзя написать этому человеку'); return msSend('dm', u.id, b); });
+  route('GET', '/api/chats/pair', q => { cSeed(); const a = +q.get('a'), b2 = +q.get('b'); return { rows: C.msgs.filter(m => m.room === 'dm' && ((m.sender_id === a && m.recipient_id === b2) || (m.sender_id === b2 && m.recipient_id === a))).map(msOut), more: false }; }, dir);
+  route('DELETE', '/api/messages/{id}', (q, b, p) => {
+    cSeed(); const m = C.msgs.find(x => x.id === +p.id);
+    if (!m || (m.room === 'dm' && !isDir(me) && m.sender_id !== me.id && m.recipient_id !== me.id)) fail(404, 'Сообщение не найдено');
+    if (!msOut(m).can_delete) fail(403, 'Удалить можно своё сообщение в первые 15 минут, директор — любое');
+    m.deleted_at = nowS(); m.deleted_by = me.id; m.body = ''; return { ok: true };
+  });
+  route('GET', '/api/inbox', () => {
+    cSeed();
+    return { tasks: tkCounts(), msg_unread: msDmUnread() + msAllUnread(), dm_unread: msDmUnread(), chat_unread: msAllUnread(), feed_new: 0, tl: 0, ml: 0, fp: 0, fc: 0, task_events: [], msg_events: [], feed_events: [] };
+  });
+  route('POST', '/api/attachments', () => fail(400, 'В демо файлы не загружаются'));
+  route('GET', '/api/attachments/{id}', () => fail(404, 'В демо файлы не открываются'));
+  route('POST', '/api/comms/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {

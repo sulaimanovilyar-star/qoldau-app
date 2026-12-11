@@ -801,10 +801,12 @@ func hDone(w http.ResponseWriter, r *http.Request, u *User) {
 	next := s.Stage + 1
 	owner := pickOwner(next)
 	from := StageNames[s.Stage]
+	fromStage, fromOwner := s.Stage, s.OwnerID
 	if err := moveTo(s, next, 0, owner, u.ID, fmt.Sprintf("Готово: «%s» → «%s», передан: %s", from, StageNames[next], userLabel(owner))); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
+	feedStageEvent(s.ID, fromStage, next, fromOwner, owner, u.ID) // событие в ленте (feed.go)
 	writeJSON(w, map[string]any{"ok": true, "to": userLabel(owner)})
 }
 
@@ -896,7 +898,9 @@ func hReturnResolve(w http.ResponseWriter, r *http.Request, u *User) {
 		if len(StageCols[toStage]) > 1 {
 			sub = 1
 		}
+		fromStage, fromOwner := s.Stage, s.OwnerID
 		moveTo(s, toStage, sub, &to, u.ID, fmt.Sprintf("Возврат принят: студент снова у %s (этап «%s»)", userLabel(&to), StageNames[toStage]))
+		feedStageEvent(s.ID, fromStage, toStage, fromOwner, &to, u.ID) // событие в ленте (feed.go)
 	default:
 		fail(w, 403, "Нет прав")
 		return
@@ -983,7 +987,9 @@ func hMove(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		addHistory(s.ID, u.ID, "Директор изменил: ответственный "+userLabel(in.OwnerID))
 	} else {
+		fromStage, fromOwner := s.Stage, s.OwnerID
 		moveTo(s, in.Stage, in.Sub, in.OwnerID, u.ID, fmt.Sprintf("Директор перевёл на этап «%s», ответственный %s", StageNames[in.Stage], userLabel(in.OwnerID)))
+		feedStageEvent(s.ID, fromStage, in.Stage, fromOwner, in.OwnerID, u.ID) // событие в ленте (feed.go)
 	}
 	if in.Stage == StDocs && in.OwnerID != nil {
 		db.Exec(`UPDATE students SET collector_id=? WHERE id=?`, *in.OwnerID, s.ID)
