@@ -598,6 +598,55 @@
   route('GET', '/api/advances', () => ({ rows: [], tiles: {}, week: '', month: new Date().toISOString().slice(0, 7), weeks: [], months: [], employees: [], status_names: ADV_NAMES, week_limit: 0 }), dir);
   route('POST', '/api/advances/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
 
+  // ---------- библиотека документов (как doclib.go, только просмотр) ----------
+  const DL_META = () => ({ statuses: [['', 'Загружен'], ['review', 'На проверке'], ['accepted', 'Принят'], ['needs_fix', 'Нужно исправить'], ['rejected', 'Отклонён']].map(([key, title]) => ({ key, title })),
+    groups: [['adm', 'Поступление'], ['visa', 'Приглашение и виза'], ['travel', 'Билеты'], ['money', 'Финансы'], ['other', 'Прочее']].map(([key, title]) => ({ key, title })),
+    slots: META.slots.map(s => ({ key: s.key, title: s.title })), packs: [{ key: 'china', title: 'Китай' }, { key: 'turkey', title: 'Турция' }] });
+  const dlGroup = k => { const sl = META.slots.find(x => x.key === k); return !sl ? 'other' : sl.stage === 0 ? 'adm' : sl.stage === 3 ? 'travel' : 'visa'; };
+  const dlDocs = () => {
+    const lb = labels();
+    return D.docs.map(d => { const s = D.students.find(x => x.id === d.student_id); return { d, s }; }).filter(({ s }) => s && canSee(me, s)).map(({ d, s }) => {
+      const sl = META.slots.find(x => x.key === d.slot);
+      const cur = !D.docs.some(x => x.student_id === d.student_id && x.slot === d.slot && x.version > d.version);
+      return { id: d.id, student_id: s.id, student: s.name, archived: s.archived, slot: d.slot, slot_title: sl ? sl.title : d.slot, group: dlGroup(d.slot), version: d.version, current: cur,
+        name: d.name, title: '', size: d.size, mime: mimeOf(d.name), by: lb[d.by], at: d.at, status: '', status_note: '', checked: '', checked_at: '', issued: '', expires: '', until: '', exp: '', dup: false };
+    }).sort((a, b) => a.at < b.at ? 1 : -1);
+  };
+  route('GET', '/api/doclib', q => {
+    let L = dlDocs();
+    const all = L.filter(x => x.current);
+    if (q.get('all') !== '1') L = L.filter(x => x.current);
+    ['slot', 'group'].forEach(k => { if (q.get(k)) L = L.filter(x => x[k] === q.get(k)); });
+    if (q.get('owner') && q.get('owner') !== 'none') L = L.filter(x => x.student_id === +q.get('owner'));
+    if (q.get('owner') === 'none' || ['needs_fix', 'rejected', 'accepted', 'review'].includes(q.get('status')) || q.get('exp') || q.get('dup')) L = [];
+    const qq = (q.get('q') || '').trim().toLowerCase();
+    if (qq) L = L.filter(x => (x.student + ' ' + x.name + ' ' + x.slot_title).toLowerCase().includes(qq));
+    const off = +q.get('offset') || 0;
+    return { rows: L.slice(off, off + 100), total: L.length, offset: off, meta: DL_META(), understood: { q: qq },
+      counts: { total: all.length, check: all.length, needs_fix: 0, rejected: 0, expired: 0, soon: 0, none: 0, dup: 0 } };
+  });
+  route('GET', '/api/doclib/packs', () => {
+    const docs = dlDocs().filter(x => x.current);
+    const rows = D.students.filter(s => !s.archived && canSee(me, s)).map(s => {
+      const need = [...requiredSlots(s, 0), 'adm', 'jw'], have = need.filter(k => docs.some(d => d.student_id === s.id && d.slot === k));
+      return { id: s.id, name: s.name, stage: META.stages[s.stage], owner: label(s.owner_id), archived: false, pack: 'china', need: need.length, have: have.length, accepted: 0, fix: 0, expired: 0, soon: 0,
+        missing: need.filter(k => !have.includes(k)).map(k => META.slots.find(x => x.key === k).title), ready: false };
+    });
+    return { rows, meta: DL_META(), counts: { all: rows.length, incomplete: rows.filter(r => r.have < r.need).length, fix: 0, expired: 0, soon: 0, ready: 0 } };
+  });
+  route('GET', '/api/doclib/log', q => {
+    const doc = +q.get('doc') || 0;
+    const rows = dlDocs().filter(x => !doc || x.id === doc).map(x => ({ at: x.at, who: x.by, action: 'загрузил', detail: 'версия ' + x.version, doc_id: x.id, doc: x.slot_title + ' · ' + x.name, student_id: x.student_id, student: x.student }));
+    const off = +q.get('offset') || 0;
+    return { rows: rows.slice(off, off + 200), total: rows.length, offset: off };
+  });
+  route('GET', '/api/doclib/{id}', (q, b, p) => {
+    const d = dlDocs().find(x => x.id === +p.id); if (!d) fail(404, 'Документ не найден');
+    return { doc: d, versions: dlDocs().filter(x => x.student_id === d.student_id && x.slot === d.slot).sort((a, b) => b.version - a.version), meta: DL_META(), can_status: false, can_dates: false, can_move: false, self: false };
+  });
+  ['status', 'dates', 'note', 'move'].forEach(a => route('POST', '/api/doclib/{id}/' + a, () => fail(400, 'В демо статусы, сроки и комментарии к документам не сохраняются')));
+  route('POST', '/api/doclib/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {
     let L = D.audit.slice();

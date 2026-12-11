@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -70,6 +71,12 @@ func main() {
 	}
 	app = strings.Replace(app, old, old+"\n  return window.__demoUpload(sid, slot, file, onProgress);", 1)
 	app += "\nwindow.__demoToast = toast;\n"
+	// остальные скрипты разделов (подключены в web/index.html после app.js)
+	for _, m := range regexp.MustCompile(`<script src="([a-z0-9_-]+\.js)"></script>`).FindAllStringSubmatch(read(filepath.Join("web", "index.html")), -1) {
+		if m[1] != "app.js" {
+			app += "\n" + read(filepath.Join("web", m[1]))
+		}
+	}
 	// просмотр документов: в демо нет pdf.js, документы рисуются образцом страницы с водяным знаком
 	if v := "async function viewDoc(id) {"; strings.Contains(app, v) {
 		app = strings.Replace(app, v, v+"\n  if (window.__demoViewDoc) return window.__demoViewDoc(id);", 1)

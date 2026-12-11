@@ -616,9 +616,9 @@ func hDocLibImport(w http.ResponseWriter, r *http.Request, u *User) {
 			os.Remove(full)
 			written = written[:len(written)-1]
 			rep.Dups++
-			why := "в Бугмашине этот же файл был загружен ещё раз (" + p.rec.File + "), повторно не перенесён"
+			why := "этот же файл был загружен ещё раз (" + p.rec.File + "), второй раз не перенесён"
 			if size == 0 {
-				why = "в Бугмашине файл пустой (" + p.rec.File + "), не перенесён"
+				why = "файл пустой (" + p.rec.File + "), не перенесён"
 			}
 			if _, err := tx.Exec(`INSERT OR IGNORE INTO doc_log(doc_id,student_id,user_id,who,action,detail,at,ext_id) VALUES(?,?,?,?,'bm',?,?,?)`,
 				dupID, p.sid, u.ID, u.Name, why, nowS(), "skip:"+p.rec.ExtID); err != nil {

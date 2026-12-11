@@ -185,9 +185,10 @@ function renderSetup(st) {
 function navItems() {
   const r = S.me.role;
   const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
-  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['sales', 'Продажи'], ['admissions', 'Поступление'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['admissions', 'Поступление'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
+  n.push(['doclib', 'Документы']);
   n.push(...web);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
   n.push(['mytime', 'Моё время'], ['stats', 'Мои показатели'], ['advance', 'Аванс']);
@@ -199,6 +200,7 @@ const NAV_ICON = {
   summary: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   all: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z', mine: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
   collected: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
+  doclib: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5',
   time: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', mytime: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   advance: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01', advances: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01',
@@ -2069,6 +2071,6 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb };
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb };
 
 boot();
