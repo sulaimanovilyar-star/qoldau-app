@@ -110,7 +110,7 @@ async function boot() {
   document.body.classList.toggle('emp', !fullRole(S.me.role));
   // после обновления возвращаем сотрудника в тот же раздел
   if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
-  if (!S.view) S.view = fullRole(S.me.role) ? 'summary' : 'mine';
+  if (!S.view) S.view = fullRole(S.me.role) ? 'summary' : S.me.role === 'sales' ? 'mysales' : 'mine';
   if (!fullRole(S.me.role)) { await refreshStatus(); }
   if (fullRole(S.me.role)) S.badges.advances = S.meta.adv_pending || 0;
   webProfile(true);
@@ -185,9 +185,11 @@ function renderSetup(st) {
 function navItems() {
   const r = S.me.role;
   const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
-  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, время и аванс
   if (r === 'teacher') return [['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента'], ...web, ['mytime', 'Моё время'], ['advance', 'Аванс']];
+  // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, время и аванс
+  if (r === 'sales') return [['mysales', 'Мои продажи'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента'], ...web, ['mytime', 'Моё время'], ['advance', 'Аванс']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   n.push(['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента']); // tasks.js
@@ -247,7 +249,7 @@ function render() {
   $('#app').innerHTML = `<div class="shell"><aside class="side">
       <div class="brand"><span class="bico">Q</span><span><b>Qoldau</b><small>Отдел исполнения</small></span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
-      <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>Видишь только своих студентов`}</div></aside>
+      <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>${S.me.role === 'sales' ? 'Видишь только свои продажи' : 'Видишь только своих студентов'}`}</div></aside>
     <div class="mainw"><header class="top"><div class="crumb">${esc(title)}</div>
     <div class="who">${isDir ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span>`}
       <span style="position:relative">${themeButton()}</span>
@@ -258,7 +260,7 @@ function render() {
   $('#meBtn').onclick = e => menu(e.currentTarget, [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#awayBtn')) $('#awayBtn').onclick = e => menu(e.target, Object.entries(S.meta.away).map(([k, t]) => [t + (k === 'wc' ? ` (до ${S.meta.limits.wc} мин)` : k === 'brk' ? ` (осталось ${Math.max(0, S.meta.limits.brk - (S.status?.break_used || 0))} мин)` : ''), run(() => goAway(k))]));
   renderAwayOverlay();
-  const v = VIEWS[S.view] || VIEWS[isDir ? 'summary' : 'mine'];
+  const v = VIEWS[S.view] || VIEWS[isDir ? 'summary' : S.me.role === 'sales' ? 'mysales' : 'mine'];
   run(v)();
 }
 
