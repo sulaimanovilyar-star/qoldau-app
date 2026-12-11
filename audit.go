@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -86,6 +87,36 @@ var auditNames = map[string]string{
 	"DELETE /api/doclib/{id}":                   "Удалил документ",
 	"POST /api/doclib/import":                   "Переносил документы из Бугмашины",
 	"GET /api/students/{id}/docs.zip":           "Скачал все документы студента (ZIP)",
+	"POST /api/teaching/students":               "Добавил ученика (обучение)",
+	"GET /api/teaching/students/{id}":           "Открыл карточку ученика (обучение)",
+	"GET /api/teaching/students/{id}/dossier":   "Сформировал досье ученика для печати",
+	"PATCH /api/teaching/students/{id}":         "Изменил ученика (обучение)",
+	"DELETE /api/teaching/students/{id}":        "Удалил ученика (обучение)",
+	"POST /api/teaching/students/{id}/reports":  "Написал отчёт по ученику",
+	"DELETE /api/teaching/reports/{id}":         "Удалил отчёт по ученику",
+	"POST /api/teaching/marks":                  "Отметил урок",
+	"POST /api/teaching/marks/clear":            "Снял отметку урока",
+	"POST /api/teaching/marks/bulk":             "Отметил уроки сразу у нескольких учеников",
+	"POST /api/teaching/archive":                "Перенёс учеников в архив или вернул (обучение)",
+	"POST /api/teaching/assign":                 "Назначил учителя ученикам",
+	"POST /api/teaching/groups":                 "Создал учебную группу",
+	"GET /api/teaching/groups/{id}":             "Открыл учебную группу",
+	"PATCH /api/teaching/groups/{id}":           "Изменил учебную группу",
+	"DELETE /api/teaching/groups/{id}":          "Удалил учебную группу",
+	"GET /api/teaching/credits":                 "Смотрел уроки-кредиты учителей",
+	"POST /api/teaching/rate":                   "Изменил ставку учителя за урок",
+	"GET /api/teaching/export":                  "Скачал список учеников (обучение)",
+	"POST /api/teaching/import":                 "Переносил обучение из Бугмашины",
+}
+
+// auditKey: обработчик может сам дописать подробность в журнал (auditDetail),
+// когда нужное (имя ученика, дата урока) приходит в теле запроса, а не в адресе.
+type auditKey struct{}
+
+func auditDetail(r *http.Request, s string) {
+	if p, ok := r.Context().Value(auditKey{}).(*string); ok {
+		*p = trunc(s, 300)
+	}
 }
 
 var timeActs = map[string]string{"in": "Отметил приход", "out": "Отметил уход", "away": "Отошёл", "back": "Вернулся"}
@@ -141,6 +172,8 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 		}
 		rec := &statusRec{ResponseWriter: w}
 		started := nowS()
+		own := new(string)
+		r = r.WithContext(context.WithValue(r.Context(), auditKey{}, own))
 		// сделку читаем до обработчика: после удаления её уже не найти
 		dealDetail, dealStudent := "", (*int64)(nil)
 		if strings.Contains(r.Pattern, "/api/deals/{id}") {
@@ -182,11 +215,17 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				}
 			}
 		}
+		if strings.Contains(r.Pattern, "/api/teaching/") {
+			dealDetail = teachAuditName(r) // имя ученика или группы читаем до удаления
+		}
 		f(rec, r, u)
 		var sid *int64
 		detail := ""
 		if dealDetail != "" {
 			sid, detail = dealStudent, dealDetail
+		}
+		if *own != "" {
+			detail = *own
 		}
 		if strings.Contains(r.Pattern, "/api/students/{id}") {
 			id := pathID(r)
