@@ -61,6 +61,7 @@ func main() {
 	css := read(filepath.Join("web", "style.css"))
 	app := read(filepath.Join("web", "app.js"))
 	mock := read(filepath.Join("demo", "demo-api.js"))
+	app += "\n" + read(filepath.Join("web", "contracts.js"))
 
 	// загрузка файлов в демо идёт в память браузера, а не на сервер
 	old := "function upload(sid, slot, file, onProgress) {"

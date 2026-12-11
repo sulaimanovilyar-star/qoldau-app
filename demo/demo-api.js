@@ -597,6 +597,9 @@
   route('POST', '/api/advance', () => fail(400, 'В демо заявки на аванс не сохраняются'));
   route('GET', '/api/advances', () => ({ rows: [], tiles: {}, week: '', month: new Date().toISOString().slice(0, 7), weeks: [], months: [], employees: [], status_names: ADV_NAMES, week_limit: 0 }), dir);
   route('POST', '/api/advances/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  route('GET', '/api/contracts/templates', () => ({ templates: [], requisites: [], req_missing: [], req_missing_kk: [] }), dir);
+  route('GET', '/api/contracts', () => [], dir);
+  route('POST', '/api/contracts/preview', () => fail(400, 'В демо договоры не составляются'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {
