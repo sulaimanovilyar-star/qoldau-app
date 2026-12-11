@@ -1071,6 +1071,10 @@ func ensureSalesStaff() {
 		db.Exec(`INSERT INTO sp_staff(user_id,name,position,kind,salary,rule,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
 			x.id, x.name, RoleNames["sales"], "manager", x.salary, "{}", nowS(), nowS())
 	}
+	// карточка из учётки, которую ещё не меняли в «Зарплате продаж», берёт оклад из «Сотрудников»
+	db.Exec(`UPDATE sp_staff SET salary=(SELECT u.salary FROM users u WHERE u.id=sp_staff.user_id)
+		WHERE edited=0 AND ext_id='' AND user_id IN (SELECT id FROM users WHERE role='sales' AND deleted=0)
+		AND salary<>(SELECT u.salary FROM users u WHERE u.id=sp_staff.user_id)`)
 }
 
 // loadSpWorld читает всё для расчёта. Сделки — вместе с продажником: явно указанный в сделке,

@@ -479,3 +479,27 @@ func TestSalesPayImport(t *testing.T) {
 		t.Fatalf("сделки продажника после переноса: %d", len(l))
 	}
 }
+
+func TestSalesStaffSalaryFollowsUser(t *testing.T) {
+	dir, _ := setupTeam(t)
+	addSeller(t, dir, "asel", "Асель Сейткали")
+	var uid int64
+	for _, x := range dir.list("/api/users") {
+		if u := x.(map[string]any); u["login"] == "asel" {
+			uid = num(u["id"])
+		}
+	}
+	card := func() map[string]any {
+		return dir.ok("GET", "/api/salespay/staff", nil)["staff"].([]any)[0].(map[string]any)
+	}
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", uid), map[string]any{"salary": 150000})
+	if c := card(); num(c["salary"]) != 150000 {
+		t.Fatalf("оклад из учётки не подтянулся: %v", c["salary"])
+	}
+	// поменяли в «Зарплате продаж» — дальше оклад живёт там
+	dir.ok("PATCH", fmt.Sprintf("/api/salespay/staff/%d", num(card()["id"])), map[string]any{"salary": 120000})
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", uid), map[string]any{"salary": 90000})
+	if c := card(); num(c["salary"]) != 120000 {
+		t.Fatalf("правка директора перезаписана: %v", c["salary"])
+	}
+}

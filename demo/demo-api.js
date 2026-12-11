@@ -597,6 +597,16 @@
   route('POST', '/api/advance', () => fail(400, 'В демо заявки на аванс не сохраняются'));
   route('GET', '/api/advances', () => ({ rows: [], tiles: {}, week: '', month: new Date().toISOString().slice(0, 7), weeks: [], months: [], employees: [], status_names: ADV_NAMES, week_limit: 0 }), dir);
   route('POST', '/api/advances/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  // ---------- зарплата продаж: в демо пустой раздел (настоящие деньги — только на сервере, salespay.go) ----------
+  const SP_KINDS = { manager: 'Менеджер продаж', rop: 'Руководитель отдела продаж (РОП)', center: 'ЦЕНТР (30% от оплат)', teacher: 'Учитель языка (бонус вручную)', other: 'Без бонуса с продаж' };
+  const SP0 = { salary: 0, sales: 0, manual: 0, deduction: 0, advance: 0, gross: 0, paid: 0, remaining: 0, overpaid: 0, debt: 0 };
+  route('GET', '/api/salespay', q => ({ month: q.get('month') || todayS().slice(0, 7), rows: [], totals: SP0, weeks: [], closed: false, closed_at: '', closed_by: '', no_seller: [], orphan_refunds: { count: 0, refunds: 0 },
+    auto_from: '2026-02', months: [], kinds: SP_KINDS, item_names: { bonus: 'Бонус', earning: 'Начисление', deduction: 'Удержание', advance: 'Аванс' }, status_names: { draft: 'Черновик', pending: 'Ожидает', paid: 'Проведён' }, today: todayS() }), dir);
+  route('GET', '/api/salespay/report', () => ({ months: [], staff: [] }), dir);
+  route('GET', '/api/salespay/journal', () => [], dir);
+  route('GET', '/api/salespay/staff', () => ({ staff: [], depts: [], users: [], kinds: SP_KINDS, settings: { sp_auto_from: '2026-02', sp_sell_create: '1', sp_sell_pay: '1', sp_sell_salary: '1' } }), dir);
+  ['/api/salespay/staff', '/api/salespay/depts', '/api/salespay/settings', '/api/salespay/items', '/api/salespay/import'].forEach(p => route('POST', p, () => fail(400, 'В демо зарплата продаж не сохраняется'), dir));
+  route('GET', '/api/my/sales', () => fail(403, 'Раздел для менеджеров продаж'));
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {

@@ -60,6 +60,8 @@ func main() {
 	}
 	css := read(filepath.Join("web", "style.css"))
 	app := read(filepath.Join("web", "app.js"))
+	// разделы в своих файлах подключаются сразу после app.js, как в web/index.html
+	app += "\n" + read(filepath.Join("web", "salespay.js"))
 	mock := read(filepath.Join("demo", "demo-api.js"))
 
 	// загрузка файлов в демо идёт в память браузера, а не на сервер
