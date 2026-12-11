@@ -21,8 +21,8 @@ func teachTeam(t *testing.T) (dir *client, emp map[string]*client, t1, t2 *clien
 		c.ok("POST", "/api/login", map[string]string{"login": login, "password": "pass" + login})
 		return c, int64(r["id"].(float64))
 	}
-	t1, t1id = mk("alt", "Алтынай Лауши")
-	t2, t2id = mk("dina", "Дина Лауши")
+	t1, t1id = mk("alt", "Гульнар Тестова")
+	t2, t2id = mk("dina", "Дина Примерова")
 	return
 }
 
@@ -200,7 +200,7 @@ func TestTeachingCredits(t *testing.T) {
 	// журнал смены учителя записан сервером
 	card := dir.ok("GET", fmt.Sprintf("/api/teaching/students/%d", a), nil)
 	lg := card["log"].([]any)
-	if len(lg) != 1 || lg[0].(map[string]any)["old_teacher"] != "Алтынай Лауши" || lg[0].(map[string]any)["new_teacher"] != "Дина Лауши" || lg[0].(map[string]any)["reason"] != "Отпуск" {
+	if len(lg) != 1 || lg[0].(map[string]any)["old_teacher"] != "Гульнар Тестова" || lg[0].(map[string]any)["new_teacher"] != "Дина Примерова" || lg[0].(map[string]any)["reason"] != "Отпуск" {
 		t.Fatalf("журнал смены учителя: %v", lg)
 	}
 	// первый учитель Асель больше не видит
@@ -325,7 +325,7 @@ func TestTeachingFromDeals(t *testing.T) {
 	sid := idOf(dir.ok("POST", "/api/teaching/students", map[string]any{"name": "Нурлан"}))
 	dir.no("POST", "/api/teaching/assign", map[string]any{"ids": []int64{sid}, "teacher_id": 1}) // директор — не учитель
 	dir.ok("POST", "/api/teaching/assign", map[string]any{"ids": []int64{sid}, "teacher_id": t1id})
-	if studentsOf(teachList(dir, ""))["Нурлан"]["teacher"] != "Алтынай Лауши" {
+	if studentsOf(teachList(dir, ""))["Нурлан"]["teacher"] != "Гульнар Тестова" {
 		t.Fatal("учитель не назначен")
 	}
 }
@@ -336,7 +336,7 @@ func TestTeachingImport(t *testing.T) {
 	db.Exec(`INSERT INTO deals(ext_id,client,program,date,amount,created_at,updated_at) VALUES('sale-1','Олжас Серик','4+1',?,100,?,?)`, todayS(), nowS(), nowS())
 	teachList(dir, "")
 	_, pm := teachPrevMonth()
-	profiles := "id,email,full_name\nu-alt,altynai@example.com,Алтынай Лауши\nu-old,old@example.com,Ушедший Учитель\n"
+	profiles := "id,email,full_name\nu-alt,teacher1@example.com,Гульнар Тестова\nu-old,old@example.com,Ушедший Учитель\n"
 	students := "id,full_name,phone,parent_name,parent_phone,program,source_lead_id,source_client_key,start_date,end_date,schedule_note,level,notes,teacher_user_id,archived,created_by,created_at,updated_at,monthly_lesson_plan\n" +
 		"st-1,Олжас Серик,+7701,Мама,+7702,1+4,,sale-1,2026-07-01,2027-01-01,Пн/Ср 18:00,HSK2,,u-alt,false,,2026-07-01 10:00:00+00,,12\n" +
 		"st-2,Перизат Ким,,,,1+4,,sale-x,2026-07-01,,,HSK1,\"заметка, с запятой\",u-old,false,,2026-07-02 10:00:00+00,,8\n"
@@ -348,7 +348,7 @@ func TestTeachingImport(t *testing.T) {
 	reps := "id,student_id,period_start,period_end,attendance_summary,achievements,weaknesses,behavior,recommendations,overall_score,created_by,created_at,updated_at\n" +
 		"r-1,st-1," + pm(1) + "," + pm(28) + ",Ходит,Тоны,,,Больше читать,8,u-alt,2026-07-20 10:00:00+00,\n"
 	logs := "id,student_id,previous_teacher_user_id,new_teacher_user_id,previous_teacher_name,new_teacher_name,changed_by,changed_by_name,changed_by_email,reason,created_at\n" +
-		"l-1,st-1,,u-alt,,Алтынай Лауши,u-boss,Директор,boss@example.com,Первое назначение,2026-07-01 10:00:00+00\n"
+		"l-1,st-1,,u-alt,,Гульнар Тестова,u-boss,Директор,boss@example.com,Первое назначение,2026-07-01 10:00:00+00\n"
 	files := map[string]string{"user_profiles.csv": profiles, "language_students.csv": students, "language_attendance.csv": att,
 		"language_student_reports.csv": reps, "language_student_teacher_log.csv": logs, "other.csv": "foo,bar\n1,2\n"}
 	send := func(commit bool) map[string]any {
@@ -363,7 +363,7 @@ func TestTeachingImport(t *testing.T) {
 		p["marks_orphan"].(float64) != 1 || p["reports_new"].(float64) != 1 || p["log_new"].(float64) != 1 || p["done"].(bool) {
 		t.Fatalf("предпросмотр: %v", p)
 	}
-	if fmt.Sprint(p["teachers_unmatched"]) != "[Ушедший Учитель]" || fmt.Sprint(p["teachers_matched"]) != "[Алтынай Лауши]" || len(p["unknown"].([]any)) != 1 {
+	if fmt.Sprint(p["teachers_unmatched"]) != "[Ушедший Учитель]" || fmt.Sprint(p["teachers_matched"]) != "[Гульнар Тестова]" || len(p["unknown"].([]any)) != 1 {
 		t.Fatalf("учителя и файлы в предпросмотре: %v", p)
 	}
 	var n int
@@ -375,7 +375,7 @@ func TestTeachingImport(t *testing.T) {
 	if !c["done"].(bool) {
 		t.Fatalf("перенос не записан: %v", c)
 	}
-	// ученик из сделки и из Бугмашины — один и тот же, теперь у Алтынай, с данными Бугмашины
+	// ученик из сделки и из Бугмашины — один и тот же, теперь у Гульнар, с данными Бугмашины
 	db.QueryRow(`SELECT COUNT(*) FROM lang_students WHERE name='Олжас Серик'`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("ученик раздвоился: %d", n)
@@ -415,7 +415,7 @@ func TestTeachingImport(t *testing.T) {
 	// кредиты по перенесённым урокам идут текущему учителю ученика
 	m, _ := teachPrevMonth()
 	if teacherLessonCredits(t1id, m) != 2 {
-		t.Fatalf("кредиты Алтынай за перенесённые уроки: %d", teacherLessonCredits(t1id, m))
+		t.Fatalf("кредиты Гульнар за перенесённые уроки: %d", teacherLessonCredits(t1id, m))
 	}
 	// выгрузка для Excel — только директору
 	code, _, _ := dir.do("GET", "/api/teaching/export?period=all", nil)

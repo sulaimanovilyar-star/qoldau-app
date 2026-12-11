@@ -609,6 +609,9 @@
   route('POST', '/api/teaching/groups', () => fail(400, 'В демо группы не сохраняются'), dir);
   route('POST', '/api/teaching/rate', () => fail(400, 'В демо ставка не сохраняется'), dir);
   route('POST', '/api/teaching/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  route('GET', '/api/contracts/templates', () => ({ templates: [], requisites: [], req_missing: [], req_missing_kk: [] }), dir);
+  route('GET', '/api/contracts', () => [], dir);
+  route('POST', '/api/contracts/preview', () => fail(400, 'В демо договоры не составляются'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {

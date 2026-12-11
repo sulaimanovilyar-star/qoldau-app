@@ -72,6 +72,9 @@ var auditNames = map[string]string{
 	"POST /api/advances/import":                 "Перенёс авансы из Бугмашины",
 	"POST /api/advances/{id}/decide":            "Решил по заявке на аванс",
 	"POST /api/users/{id}/advance-block":        "Закрыл или открыл аванс сотруднику",
+	"POST /api/contracts":                       "Сохранил договор",
+	"GET /api/contracts/{id}/docx":              "Скачал договор",
+	"DELETE /api/contracts/{id}":                "Удалил договор из истории",
 	"POST /api/deals/import":                    "Переносил сделки из Бугмашины",
 	"POST /api/teaching/students":               "Добавил ученика (обучение)",
 	"GET /api/teaching/students/{id}":           "Открыл карточку ученика (обучение)",
@@ -178,6 +181,12 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				dealDetail = n + " · " + fmtMoney(a)
 			}
 		}
+		if strings.Contains(r.Pattern, "/api/contracts/{id}") {
+			var c, no string
+			if db.QueryRow(`SELECT client,number FROM contracts WHERE id=?`, pathID(r)).Scan(&c, &no) == nil {
+				dealDetail = c + " · №" + no
+			}
+		}
 		if strings.Contains(r.Pattern, "/api/expenses/{id}") {
 			var c string
 			var a int64
@@ -220,6 +229,10 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 		}
 		if r.Pattern == "POST /api/time/{act}" {
 			sid = nil
+		}
+		if r.Pattern == "POST /api/contracts" {
+			// какой договор сохранён — последний, изменённый за время этого запроса
+			db.QueryRow(`SELECT client||' · №'||number FROM contracts WHERE updated_at>=? ORDER BY updated_at DESC, id DESC LIMIT 1`, started).Scan(&detail)
 		}
 		if r.Pattern == "POST /api/returns/{id}/{act}" {
 			var s int64
