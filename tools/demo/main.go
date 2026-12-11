@@ -70,10 +70,16 @@ func main() {
 		os.Exit(1)
 	}
 	app = strings.Replace(app, old, old+"\n  return window.__demoUpload(sid, slot, file, onProgress);", 1)
+	// задачи, лента и сообщения (web/tasks.js): в демо файлы к ним не загружаются
+	tasks := read(filepath.Join("web", "tasks.js"))
+	if t := "function tkUpload(file, onProgress) {"; strings.Contains(tasks, t) {
+		tasks = strings.Replace(tasks, t, t+"\n  return Promise.reject(new Error('В демо файлы не загружаются'));", 1)
+	}
+	app += "\n" + tasks
 	app += "\nwindow.__demoToast = toast;\n"
 	// остальные скрипты разделов (подключены в web/index.html после app.js)
 	for _, m := range regexp.MustCompile(`<script src="([a-z0-9_-]+\.js)"></script>`).FindAllStringSubmatch(read(filepath.Join("web", "index.html")), -1) {
-		if m[1] != "app.js" {
+		if m[1] != "app.js" && m[1] != "tasks.js" { // tasks.js уже добавлен выше, с заглушкой загрузки
 			app += "\n" + read(filepath.Join("web", m[1]))
 		}
 	}
