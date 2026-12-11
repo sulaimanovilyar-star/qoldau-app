@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"math"
@@ -195,12 +197,21 @@ func bmStaffKind(e bmEmp, deptKind string) string {
 	return "manager"
 }
 
+// spSkipSpecialIDs — сотрудник, которому Бугмашина по id, вписанному в код, не начисляла бонус
+// за 4+6/6+6 и сделки «без комиссии». Id хранится хешем SHA-256, чтобы в открытом коде не было имени.
+var spSkipSpecialIDs = map[string]bool{"b6b63cf934b3bef54e2a22489800106075ac3a7ff73a59aa2e4ab07cd296c5a4": true}
+
+func spSkipSpecialID(id string) bool {
+	h := sha256.Sum256([]byte(id))
+	return spSkipSpecialIDs[hex.EncodeToString(h[:])]
+}
+
 // bmRuleOf — правило так, как его на деле считала Бугмашина. Что она хранила, но не применяла, —
 // в предупреждения (цифры при переносе не меняются).
 func bmRuleOf(e bmEmp, kind string, warn func(string)) SpRule {
 	r := defaultRule(kind)
 	name := string(e.Name)
-	if e.ID == "emp_bauyrzhan_head" {
+	if spSkipSpecialID(string(e.ID)) {
 		r.SkipSpecial = true // в Бугмашине это исключение было вписано в код по id
 	}
 	br := e.Rule

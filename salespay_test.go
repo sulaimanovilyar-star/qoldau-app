@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -85,7 +87,7 @@ func TestSpManagerWeeks(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("недели: %v, ждали %v", got, want)
 	}
-	// «не начислять по 4+6/6+6 и без комиссии» (бывшее исключение Бауыржана)
+	// «не начислять по 4+6/6+6 и без комиссии» (бывшее исключение по id в коде Бугмашины)
 	m.Rule.SkipSpecial = true
 	w = tWorld([]*SpStaff{m}, []*spDeal{a, b, c, d, e, f})
 	if got := weekBonus(w.weekRows(m, "2026-03"))["2026-03-09"]; got != 40_000 {
@@ -240,10 +242,10 @@ func addSeller(t *testing.T, dir *client, login, name string) *client {
 
 func TestSalesSellerSeesOnlyOwn(t *testing.T) {
 	dir, emp := setupTeam(t)
-	s1 := addSeller(t, dir, "asel", "Асель Сейткали")
-	s2 := addSeller(t, dir, "bota2", "Ботагоз Нурова")
-	// сделку директора с менеджером «Асель Сейткали» видит только Асель
-	did := num(dir.ok("POST", "/api/deals", map[string]any{"client": "Клиент Директора", "amount": 900_000, "date": "2026-03-03", "manager": "Асель Сейткали", "first_payment": 500_000})["id"])
+	s1 := addSeller(t, dir, "asel", "Асель Тестова")
+	s2 := addSeller(t, dir, "bota2", "Ботагоз Пробная")
+	// сделку директора с менеджером «Асель Тестова» видит только Асель
+	did := num(dir.ok("POST", "/api/deals", map[string]any{"client": "Клиент Директора", "amount": 900_000, "date": "2026-03-03", "manager": "Асель Тестова", "first_payment": 500_000})["id"])
 	// Ботагоз заводит свою сделку сама
 	bid := num(s2.ok("POST", "/api/my/deals", map[string]any{"client": "Секретный Клиент", "amount": 777_777, "date": "2026-03-04", "first_payment": 100_000})["id"])
 	m1 := s1.ok("GET", "/api/my/sales", nil)
@@ -277,7 +279,7 @@ func TestSalesSellerSeesOnlyOwn(t *testing.T) {
 	}
 	// у директора: сделка Ботагоз с её именем, продажники не попали в «Зарплату и премии» отдела исполнения
 	d := dir.ok("GET", fmt.Sprintf("/api/deals/%d", bid), nil)
-	if d["manager"] != "Ботагоз Нурова" || num(d["paid"]) != 100_000 {
+	if d["manager"] != "Ботагоз Пробная" || num(d["paid"]) != 100_000 {
 		t.Fatalf("сделка продажника у директора: %v", d)
 	}
 	pr, _ := json.Marshal(dir.ok("GET", "/api/payroll?month=2026-03", nil))
@@ -306,12 +308,12 @@ func spRowOf(t *testing.T, m map[string]any, name string) map[string]any {
 
 func TestSalesPayFlow(t *testing.T) {
 	dir, _ := setupTeam(t)
-	s1 := addSeller(t, dir, "asel", "Асель Сейткали")
+	s1 := addSeller(t, dir, "asel", "Асель Тестова")
 	// две оплаченные сделки в одной неделе → 15%
 	s1.ok("POST", "/api/my/deals", map[string]any{"client": "Клиент 1", "amount": 500_000, "date": "2026-03-03", "first_payment": 500_000})
 	s1.ok("POST", "/api/my/deals", map[string]any{"client": "Клиент 2", "amount": 300_000, "date": "2026-03-04", "first_payment": 300_000})
 	m := dir.ok("GET", "/api/salespay?month=2026-03", nil)
-	r := spRowOf(t, m, "Асель Сейткали")
+	r := spRowOf(t, m, "Асель Тестова")
 	if num(r["sales_bonus"]) != 120_000 || num(r["salary"]) != 100_000 || num(r["gross"]) != 220_000 {
 		t.Fatalf("строка: бонус %v, оклад %v, итого %v", r["sales_bonus"], r["salary"], r["gross"])
 	}
@@ -324,12 +326,12 @@ func TestSalesPayFlow(t *testing.T) {
 	// выплата недели, удержание, «Провести бонус», «Оплатить оклад»
 	dir.ok("POST", "/api/salespay/week-pay", map[string]any{"staff_id": sid, "week": "2026-03-02", "paid": true})
 	dir.ok("POST", "/api/salespay/items", map[string]any{"staff_id": sid, "month": "2026-03", "kind": "deduction", "amount": 20_000, "note": "штраф"})
-	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Сейткали")
+	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Тестова")
 	if num(r["weekly_paid"]) != 120_000 || num(r["gross"]) != 200_000 {
 		t.Fatalf("после недели: %v / %v", r["weekly_paid"], r["gross"])
 	}
 	dir.ok("POST", "/api/salespay/pay", map[string]any{"staff_id": sid, "month": "2026-03", "action": "salary"})
-	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Сейткали")
+	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Тестова")
 	st := r["settle"].(map[string]any)
 	// бонус 120 000 выплачен неделей, удержание 20 000 съедает часть оклада: оклад к выплате 80 000
 	if num(r["salary_paid"]) != 80_000 || num(st["net_remaining"]) != 0 || num(st["overpaid"]) != 0 {
@@ -339,7 +341,7 @@ func TestSalesPayFlow(t *testing.T) {
 	aid := num(s1.ok("POST", "/api/advance", map[string]any{"amount": 10_000})["id"])
 	dir.ok("POST", fmt.Sprintf("/api/advances/%d/decide", aid), map[string]any{"action": "pay"})
 	mon := now().Format("2006-01")
-	r = spRowOf(t, dir.ok("GET", "/api/salespay?month="+mon, nil), "Асель Сейткали")
+	r = spRowOf(t, dir.ok("GET", "/api/salespay?month="+mon, nil), "Асель Тестова")
 	if num(r["advance_qoldau"]) != 10_000 {
 		t.Fatalf("аванс: %v", r["advance_qoldau"])
 	}
@@ -348,7 +350,7 @@ func TestSalesPayFlow(t *testing.T) {
 	dir.no("POST", "/api/salespay/items", map[string]any{"staff_id": sid, "month": "2026-03", "kind": "bonus", "amount": 1})
 	dir.no("POST", "/api/salespay/week-pay", map[string]any{"staff_id": sid, "week": "2026-03-02", "paid": false})
 	s1.ok("POST", "/api/my/deals", map[string]any{"client": "Клиент 3", "amount": 400_000, "date": "2026-03-05", "first_payment": 400_000})
-	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Сейткали")
+	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Тестова")
 	if num(r["sales_bonus"]) != 120_000 || r["frozen"] != true {
 		t.Fatalf("закрытый месяц изменился: %v", r["sales_bonus"])
 	}
@@ -357,7 +359,7 @@ func TestSalesPayFlow(t *testing.T) {
 		t.Fatalf("сверка должна показать новую сделку: %v", diff)
 	}
 	dir.ok("POST", "/api/salespay/close", map[string]any{"month": "2026-03", "closed": false})
-	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Сейткали")
+	r = spRowOf(t, dir.ok("GET", "/api/salespay?month=2026-03", nil), "Асель Тестова")
 	if num(r["sales_bonus"]) != 180_000 { // три сделки за неделю: 15% с 1 200 000
 		t.Fatalf("после открытия: %v", r["sales_bonus"])
 	}
@@ -372,8 +374,8 @@ func TestSalesPayFlow(t *testing.T) {
 const bmPayrollJSON = `[{"id":"main","data":{
  "departments":[{"id":"d1","name":"Отдел продаж","planMonthly":5000000},{"id":"dc","name":"ЦЕНТР"},{"id":"dp","name":"6+6"}],
  "employees":[
-  {"id":"e1","name":"Асель Сейткали","position":"Менеджер","salary":100000,"departmentId":"d1","bonusRule":{"personalPct":10}},
-  {"id":"emp_bauyrzhan_head","name":"Бауыржан Рахимов","position":"Руководитель отдела продаж","salary":300000,"departmentId":"d1"},
+  {"id":"e1","name":"Асель Тестова","position":"Менеджер","salary":100000,"departmentId":"d1","bonusRule":{"personalPct":10}},
+  {"id":"emp_test_head","name":"Руслан Примеров","position":"Руководитель отдела продаж","salary":300000,"departmentId":"d1"},
   {"id":"e3","name":"Медет Центров","position":"Менеджер","departmentId":"dc"},
   {"id":"e4","name":"Ушедший Сотрудник","position":"Менеджер","departmentId":"d1","bonusRule":{"personalPct":12}}],
  "sales":[
@@ -388,13 +390,17 @@ const bmPayrollJSON = `[{"id":"main","data":{
  "weeklyPayouts":{"e1__2026-03-02":{"paidAt":1774800000000,"paidBy":"Бухгалтер"}},
  "closedPeriods":["2026-02"],
  "weekMonthOverrides":{"2026-03-30":{"payrollMonth":"2026-03","weekNumber":6}},
- "snapshots":{"2026-02":{"employees":[{"id":"e1","name":"Асель Сейткали","position":"Менеджер","salary":90000,"departmentId":"d1"},{"id":"e5","name":"Уволенная","position":"Менеджер","departmentId":"d1"}],"departments":[{"id":"d1","name":"Отдел продаж"}]}},
+ "snapshots":{"2026-02":{"employees":[{"id":"e1","name":"Асель Тестова","position":"Менеджер","salary":90000,"departmentId":"d1"},{"id":"e5","name":"Уволенная","position":"Менеджер","departmentId":"d1"}],"departments":[{"id":"d1","name":"Отдел продаж"}]}},
  "advanceRequests":[{"id":"r1","employeeId":"e1","amount":20000,"status":"paid","entryItemId":"i2","payrollMonth":"2026-03","payrollWeek":"2026-03-02"}]
 }}]`
 
 func TestSalesPayImport(t *testing.T) {
+	// исключение «по id в коде» проверяем на выдуманном id: настоящий хранится хешем
+	h := sha256.Sum256([]byte("emp_test_head"))
+	spSkipSpecialIDs[hex.EncodeToString(h[:])] = true
+	defer delete(spSkipSpecialIDs, hex.EncodeToString(h[:]))
 	dir, _ := setupTeam(t)
-	addSeller(t, dir, "asel", "Асель Сейткали")
+	addSeller(t, dir, "asel", "Асель Тестова")
 	data := []byte(bmPayrollJSON)
 	if code, _ := dir.importTo("/api/deals/import", "app_state.json", data, true); code != 200 {
 		t.Fatal("сделки не перенеслись")
@@ -411,7 +417,7 @@ func TestSalesPayImport(t *testing.T) {
 		t.Fatalf("предпросмотр что-то записал: %d", n)
 	}
 	b, _ := json.Marshal(rep)
-	for _, want := range []string{"Ушедший Сотрудник: в Бугмашине личный % = 12", "не переносятся", "Бауыржан"} {
+	for _, want := range []string{"Ушедший Сотрудник: в Бугмашине личный % = 12", "не переносятся", "Руслан Примеров"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("в предпросмотре нет «%s»: %s", want, b)
 		}
@@ -430,9 +436,9 @@ func TestSalesPayImport(t *testing.T) {
 	for _, x := range st["staff"].([]any) {
 		s := x.(map[string]any)
 		switch s["name"] {
-		case "Асель Сейткали":
+		case "Асель Тестова":
 			asel = s
-		case "Бауыржан Рахимов":
+		case "Руслан Примеров":
 			bau = s
 		case "Медет Центров":
 			medet = s
@@ -448,7 +454,7 @@ func TestSalesPayImport(t *testing.T) {
 		t.Fatalf("сотрудников: %d", n)
 	}
 	m := dir.ok("GET", "/api/salespay?month=2026-03", nil)
-	r := spRowOf(t, m, "Асель Сейткали")
+	r := spRowOf(t, m, "Асель Тестова")
 	// 15% с 800 000 = 120 000; ручной бонус 5 000 + 7 000; удержание 3 000; аванс 20 000 — из раздела «Аванс»
 	if num(r["sales_bonus"]) != 120_000 || num(r["manual_bonus"]) != 12_000 || num(r["deduction"]) != 3_000 || num(r["advance_qoldau"]) != 20_000 || num(r["advance_items"]) != 0 {
 		t.Fatalf("строка Асель: %v", r)
@@ -468,7 +474,7 @@ func TestSalesPayImport(t *testing.T) {
 	if feb["closed"] != true {
 		t.Fatal("февраль должен быть закрыт")
 	}
-	if r := spRowOf(t, feb, "Асель Сейткали"); num(r["salary"]) != 90_000 || r["frozen"] != true {
+	if r := spRowOf(t, feb, "Асель Тестова"); num(r["salary"]) != 90_000 || r["frozen"] != true {
 		t.Fatalf("снимок февраля: %v", r)
 	}
 	// продажник после переноса видит свою неделю
@@ -482,7 +488,7 @@ func TestSalesPayImport(t *testing.T) {
 
 func TestSalesStaffSalaryFollowsUser(t *testing.T) {
 	dir, _ := setupTeam(t)
-	addSeller(t, dir, "asel", "Асель Сейткали")
+	addSeller(t, dir, "asel", "Асель Тестова")
 	var uid int64
 	for _, x := range dir.list("/api/users") {
 		if u := x.(map[string]any); u["login"] == "asel" {
