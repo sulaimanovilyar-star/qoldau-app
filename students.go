@@ -489,12 +489,16 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	lb := labels()
 	docs := []DocRow{}
-	rows, _ := db.Query(`SELECT id,slot,version,orig_name,size,mime,uploaded_by,uploaded_at FROM docs WHERE student_id=? ORDER BY slot, version DESC`, s.ID)
+	rows, _ := db.Query(`SELECT id,slot,version,orig_name,size,mime,uploaded_by,uploaded_at,src_by FROM docs WHERE student_id=? ORDER BY slot, version DESC`, s.ID)
 	for rows.Next() {
 		var d DocRow
 		var by int64
-		rows.Scan(&d.ID, &d.Slot, &d.Version, &d.Name, &d.Size, &d.Mime, &by, &d.At)
+		var src string
+		rows.Scan(&d.ID, &d.Slot, &d.Version, &d.Name, &d.Size, &d.Mime, &by, &d.At, &src)
 		d.By = lb[by]
+		if src != "" { // перенесён из Бугмашины: показываем, кто загрузил там
+			d.By = src + " (в Бугмашине)"
+		}
 		docs = append(docs, d)
 	}
 	rows.Close()

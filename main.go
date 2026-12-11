@@ -404,6 +404,18 @@ func routes() http.Handler {
 	d("POST /api/contracts", hSaveContract)
 	d("GET /api/contracts/{id}/docx", hContractFile)
 	d("DELETE /api/contracts/{id}", hDeleteContract)
+	// библиотека документов (doclib.go): сотрудник видит только документы своих студентов
+	a("GET /api/doclib", hDocLib)
+	a("GET /api/doclib/packs", hDocLibPacks)
+	a("GET /api/doclib/log", hDocLibLog)
+	a("GET /api/doclib/{id}", hDocLibOne)
+	a("POST /api/doclib/{id}/status", hDocLibStatus)
+	a("POST /api/doclib/{id}/dates", hDocLibDates)
+	a("POST /api/doclib/{id}/note", hDocLibNote)
+	d("POST /api/doclib/{id}/move", hDocLibMove)
+	d("DELETE /api/doclib/{id}", hDocLibDelete)
+	d("POST /api/doclib/import", hDocLibImport)
+	d("GET /api/students/{id}/docs.zip", hDocLibZip)
 	return mux
 }
 

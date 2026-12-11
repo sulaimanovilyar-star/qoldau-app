@@ -268,6 +268,25 @@ var schema = []string{
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL)`,
 	`CREATE INDEX IF NOT EXISTS contracts_deal ON contracts(deal_id)`,
+	// Библиотека документов: журнал действий с документом (статус, сроки, комментарии, перенос, удаление).
+	// Загрузки в журнал не пишутся отдельно — они видны по самим документам (кто и когда загрузил).
+	`CREATE TABLE IF NOT EXISTS doc_log(
+		id INTEGER PRIMARY KEY,
+		doc_id INTEGER NOT NULL,
+		student_id INTEGER NOT NULL DEFAULT 0,
+		user_id INTEGER NOT NULL DEFAULT 0,
+		who TEXT NOT NULL DEFAULT '',
+		action TEXT NOT NULL,
+		detail TEXT NOT NULL DEFAULT '',
+		at TEXT NOT NULL,
+		ext_id TEXT NOT NULL DEFAULT '')`,
+	`CREATE INDEX IF NOT EXISTS doc_log_doc ON doc_log(doc_id)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS doc_log_ext ON doc_log(ext_id) WHERE ext_id<>''`,
+}
+
+// Индексы по колонкам, которые добавляются через addColumns (создаются после них).
+var postSchema = []string{
+	`CREATE UNIQUE INDEX IF NOT EXISTS docs_ext ON docs(ext_id) WHERE ext_id<>''`,
 }
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
@@ -281,6 +300,18 @@ var addColumns = [][3]string{
 	{"students", "intake", "TEXT NOT NULL DEFAULT ''"},
 	{"users", "adv_blocked", "INTEGER NOT NULL DEFAULT 0"}, // аванс закрыт директором
 	{"users", "adv_reason", "TEXT NOT NULL DEFAULT ''"},
+	// библиотека документов (doclib.go). student_id=0 — документ без студента (видит только директор)
+	{"docs", "status", "TEXT NOT NULL DEFAULT ''"}, // '' загружен, review, accepted, needs_fix, rejected
+	{"docs", "status_note", "TEXT NOT NULL DEFAULT ''"},
+	{"docs", "checked_by", "INTEGER"},
+	{"docs", "checked_name", "TEXT NOT NULL DEFAULT ''"}, // кто проверил (имя на тот момент; у перенесённых — из Бугмашины)
+	{"docs", "checked_at", "TEXT NOT NULL DEFAULT ''"},
+	{"docs", "issued_at", "TEXT NOT NULL DEFAULT ''"},
+	{"docs", "expires_at", "TEXT NOT NULL DEFAULT ''"},
+	{"docs", "title", "TEXT NOT NULL DEFAULT ''"},
+	{"docs", "ext_id", "TEXT NOT NULL DEFAULT ''"}, // id документа в Бугмашине: повторный перенос не создаёт дублей
+	{"docs", "sha", "TEXT NOT NULL DEFAULT ''"},    // отпечаток содержимого: одинаковые файлы
+	{"docs", "src_by", "TEXT NOT NULL DEFAULT ''"}, // кто загрузил в Бугмашине
 }
 
 func addColumn(table, col, def string) error {
@@ -309,6 +340,11 @@ func migrate() error {
 	}
 	for _, c := range addColumns {
 		if err := addColumn(c[0], c[1], c[2]); err != nil {
+			return err
+		}
+	}
+	for _, s := range postSchema {
+		if _, err := db.Exec(s); err != nil {
 			return err
 		}
 	}
