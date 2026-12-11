@@ -185,7 +185,7 @@ function renderSetup(st) {
 function navItems() {
   const r = S.me.role;
   const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
-  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['admissions', 'Поступление'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   const n = [['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   n.push(['doclib', 'Документы']);
@@ -1757,6 +1757,7 @@ function dealDialog(id, after) {
           <label class="f">Заметка<textarea name="note" rows="2">${esc(d.note)}</textarea></label>
           <datalist id="progL2">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
           <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn bad sm" id="dlDel" style="margin-left:auto">Удалить сделку</button></div></form></details>
+        <div class="panel row"><b>Договор</b><button class="btn sm" id="dlCtr">Составить договор</button><button class="btn sm" id="dlRec" ${(d.payments || []).length ? '' : 'disabled title="В сделке нет оплат"'}>Квитанция по последней оплате</button><span class="sub">поля возьмутся из сделки</span></div>
         <div class="panel"><b>Студент в отделе</b><div class="row" style="margin-top:8px">
           ${d.student_id ? `<a href="#" id="dlOpen">${esc(d.student)}</a>${d.student_archived ? '<span class="tag">в архиве</span>' : ''}` : '<span class="sub">не связан</span>'}
           <select id="dlStu" style="width:300px">${stuOpts}</select><button class="btn sm" id="dlLink">Связать</button>${d.student_id ? '<button class="btn sm" id="dlUnlink">Отвязать</button>' : ''}</div></div>
@@ -1782,6 +1783,8 @@ function dealDialog(id, after) {
         await api('DELETE', '/api/deals/' + id); close(); toast('Сделка удалена'); after && after();
       });
       if ($('#dlOpen', el)) $('#dlOpen', el).onclick = e => { e.preventDefault(); close(); openStudent(d.student_id); };
+      $('#dlCtr', el).onclick = run(async () => { await contractFromDeal(id, 'contract'); close(); });
+      $('#dlRec', el).onclick = run(async () => { await contractFromDeal(id, 'receipt'); close(); });
       $('#dlLink', el).onclick = run(async () => {
         const v = $('#dlStu', el).value;
         await api('POST', `/api/deals/${id}/link`, v === 'new' ? { new: true } : { student_id: +v || 0 });
