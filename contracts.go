@@ -1092,10 +1092,12 @@ func hDeleteContract(w http.ResponseWriter, r *http.Request, u *User) {
 // contractTemplateFor: какой шаблон подходит программе сделки (пусто — выбрать вручную).
 func contractTemplateFor(program string) string {
 	p := strings.ToLower(program)
+	c := strings.Join(strings.Fields(p), "") // «4 + 1» → «4+1»
 	switch {
 	case normalizeProgram(program) == "4+6":
 		return "plus46"
-	case strings.Contains(p, "1+4") || strings.Contains(p, "1 + 4"):
+	case strings.Contains(c, "1+4") || strings.Contains(c, "4+1"):
+		// программа «4+1» в сделках — это тот же договор «1+4 Китай» (Iliyar, 2026-12-11)
 		return "plus14"
 	case strings.Contains(p, "бакалавр"):
 		return "bachelor"

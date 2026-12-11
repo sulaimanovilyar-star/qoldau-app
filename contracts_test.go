@@ -422,3 +422,15 @@ func TestContractsNoRequisitesInCode(t *testing.T) {
 		t.Fatalf("неверный ИИН ИП: %s", m)
 	}
 }
+
+// Шаблон договора по программе сделки: «4+1» — договор «1+4 Китай».
+func TestContractTemplateFor(t *testing.T) {
+	for prog, want := range map[string]string{
+		"4+1": "plus14", "4 + 1": "plus14", "Программа 4+1": "plus14", "1+4 Китай": "plus14",
+		"4+6": "plus46", "1": "lang1", "Языковая программа": "lang1", "": "", "6+6": "",
+	} {
+		if got := contractTemplateFor(prog); got != want {
+			t.Errorf("%q: %q, want %q", prog, got, want)
+		}
+	}
+}
