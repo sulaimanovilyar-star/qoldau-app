@@ -35,6 +35,7 @@ const T_WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 .tkv>span:nth-child(odd){color:var(--mut)}
 .tsel{position:sticky;top:0;z-index:5;background:var(--acc2);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin-bottom:10px}
 th[data-tsort]{cursor:pointer;user-select:none}
+#tBody td:nth-child(2){min-width:170px}
 .trep{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:10px 12px;margin-bottom:8px}
 .trep b{display:block;font-size:12px;color:var(--mut);font-weight:600;margin-top:4px}
 .trep p{margin:0;white-space:pre-wrap}`;

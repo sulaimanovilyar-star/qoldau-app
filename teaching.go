@@ -892,6 +892,9 @@ func applyLang(u *User, cur *LangStudent, in *langIn) (int64, string) {
 			if !u.IsDirector() && (!gt.Valid || gt.Int64 != u.ID) {
 				return 0, "Это не твоя группа"
 			}
+			if u.IsDirector() && gt.Valid && in.TeacherID != nil && *in.TeacherID != 0 && *in.TeacherID != gt.Int64 {
+				return 0, "В группе «" + gname + "» другой учитель. Выбери группу этого учителя или «без группы»"
+			}
 			set("group_id", *in.GroupID)
 			// в группе один учитель: ученик переходит к учителю группы
 			if u.IsDirector() && gt.Valid && (in.TeacherID == nil || *in.TeacherID == 0) {
@@ -903,6 +906,14 @@ func applyLang(u *User, cur *LangStudent, in *langIn) (int64, string) {
 					}
 				}
 			}
+		}
+	}
+	// в группе один учитель: ученик, переданный другому учителю, выходит из группы прежнего
+	if teacherChanged && cur != nil && cur.GroupID != nil && in.GroupID == nil {
+		var gt sql.NullInt64
+		db.QueryRow(`SELECT teacher_id FROM lang_groups WHERE id=?`, *cur.GroupID).Scan(&gt)
+		if gt.Valid && (newTeacher == nil || *newTeacher != gt.Int64) {
+			set("group_id", nil)
 		}
 	}
 	if teacherChanged {
@@ -1094,7 +1105,9 @@ func hTeachAssign(w http.ResponseWriter, r *http.Request, u *User) {
 		if s.TeacherID == nil {
 			old = ""
 		}
-		if _, err := tx.Exec(`UPDATE lang_students SET teacher_id=?, ext_teacher=CASE WHEN ? IS NULL THEN ext_teacher ELSE '' END, auto=0, updated_at=? WHERE id=?`, tid, tid, nowS(), s.ID); err != nil {
+		// в группе один учитель: из группы другого учителя ученик выходит
+		if _, err := tx.Exec(`UPDATE lang_students SET teacher_id=?, ext_teacher=CASE WHEN ? IS NULL THEN ext_teacher ELSE '' END, auto=0, updated_at=?,
+			group_id=CASE WHEN group_id IN (SELECT id FROM lang_groups WHERE teacher_id IS NOT ?) THEN NULL ELSE group_id END WHERE id=?`, tid, tid, nowS(), tid, s.ID); err != nil {
 			fail(w, 500, err.Error())
 			return
 		}
@@ -1138,6 +1151,7 @@ func hTeachMark(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 404, "Ученик не найден")
 		return
 	}
+	auditDetail(r, s.Name+" · "+fd(day)) // и для неудачной попытки: видно, какой урок пытались отметить
 	if s.Archived {
 		fail(w, 400, "Ученик в архиве. Верни его из архива, чтобы отмечать уроки")
 		return

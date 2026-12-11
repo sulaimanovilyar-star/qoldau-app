@@ -251,6 +251,19 @@ func TestTeachingGroupsAndBulk(t *testing.T) {
 	if lg := card["log"].([]any); len(lg) != 1 || !strings.Contains(lg[0].(map[string]any)["reason"].(string), "HSK1 вечер") {
 		t.Fatalf("смена учителя группы должна попасть в журнал ученика: %v", lg)
 	}
+	// в группе один учитель: ученик, переданный другому учителю, выходит из группы
+	ss = studentsOf(teachList(dir, ""))
+	dir.ok("POST", "/api/teaching/assign", map[string]any{"ids": []int64{idOf(ss["Дана"])}, "teacher_id": t1id})
+	if s := studentsOf(teachList(dir, ""))["Дана"]; s["group_id"] != nil || int64(s["teacher_id"].(float64)) != t1id {
+		t.Fatalf("переданный ученик должен выйти из группы прежнего учителя: %v", s)
+	}
+	if e := dir.no("PATCH", fmt.Sprintf("/api/teaching/students/%d", idOf(ss["Ерлан"])), map[string]any{"teacher_id": t1id, "group_id": g}); !strings.Contains(e, "другой учитель") {
+		t.Fatalf("ученик не может быть в группе чужого учителя: %q", e)
+	}
+	dir.ok("PATCH", fmt.Sprintf("/api/teaching/students/%d", idOf(ss["Ерлан"])), map[string]any{"teacher_id": t1id})
+	if s := studentsOf(teachList(dir, ""))["Ерлан"]; s["group_id"] != nil {
+		t.Fatalf("смена учителя в карточке тоже выводит из группы: %v", s)
+	}
 	// закрытый месяц учитель массово не отмечает, директор — может (до двух месяцев за раз)
 	far := time.Now().AddDate(0, -3, 0).Format("2006-01-02")
 	t2.no("POST", "/api/teaching/marks/bulk", map[string]any{"group_id": g, "from": far, "to": far})
