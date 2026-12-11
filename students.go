@@ -1185,7 +1185,7 @@ func hSummary(w http.ResponseWriter, r *http.Request, u *User) {
 		Forgot  int    `json:"forgot"`
 	}
 	var users []*row
-	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND role NOT IN ('director','admin') ORDER BY id`)
+	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND role NOT IN ('director','admin','sales') ORDER BY id`) // у продажников нет студентов
 	for rows.Next() {
 		x := &row{}
 		rows.Scan(&x.ID, &x.Name, &x.Role)

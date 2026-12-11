@@ -255,6 +255,89 @@ var schema = []string{
 		paid_at TEXT NOT NULL DEFAULT '')`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS advances_ext ON advances(ext_id) WHERE ext_id<>''`,
 	`CREATE INDEX IF NOT EXISTS advances_user ON advances(user_id, month)`,
+	// Зарплата и бонусы продажников (перенос из Бугмашины, salespay.go). Только директор,
+	// продажник видит лишь свою строку.
+	`CREATE TABLE IF NOT EXISTS sp_depts(
+		id INTEGER PRIMARY KEY,
+		ext_id TEXT NOT NULL DEFAULT '',
+		name TEXT NOT NULL,
+		kind TEXT NOT NULL DEFAULT 'sales',
+		plan INTEGER NOT NULL DEFAULT 0,
+		color TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS sp_depts_ext ON sp_depts(ext_id) WHERE ext_id<>''`,
+	`CREATE TABLE IF NOT EXISTS sp_staff(
+		id INTEGER PRIMARY KEY,
+		ext_id TEXT NOT NULL DEFAULT '',
+		user_id INTEGER REFERENCES users(id),
+		name TEXT NOT NULL,
+		position TEXT NOT NULL DEFAULT '',
+		kind TEXT NOT NULL DEFAULT 'manager',
+		dept_id INTEGER REFERENCES sp_depts(id) ON DELETE SET NULL,
+		salary INTEGER NOT NULL DEFAULT 0,
+		hire_date TEXT NOT NULL DEFAULT '',
+		salary_from TEXT NOT NULL DEFAULT '',
+		archived_from TEXT NOT NULL DEFAULT '',
+		rule TEXT NOT NULL DEFAULT '{}',
+		edited INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS sp_staff_ext ON sp_staff(ext_id) WHERE ext_id<>''`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS sp_staff_user ON sp_staff(user_id) WHERE user_id IS NOT NULL`,
+	`CREATE TABLE IF NOT EXISTS sp_entries(
+		staff_id INTEGER NOT NULL REFERENCES sp_staff(id) ON DELETE CASCADE,
+		month TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'draft',
+		bonus INTEGER NOT NULL DEFAULT 0,
+		deduction INTEGER NOT NULL DEFAULT 0,
+		note TEXT NOT NULL DEFAULT '',
+		edited INTEGER NOT NULL DEFAULT 0,
+		updated_at TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY(staff_id, month))`,
+	`CREATE TABLE IF NOT EXISTS sp_items(
+		id INTEGER PRIMARY KEY,
+		ext_id TEXT NOT NULL DEFAULT '',
+		staff_id INTEGER NOT NULL REFERENCES sp_staff(id) ON DELETE CASCADE,
+		month TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		amount INTEGER NOT NULL,
+		date TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		by_user INTEGER,
+		created_at TEXT NOT NULL)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS sp_items_ext ON sp_items(ext_id) WHERE ext_id<>''`,
+	`CREATE INDEX IF NOT EXISTS sp_items_staff ON sp_items(staff_id, month)`,
+	`CREATE TABLE IF NOT EXISTS sp_payouts(
+		id INTEGER PRIMARY KEY,
+		ext_id TEXT NOT NULL DEFAULT '',
+		staff_id INTEGER NOT NULL REFERENCES sp_staff(id) ON DELETE CASCADE,
+		month TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		week TEXT NOT NULL DEFAULT '',
+		amount INTEGER,
+		paid_at TEXT NOT NULL,
+		paid_by TEXT NOT NULL DEFAULT '',
+		batch TEXT NOT NULL DEFAULT '')`, // amount NULL — перенесённая неделя: выплачен весь бонус недели, как в Бугмашине
+	`CREATE UNIQUE INDEX IF NOT EXISTS sp_payouts_week ON sp_payouts(staff_id, week) WHERE kind='week'`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS sp_payouts_ext ON sp_payouts(ext_id) WHERE ext_id<>''`,
+	`CREATE TABLE IF NOT EXISTS sp_weeks(
+		week TEXT PRIMARY KEY,
+		month TEXT NOT NULL,
+		num INTEGER NOT NULL DEFAULT 0,
+		note TEXT NOT NULL DEFAULT '',
+		set_by TEXT NOT NULL DEFAULT '',
+		set_at TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS sp_closed(
+		month TEXT PRIMARY KEY,
+		data TEXT NOT NULL DEFAULT '',
+		closed_at TEXT NOT NULL,
+		closed_by TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS sp_snap(
+		month TEXT PRIMARY KEY,
+		staff TEXT NOT NULL,
+		depts TEXT NOT NULL,
+		source TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL)`,
 }
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
@@ -268,6 +351,9 @@ var addColumns = [][3]string{
 	{"students", "intake", "TEXT NOT NULL DEFAULT ''"},
 	{"users", "adv_blocked", "INTEGER NOT NULL DEFAULT 0"}, // аванс закрыт директором
 	{"users", "adv_reason", "TEXT NOT NULL DEFAULT ''"},
+	{"deals", "staff_id", "INTEGER REFERENCES sp_staff(id) ON DELETE SET NULL"}, // продажник, которому идёт бонус
+	{"deals", "dept_id", "INTEGER REFERENCES sp_depts(id) ON DELETE SET NULL"},
+	{"advances", "emp_ext", "TEXT NOT NULL DEFAULT ''"}, // id сотрудника в Бугмашине (для перенесённых без учётки)
 }
 
 func addColumn(table, col, def string) error {

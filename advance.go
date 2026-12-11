@@ -166,10 +166,16 @@ func hAskAdvance(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	month := now().Format("2006-01")
-	if p := computePay(u.ID, month); p != nil {
+	total, ok := int64(0), false
+	if u.Role == "sales" {
+		total, ok = spMonthGross(u.ID, month) // продажнику — начисленное в «Зарплате продаж»
+	} else if p := computePay(u.ID, month); p != nil {
+		total, ok = int64(p.Total), true
+	}
+	if ok {
 		var taken int64
 		db.QueryRow(`SELECT COALESCE(SUM(amount),0) FROM advances WHERE user_id=? AND month=? AND status IN ('pending','approved','paid')`, u.ID, month).Scan(&taken)
-		if taken+in.Amount > int64(p.Total) {
+		if taken+in.Amount > total {
 			fail(w, 400, "Сумма больше, чем осталось к выплате за месяц. Если нужно больше, поговори с директором")
 			return
 		}
