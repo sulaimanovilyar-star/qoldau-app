@@ -338,6 +338,19 @@ var schema = []string{
 		depts TEXT NOT NULL,
 		source TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS contracts(
+		id INTEGER PRIMARY KEY,
+		deal_id INTEGER REFERENCES deals(id) ON DELETE SET NULL,
+		template TEXT NOT NULL,
+		lang TEXT NOT NULL DEFAULT 'ru',
+		number TEXT NOT NULL DEFAULT '',
+		client TEXT NOT NULL DEFAULT '',
+		amount INTEGER NOT NULL DEFAULT 0,
+		fields TEXT NOT NULL DEFAULT '{}',
+		created_by INTEGER,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS contracts_deal ON contracts(deal_id)`,
 }
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).

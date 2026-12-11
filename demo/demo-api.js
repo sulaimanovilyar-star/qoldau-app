@@ -607,6 +607,9 @@
   route('GET', '/api/salespay/staff', () => ({ staff: [], depts: [], users: [], kinds: SP_KINDS, settings: { sp_auto_from: '2026-02', sp_sell_create: '1', sp_sell_pay: '1', sp_sell_salary: '1' } }), dir);
   ['/api/salespay/staff', '/api/salespay/depts', '/api/salespay/settings', '/api/salespay/items', '/api/salespay/import'].forEach(p => route('POST', p, () => fail(400, 'В демо зарплата продаж не сохраняется'), dir));
   route('GET', '/api/my/sales', () => fail(403, 'Раздел для менеджеров продаж'));
+  route('GET', '/api/contracts/templates', () => ({ templates: [], requisites: [], req_missing: [], req_missing_kk: [] }), dir);
+  route('GET', '/api/contracts', () => [], dir);
+  route('POST', '/api/contracts/preview', () => fail(400, 'В демо договоры не составляются'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {

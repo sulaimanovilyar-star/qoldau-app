@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.6.0"
+var Version = "1.7.0"
 
 var (
 	baseDir  string
@@ -420,6 +420,13 @@ func routes() http.Handler {
 	a("GET /api/my/sales", hMySales)
 	a("POST /api/my/deals", hMyDealCreate)
 	a("POST /api/my/deals/{id}/items", hMyDealPay)
+	d("GET /api/contracts/templates", hContractTemplates)
+	d("GET /api/contracts/prefill", hContractPrefill)
+	d("GET /api/contracts", hContracts)
+	d("POST /api/contracts/preview", hContractPreview)
+	d("POST /api/contracts", hSaveContract)
+	d("GET /api/contracts/{id}/docx", hContractFile)
+	d("DELETE /api/contracts/{id}", hDeleteContract)
 	return mux
 }
 
