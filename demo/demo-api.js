@@ -597,6 +597,18 @@
   route('POST', '/api/advance', () => fail(400, 'В демо заявки на аванс не сохраняются'));
   route('GET', '/api/advances', () => ({ rows: [], tiles: {}, week: '', month: new Date().toISOString().slice(0, 7), weeks: [], months: [], employees: [], status_names: ADV_NAMES, week_limit: 0 }), dir);
   route('POST', '/api/advances/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
+  // ---------- обучение (языковая школа, как teaching.go): в демо пустой раздел ----------
+  const TEACH_TILES = { total: 0, unassigned: 0, not_marked: 0, day_not_marked: 0, attention: 0, avg_att: null, avg_score: null, hw: null, lessons: 0, absent: 0, late: 0, ending: 0, last_fill: '' };
+  route('GET', '/api/teaching', q => {
+    const per = q.get('period') || todayS().slice(0, 7);
+    return { period: per, date: q.get('date') || todayS(), month: per === 'all' ? todayS().slice(0, 7) : per, is_dir: true, students: [], groups: [], teachers: [], tiles: TEACH_TILES, control: [], credits: {}, rate: 1167,
+      mark_names: { present: 'Был', late: 'Опоздал', excused: 'Уважительная причина', absent: 'Не был' }, risk_names: { stable: 'Стабильно', attention: 'Требует внимания', critical: 'Критично', nodata: 'Нет данных' } };
+  }, dir);
+  route('GET', '/api/teaching/credits', q => ({ month: q.get('month') || todayS().slice(0, 7), rate: 1167, teachers: [] }), dir);
+  route('POST', '/api/teaching/students', () => fail(400, 'В демо ученики языковой школы не сохраняются'), dir);
+  route('POST', '/api/teaching/groups', () => fail(400, 'В демо группы не сохраняются'), dir);
+  route('POST', '/api/teaching/rate', () => fail(400, 'В демо ставка не сохраняется'), dir);
+  route('POST', '/api/teaching/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
 
   // ---------- журнал действий: просмотр (как hAudit) ----------
   route('GET', '/api/audit', q => {

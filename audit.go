@@ -75,6 +75,7 @@ var auditNames = map[string]string{
 	"POST /api/deals/import":                    "Переносил сделки из Бугмашины",
 	"POST /api/teaching/students":               "Добавил ученика (обучение)",
 	"GET /api/teaching/students/{id}":           "Открыл карточку ученика (обучение)",
+	"GET /api/teaching/students/{id}/dossier":   "Сформировал досье ученика для печати",
 	"PATCH /api/teaching/students/{id}":         "Изменил ученика (обучение)",
 	"DELETE /api/teaching/students/{id}":        "Удалил ученика (обучение)",
 	"POST /api/teaching/students/{id}/reports":  "Написал отчёт по ученику",

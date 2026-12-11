@@ -401,6 +401,7 @@ func routes() http.Handler {
 	a("GET /api/teaching", hTeaching)
 	a("POST /api/teaching/students", hTeachCreate)
 	a("GET /api/teaching/students/{id}", hTeachStudent)
+	a("GET /api/teaching/students/{id}/dossier", hTeachStudent) // то же, что карточка, но в журнал пишется «досье»
 	a("PATCH /api/teaching/students/{id}", hTeachUpdate)
 	d("DELETE /api/teaching/students/{id}", hTeachDelete)
 	a("POST /api/teaching/students/{id}/reports", hTeachReport)
