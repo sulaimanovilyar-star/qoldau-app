@@ -74,7 +74,7 @@ func TestAPIBreak(t *testing.T) {
 	}
 	setClock(t, "2026-12-08 11:00:00")
 	dir, emp := setupTeam(t)
-	for _, r := range []string{"sales", "teacher", "admin"} {
+	for _, r := range []string{"sales", "teacher", "marketing", "admin"} {
 		dir.ok("POST", "/api/users", map[string]any{"login": "u" + r, "name": "Сотрудник " + r, "role": r, "password": "pass" + r})
 		c := newClient(t, dir.srv)
 		c.ok("POST", "/api/login", map[string]string{"login": "u" + r, "password": "pass" + r})
@@ -180,7 +180,7 @@ func TestNoLeaks(t *testing.T) {
 	}
 	setClock(t, "2026-12-08 11:00:00")
 	dir, emp := setupTeam(t)
-	for _, r := range []string{"sales", "teacher"} {
+	for _, r := range []string{"sales", "teacher", "marketing"} {
 		dir.ok("POST", "/api/users", map[string]any{"login": "u" + r, "name": "Сотрудник " + r, "role": r, "password": "pass" + r})
 		c := newClient(t, dir.srv)
 		c.ok("POST", "/api/login", map[string]string{"login": "u" + r, "password": "pass" + r})
@@ -198,10 +198,11 @@ func TestNoLeaks(t *testing.T) {
 	src, _ := os.ReadFile("main.go")
 	routes := regexp.MustCompile(`\ba\("GET (/api/[^"]+)"`).FindAllStringSubmatch(string(src), -1)
 	secretsOf := map[string][]string{ // кто что не должен видеть
-		"apply":   {"777101", "777 101", "555101", "555 101", "ВыплатаСекрет42", "123457", "123 457", "secret-tab.example", "СекретнаяВкладка", "РасходСекрет", "ЛичноеСекрет", "$2a$"},
-		"sales":   {"777101", "777 101", "ВыплатаСекрет42", "secret-tab.example", "РасходСекрет", "ЛичноеСекрет", "$2a$", "Студент Сбора"},
-		"teacher": {"777101", "777 101", "ВыплатаСекрет42", "secret-tab.example", "РасходСекрет", "ЛичноеСекрет", "$2a$", "Студент Сбора"},
-		"docs":    {"РасходСекрет", "$2a$", "555101 ", "%PDF"},
+		"apply":     {"777101", "777 101", "555101", "555 101", "ВыплатаСекрет42", "123457", "123 457", "secret-tab.example", "СекретнаяВкладка", "РасходСекрет", "ЛичноеСекрет", "$2a$"},
+		"sales":     {"777101", "777 101", "ВыплатаСекрет42", "secret-tab.example", "РасходСекрет", "ЛичноеСекрет", "$2a$", "Студент Сбора"},
+		"teacher":   {"777101", "777 101", "ВыплатаСекрет42", "secret-tab.example", "РасходСекрет", "ЛичноеСекрет", "$2a$", "Студент Сбора"},
+		"marketing": {"777101", "777 101", "555101", "555 101", "ВыплатаСекрет42", "123457", "123 457", "secret-tab.example", "РасходСекрет", "ЛичноеСекрет", "$2a$", "Студент Сбора"},
+		"docs":      {"РасходСекрет", "$2a$", "555101 ", "%PDF"},
 	}
 	n := 0
 	for _, rt := range routes {
