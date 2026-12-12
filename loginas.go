@@ -1,0 +1,77 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+// «Войти как сотрудник»: директор открывает программу глазами сотрудника, не зная его пароля.
+// Пароли при этом нигде не показываются. Сотруднику сразу приходит сообщение от директора,
+// а в «Журнал» пишется, кто, когда и под чьей учёткой был. Своё рабочее время сотрудника
+// этот вход не трогает (не отмечает приход, не закрывает день), WhatsApp и браузер сотрудника
+// на компьютере директора не открываются. Выход — кнопка «Вернуться к себе».
+
+// POST /api/users/{id}/login-as
+func hLoginAs(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "director" || u.AsBy != 0 {
+		fail(w, 403, "Входить под учёткой сотрудника может только директор")
+		return
+	}
+	t, err := loadUser(pathID(r))
+	if err != nil || !t.Active || t.Role == "pending" || fullRole(t.Role) {
+		fail(w, 400, "Можно войти только под учёткой работающего сотрудника (не директора и не администратора)")
+		return
+	}
+	var deleted int
+	db.QueryRow(`SELECT deleted FROM users WHERE id=?`, t.ID).Scan(&deleted)
+	if deleted == 1 || !t.HasPass {
+		fail(w, 400, "У этой учётки нет пароля или она удалена: войти под ней нельзя")
+		return
+	}
+	back := ""
+	if c, err := r.Cookie(cookieName); err == nil {
+		back = c.Value
+	}
+	tok := newToken()
+	if _, err := db.Exec(`INSERT INTO sessions(token,user_id,created_at,last_seen,ip,as_by,back_token) VALUES(?,?,?,?,?,?,?)`,
+		tok, t.ID, nowS(), nowS(), clientIP(r).String(), u.ID, back); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	writeAudit(u.ID, clientIP(r).String(), "Вошёл под учёткой сотрудника", nil, t.Name, true)
+	// уведомление сотруднику: личное сообщение от директора (видно в «Сообщениях» со значком)
+	body := fmt.Sprintf("Директор зашёл в твою учётку Qoldau в %s, чтобы посмотреть или помочь с работой. Это записано в журнал.", now().Format("15:04"))
+	db.Exec(`INSERT INTO messages(room,sender_id,recipient_id,body,important,created_at) VALUES('dm',?,?,?,0,?)`, u.ID, t.ID, body, nowS())
+	writeJSON(w, map[string]any{"ok": true, "name": t.Name})
+}
+
+// POST /api/login-as/back
+func hLoginAsBack(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.AsBy == 0 {
+		writeJSON(w, map[string]any{"ok": true})
+		return
+	}
+	loginAsBack(w, r, u)
+}
+
+// loginAsBack закрывает вход под учёткой сотрудника и возвращает директора в его собственный вход.
+func loginAsBack(w http.ResponseWriter, r *http.Request, u *User) {
+	back := ""
+	if c, err := r.Cookie(cookieName); err == nil {
+		db.QueryRow(`SELECT back_token FROM sessions WHERE token=?`, c.Value).Scan(&back)
+		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+	}
+	writeAudit(u.AsBy, clientIP(r).String(), "Вышел из учётки сотрудника", nil, u.Name, true)
+	var n int
+	if back != "" {
+		db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE token=? AND user_id=? AND as_by IS NULL`, back, u.AsBy).Scan(&n)
+	}
+	if n == 0 { // свой вход директора уже истёк — просто выходим
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1})
+		writeJSON(w, map[string]any{"ok": true, "back": false})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: back, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	writeJSON(w, map[string]any{"ok": true, "back": true})
+}

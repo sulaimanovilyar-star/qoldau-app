@@ -671,6 +671,8 @@ func canSeeAttachment(u *User, kind string, owner sql.NullInt64, by int64) bool 
 			return false
 		}
 		return room == "all" || u.IsDirector() || (s.Valid && s.Int64 == u.ID) || (rc.Valid && rc.Int64 == u.ID)
+	case "expense": // чек расхода видит только директор
+		return u.IsDirector()
 	case "post":
 		cond, args := feedVisible(u)
 		var n int

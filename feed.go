@@ -33,6 +33,8 @@ type FeedPost struct {
 	Likes     int            `json:"likes"`
 	Liked     bool           `json:"liked"`
 	LikedBy   []string       `json:"liked_by"`
+	Reactions []*Reaction    `json:"reactions"` // реакции по видам
+	MyReact   string         `json:"my_reaction"`
 	Comments  []*FeedComment `json:"comments"`
 	Files     []attachRef    `json:"files"`
 	Acked     bool           `json:"acked"`      // я подтвердил «Ознакомлен»
@@ -185,14 +187,16 @@ func fillPosts(u *User, list []*FeedPost, lb map[int64]string) {
 		}
 		rows.Close()
 	}
-	if rows, err := db.Query(`SELECT post_id,user_id FROM feed_likes WHERE post_id IN (` + in + `)`); err == nil {
+	if rows, err := db.Query(`SELECT post_id,user_id,emoji FROM feed_likes WHERE post_id IN (` + in + `) ORDER BY rowid`); err == nil {
 		for rows.Next() {
 			var pid, uid int64
-			rows.Scan(&pid, &uid)
+			var emoji string
+			rows.Scan(&pid, &uid, &emoji)
 			if p := byID[pid]; p != nil {
 				p.Likes++
 				p.Liked = p.Liked || uid == u.ID
 				p.LikedBy = append(p.LikedBy, lb[uid])
+				p.addReaction(emoji, lb[uid], uid == u.ID)
 			}
 		}
 		rows.Close()
@@ -494,16 +498,35 @@ func hDeletePost(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 // POST /api/feed/{id}/like: поставить или снять «нравится».
+// Реакции на запись: у каждого одна реакция, повторное нажатие той же убирает её.
+var feedReactions = []string{"👍", "❤️", "😂", "😮", "😢", "🔥", "👏"}
+
 func hLikePost(w http.ResponseWriter, r *http.Request, u *User) {
 	p := postFor(w, r, u)
 	if p == nil {
 		return
 	}
-	res, _ := db.Exec(`DELETE FROM feed_likes WHERE post_id=? AND user_id=?`, p.ID, u.ID)
-	liked := false
-	if n, _ := res.RowsAffected(); n == 0 {
-		db.Exec(`INSERT OR IGNORE INTO feed_likes(post_id,user_id) VALUES(?,?)`, p.ID, u.ID)
-		liked = true
+	var in struct {
+		Emoji string `json:"emoji"`
+	}
+	readJSON(r, &in)
+	if in.Emoji == "" {
+		in.Emoji = "❤️"
+	}
+	ok := false
+	for _, e := range feedReactions {
+		ok = ok || e == in.Emoji
+	}
+	if !ok {
+		fail(w, 400, "Такой реакции нет")
+		return
+	}
+	var cur string
+	db.QueryRow(`SELECT emoji FROM feed_likes WHERE post_id=? AND user_id=?`, p.ID, u.ID).Scan(&cur)
+	db.Exec(`DELETE FROM feed_likes WHERE post_id=? AND user_id=?`, p.ID, u.ID)
+	liked := cur != in.Emoji
+	if liked {
+		db.Exec(`INSERT INTO feed_likes(post_id,user_id,emoji) VALUES(?,?,?)`, p.ID, u.ID, in.Emoji)
 	}
 	writeJSON(w, map[string]any{"ok": true, "liked": liked})
 }
@@ -654,4 +677,24 @@ func feedStageEvent(sid int64, from, to int, oldOwner, newOwner *int64, by int64
 		aud = append(aud, by)
 	}
 	feedEvent(text, &sid, aud)
+}
+
+type Reaction struct {
+	Emoji string   `json:"emoji"`
+	Count int      `json:"count"`
+	By    []string `json:"by"`
+}
+
+func (p *FeedPost) addReaction(emoji, who string, mine bool) {
+	if mine {
+		p.MyReact = emoji
+	}
+	for _, x := range p.Reactions {
+		if x.Emoji == emoji {
+			x.Count++
+			x.By = append(x.By, who)
+			return
+		}
+	}
+	p.Reactions = append(p.Reactions, &Reaction{Emoji: emoji, Count: 1, By: []string{who}})
 }

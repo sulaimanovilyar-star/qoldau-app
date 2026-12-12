@@ -37,7 +37,9 @@
 .fe-file{border:1px solid var(--line);background:var(--pan);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fe-file:hover{border-color:var(--acc)}
 .fe-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.fe-like.on{color:var(--bad);border-color:var(--bad)}
+.fe-like.on{color:var(--acct);border-color:var(--acc);background:var(--accb,var(--pan));font-weight:700}
+.fe-imgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.fe-imgs img{max-width:min(100%,420px);max-height:360px;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;object-fit:cover;background:var(--pan)}
 .fe-cm{padding:6px 0 6px 10px;border-left:2px solid var(--line);margin-top:6px}
 .fe-cm.reply{margin-left:22px}
 .fe-cm p{margin:2px 0 0;white-space:pre-wrap;word-wrap:break-word}
@@ -539,6 +541,10 @@ function commsImportDialog() {
 
 // ---------- Лента ----------
 const FE = { kind: 'all', rows: [], pinned: [], more: false, users: [], files: [], ment: [], reply: {} };
+// реакции на записи (как в feed.go: feedReactions); у каждого одна, повторное нажатие убирает
+const FE_REACTS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏'];
+// фото в записи видны сразу (с водяным знаком для сотрудников), остальные файлы — кнопками
+const feMedia = files => { const im = (files || []).filter(f => f.kind === 'image'); return (im.length ? `<div class="fe-imgs">${im.map(f => `<img src="/api/attachments/${f.id}" alt="${esc(f.name)}" loading="lazy" data-file='${esc(JSON.stringify(f))}'>`).join('')}</div>` : '') + tkFiles((files || []).filter(f => f.kind !== 'image')); };
 
 function feText(body, mentions) {
   let h = esc(body);
@@ -568,11 +574,12 @@ function fePostHTML(p) {
       <div class="sub">${tkAgo(p.created_at)}</div></div></div>
     ${p.body ? `<div class="fe-body">${feText(p.body, p.mentions)}</div>` : ''}
     ${p.repost ? `<div class="fe-quote"><span class="sub">${p.repost.author ? `<b>${esc(p.repost.author)}</b> · ${tkAgo(p.repost.created_at)}` : ''}</span><div class="fe-body" style="margin-top:2px">${feText(p.repost.body, p.repost.mentions)}</div>${tkFiles(p.repost.files)}</div>` : ''}
-    ${tkFiles(p.files)}
+    ${feMedia(p.files)}
     ${p.mentions.length ? `<div class="sub" style="margin-top:6px">Отмечены: ${p.mentions.map(m => esc(m.label)).join(', ')}</div>` : ''}
     ${p.important ? (p.ack_yes ? `<div class="fe-ack">Ознакомились (${p.ack_yes.length}): ${esc(p.ack_yes.join(', ') || '—')}<br><b>Ещё нет (${p.ack_no.length}):</b> ${esc(p.ack_no.join(', ') || 'все ознакомились')}</div>`
       : p.author_id === S.me.id ? '' : p.acked ? '<div class="fe-ack" style="background:var(--okb)">✓ Ты ознакомился</div>' : '<div class="fe-ack">Директор просит подтвердить, что ты прочитал. <button class="btn sm p" data-pa="ack">Ознакомлен</button></div>') : ''}
-    <div class="fe-bar"><button class="btn sm fe-like ${p.liked ? 'on' : ''}" data-pa="like" title="${esc(p.liked_by.join(', '))}">♥ ${p.likes || ''}</button>
+    <div class="fe-bar">${(p.reactions || []).map(r => `<button class="btn sm fe-like ${p.my_reaction === r.emoji ? 'on' : ''}" data-react="${esc(r.emoji)}" title="${esc(r.by.join(', '))}">${esc(r.emoji)} ${r.count}</button>`).join('')}
+      <span style="position:relative"><button class="btn sm" data-pa="react" title="Поставить реакцию">${p.my_reaction ? 'Другая реакция' : '☺ Реакция'}</button></span>
       ${!p.limited ? '<button class="btn sm" data-pa="share">Поделиться</button>' : ''}
       ${isDir ? `<button class="btn sm" data-pa="pin">${p.pinned ? 'Открепить' : 'Закрепить'}</button><button class="btn sm" data-pa="imp">${p.important ? 'Снять «важное»' : 'Сделать важным'}</button>` : ''}
       ${p.can_delete ? '<button class="btn sm bad" data-pa="del" style="margin-left:auto">Удалить</button>' : ''}</div>
@@ -594,7 +601,7 @@ async function viewFeed() {
   if (S.view !== 'feed') return;
   setBadge('feed', 0);
   const kinds = [['all', 'Всё'], ['important', 'Объявления'], ['post', 'Записи'], ['event', 'События'], ['mine', 'Мои и где меня отметили']];
-  $('#main').innerHTML = `<div class="bar"><div><h1>Лента</h1><p class="sub">Объявления директора, новости и вопросы коллег, события по твоим студентам. Видна только внутри Qoldau.</p></div></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Лента</h1><p class="sub">Главная страница Qoldau: объявления директора, новости, фото и файлы коллег, события по твоим студентам. Новые записи сверху. Видна только внутри Qoldau.</p></div></div>
     <div class="panel"><textarea id="feBody" maxlength="5000" placeholder="${isDir ? 'Объявление для сотрудников, новость, поздравление…' : 'Новость, вопрос коллегам, полезная информация…'}"></textarea>
       <div class="row" style="margin-top:8px">
         <label class="btn sm upl">📎 Файл<input type="file" id="feFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>
@@ -658,7 +665,7 @@ function feDraw() {
     const id = +pe.dataset.post, p = all.find(x => x.id === id); if (!p) return;
     $$('[data-pa]', pe).forEach(b => b.onclick = run(async () => {
       const a = b.dataset.pa;
-      if (a === 'like') { await api('POST', `/api/feed/${id}/like`); return refresh(); }
+      if (a === 'react') return menu(b, FE_REACTS.map(r => [r, run(async () => { await api('POST', `/api/feed/${id}/like`, { emoji: r }); refresh(); })]), { cls: 'emo' });
       if (a === 'ack') { await api('POST', `/api/feed/${id}/ack`); toast('Спасибо, отмечено'); return refresh(); }
       if (a === 'pin') { await api('POST', `/api/feed/${id}/pin`, { pinned: !p.pinned }); return refresh(); }
       if (a === 'imp') { await api('POST', `/api/feed/${id}/pin`, { important: !p.important }); return refresh(); }
@@ -668,6 +675,7 @@ function feDraw() {
         <div class="row" style="margin-top:10px"><button class="btn p" id="y">Поделиться</button><button class="btn" data-close>Отмена</button></div>`,
         (m, close) => { $('#y', m).onclick = run(async () => { await api('POST', '/api/feed', { body: $('#shT', m).value, repost_of: id }); close(); toast('Опубликовано'); viewFeed(); }); });
     }));
+    $$('[data-react]', pe).forEach(b => b.onclick = run(async () => { await api('POST', `/api/feed/${id}/like`, { emoji: b.dataset.react }); refresh(); }));
     $$('[data-reply]', pe).forEach(a => a.onclick = e => { e.preventDefault(); FE.reply[id] = { id: +a.dataset.reply, name: a.dataset.rname }; feDraw(); const inp = $(`[data-cf="${id}"] input`); if (inp) inp.focus(); });
     $$('[data-cdel]', pe).forEach(a => a.onclick = run(async e => { e.preventDefault(); await api('DELETE', '/api/feed/comments/' + a.dataset.cdel); refresh(); }));
     const cf = $(`[data-cf="${id}"]`, pe);

@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 // Version задаётся при сборке: -ldflags "-X main.Version=1.1.0"
-var Version = "1.8.0"
+var Version = "1.9.0"
 
 var (
 	baseDir  string
@@ -182,6 +182,7 @@ func run(stop <-chan struct{}) {
 	go confirmUpdateHealthy()
 
 	go backgroundLoop()
+	go minuteLoop()
 	go serveDiscovery(stop, cfg.Port) // приложения сотрудников находят сервер сами (discover.go)
 
 	srv := &http.Server{
@@ -343,6 +344,10 @@ func routes() http.Handler {
 	a("GET /api/time/me", hMyTime)
 	a("POST /api/time/{act}", hTimeAct)
 	a("GET /api/me/stats", hMyStats)
+	a("GET /api/me/pay", hMyPay)           // своя зарплата: начислено, выплачено, осталось (paypay.go)
+	a("GET /api/me/prefs/{key}", hGetPref) // вкладки браузера (prefs.go)
+	a("POST /api/me/prefs/{key}", hPutPref)
+	a("POST /api/login-as/back", hLoginAsBack) // директор возвращается из учётки сотрудника (loginas.go)
 
 	// только директор
 	d("POST /api/students/{id}/move", hMove)
@@ -354,6 +359,9 @@ func routes() http.Handler {
 	d("GET /api/summary", hSummary)
 	d("GET /api/time/day", hTimeDay)
 	d("GET /api/payroll", hPayroll)
+	d("POST /api/payroll/pay", hSalaryPay)
+	d("DELETE /api/payroll/pay/{id}", hSalaryPayDelete)
+	d("POST /api/users/{id}/login-as", hLoginAs)
 	d("POST /api/violations/{id}/excuse", hExcuse)
 	d("GET /api/settings", hSettings)
 	d("POST /api/settings", hSaveSettings)
@@ -515,7 +523,9 @@ func readJSON(r *http.Request, v any) error {
 const tsLayout = "2006-01-02 15:04:05"
 const dayLayout = "2006-01-02"
 
-func now() time.Time { return time.Now() }
+// now — текущее время; в тестах подменяется, чтобы проверить конец рабочего дня и переработку.
+var now = time.Now
+
 func nowS() string   { return now().Format(tsLayout) }
 func todayS() string { return now().Format(dayLayout) }
 func parseTS(s string) time.Time {

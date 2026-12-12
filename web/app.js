@@ -6,6 +6,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => (Math.round(n || 0)).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
 const pad = n => String(n).padStart(2, '0');
+const LOGO = '/logo.png'; // логотип Qoldau Study (рисует tools/mklogo)
 const fullRole = r => r === 'director' || r === 'admin'; // полный доступ: директор или администратор
 const fd = s => { if (!s) return ''; const [y, m, d] = s.slice(0, 10).split('-'); return `${d}.${m}.${y}`; };
 const ft = s => s ? s.slice(11, 16) : '';
@@ -30,7 +31,11 @@ async function api(method, url, body) {
   try { r = await fetch(url, opt); } catch (e) { throw new Error('Нет связи с сервером. Проверь сеть или что сервер включён.'); }
   let data = null;
   try { data = await r.json(); } catch (e) { }
-  if (r.status === 401 && !url.startsWith('/api/login')) { S.me = null; boot(); throw new Error('Нужно войти заново'); }
+  if (r.status === 401 && !url.startsWith('/api/login')) {
+    // программа вышла сама (конец рабочего дня) — показываем почему на экране входа
+    S.kickMsg = data && data.error && data.error !== 'Нужно войти заново' ? data.error : '';
+    S.me = null; boot(); throw new Error('Нужно войти заново');
+  }
   if (!r.ok) throw new Error((data && data.error) || 'Ошибка ' + r.status);
   return data;
 }
@@ -104,13 +109,13 @@ async function boot() {
   // версию запоминаем один раз: это версия кода, который сейчас загружен в браузер
   if (!pageVersion) { pageVersion = st.version || ''; verCheckedAt = Date.now(); }
   if (st.setup) return renderSetup(st);
-  if (!st.user) return renderLogin();
+  if (!st.user) { const m = S.kickMsg; S.kickMsg = ''; return renderLogin(m); }
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
   document.body.classList.toggle('emp', !fullRole(S.me.role));
   // после обновления возвращаем сотрудника в тот же раздел
   if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
-  if (!S.view) S.view = fullRole(S.me.role) ? 'summary' : S.me.role === 'sales' ? 'mysales' : 'mine';
+  if (!S.view) S.view = 'feed'; // главный экран после входа — «Лента»
   if (!fullRole(S.me.role)) { await refreshStatus(); }
   if (fullRole(S.me.role)) S.badges.advances = S.meta.adv_pending || 0;
   webProfile(true);
@@ -123,10 +128,10 @@ function renderLogin(msg) {
   S.me = null; webProfile(); // вышел — его WhatsApp и браузер закрываются
   document.body.classList.remove('webv');
   $('#app').innerHTML = `<div class="login"><form id="lf">
-    <div class="logo">Qoldau Study</div><div class="sub" style="text-align:center">Отдел исполнения</div>
+    <img class="login-logo" src="${LOGO}" alt="Qoldau Study"><div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
     <label class="f">Логин<input type="text" name="login" autocomplete="username" autofocus required></label>
     <label class="f">Пароль<input type="password" name="password" autocomplete="current-password" required></label>
-    <div class="err">${esc(msg || '')}</div>
+    <div class="${/закончил|Хорошего/.test(msg || '') ? 'okmsg' : 'err'}">${esc(msg || '')}</div>
     <button class="btn p">Войти</button>
     <span class="sub">Забыл пароль? Попроси директора задать новый.</span>
     <hr style="border:0;border-top:1px solid var(--line);width:100%"><button type="button" class="btn" id="toReg">Я новый сотрудник: создать учётку</button>
@@ -184,19 +189,21 @@ function renderSetup(st) {
 // ---------- каркас ----------
 function navItems() {
   const r = S.me.role;
-  const web = hasWeb() ? Object.entries(WEBV) : []; // WhatsApp и браузер есть только в программе для Windows
-  if (fullRole(r)) return [['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
-  // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, время и аванс
-  if (r === 'teacher') return [['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента'], ...web, ['mytime', 'Моё время'], ['advance', 'Аванс']];
-  // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, время и аванс
-  if (r === 'sales') return [['mysales', 'Мои продажи'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента'], ...web, ['mytime', 'Моё время'], ['advance', 'Аванс']];
-  const n = [['mine', 'Мои студенты']];
+  // WhatsApp и браузер есть только в программе для Windows; директору под учёткой сотрудника они не открываются
+  const web = hasWeb() && !S.me.as_by ? Object.entries(WEBV) : [];
+  // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
+  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
+  if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
+  // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
+  if (r === 'sales') return [['feed', 'Лента'], ['mysales', 'Мои продажи'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  const n = [['feed', 'Лента'], ['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
-  n.push(['tasks', 'Задачи'], ['messages', 'Сообщения'], ['feed', 'Лента']); // tasks.js
+  n.push(['tasks', 'Задачи'], ['messages', 'Сообщения']); // tasks.js
   n.push(['doclib', 'Документы']);
   n.push(...web);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
-  n.push(['mytime', 'Моё время'], ['stats', 'Мои показатели'], ['advance', 'Аванс']);
+  n.push(['mypay', 'Моя зарплата'], ['stats', 'Мои показатели'], ['advance', 'Аванс']);
   return n;
 }
 
@@ -207,7 +214,7 @@ const NAV_ICON = {
   collected: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   doclib: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5',
   time: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', mytime: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
-  pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', mypay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   advance: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01', advances: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01',
   sales: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
   expenses: 'M3 6h18v12H3zM3 10h18M7 15h3',
@@ -243,33 +250,65 @@ const setBadge = (k, n) => { if ((S.badges[k] || 0) !== n) { S.badges[k] = n; dr
 const initials = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
 
 function render() {
-  const isDir = fullRole(S.me.role);
-  const title = (navItems().find(([k]) => k === S.view) || [])[1] || '';
+  const isDir = fullRole(S.me.role), as = !!S.me.as_by;
+  const title = (navItems().find(([k]) => k === S.view) || [])[1] || (S.view === 'mytime' ? 'Моё время' : '');
   document.body.classList.toggle('webv', !!WEBV[S.view]);
   $('#app').innerHTML = `<div class="shell"><aside class="side">
-      <div class="brand"><span class="bico">Q</span><span><b>Qoldau</b><small>Отдел исполнения</small></span></div>
+      <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b><small>${S.me.role === 'sales' ? 'Отдел продаж' : 'Отдел исполнения'}</small></span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
       <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>${S.me.role === 'sales' ? 'Видишь только свои продажи' : 'Видишь только своих студентов'}`}</div></aside>
-    <div class="mainw"><header class="top"><div class="crumb">${esc(title)}</div>
-    <div class="who">${isDir ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span>`}
+    <div class="mainw">${as ? `<div class="asbar"><span>Ты в учётке сотрудника <b>${esc(S.me.name)}</b>. Сотруднику пришло сообщение, что ты зашёл. Всё, что ты здесь делаешь, пишется в журнал от твоего имени.</span><button class="btn sm" id="asBack">Вернуться к себе</button></div>` : ''}
+    <header class="top"><div class="crumb">${esc(title)}</div>
+    <div class="who">${isDir ? '' : `<button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить работу</button>`}`}
       <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn"><span class="av">${esc(initials(S.me.name))}</span>${esc(S.me.name)} ▾</button></span></div></header>
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindThemeButton();
-  $('#meBtn').onclick = e => menu(e.currentTarget, [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  drawLive();
+  const back = run(async () => { const r = await api('POST', '/api/login-as/back'); S.me = null; S.view = r.back ? 'users' : ''; boot(); });
+  $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  if ($('#asBack')) $('#asBack').onclick = back;
+  if ($('#liveBtn')) $('#liveBtn').onclick = () => { S.view = 'mytime'; render(); };
+  if ($('#endBtn')) $('#endBtn').onclick = endWorkDialog;
   if ($('#awayBtn')) $('#awayBtn').onclick = e => menu(e.target, Object.entries(S.meta.away).map(([k, t]) => [t + (k === 'wc' ? ` (до ${S.meta.limits.wc} мин)` : k === 'brk' ? ` (осталось ${Math.max(0, S.meta.limits.brk - (S.status?.break_used || 0))} мин)` : ''), run(() => goAway(k))]));
   renderAwayOverlay();
-  const v = VIEWS[S.view] || VIEWS[isDir ? 'summary' : S.me.role === 'sales' ? 'mysales' : 'mine'];
+  const v = VIEWS[S.view] || VIEWS.feed;
   run(v)();
 }
 
-function menu(anchor, items) {
+// полоска статуса вверху: зелёная — работаешь, жёлтая — обед или отошёл, красная — опоздание или нет на месте
+function drawLive() {
+  const b = $('#liveBtn'); if (!b) return;
+  const l = (S.status && S.status.live) || { color: 'grey', text: '' };
+  b.className = 'live ' + l.color;
+  b.innerHTML = `<i aria-hidden="true"></i><span>${esc(l.text ? l.text[0].toUpperCase() + l.text.slice(1) : 'Статус')}${l.late_min ? ` · <b class="late">опоздание ${hmin(l.late_min)}</b>` : ''}</span>`;
+}
+const setStatus = st => { if (st) { S.status = st; drawLive(); } };
+
+// «Закончить работу (ушёл домой)»: отмечаем уход и выходим из программы
+function endWorkDialog() {
+  const ot = S.status && S.status.overtime;
+  modal(`<h2>${ot ? 'Закончить переработку?' : 'Закончить рабочий день?'}</h2><p>Время ухода: <b>${new Date().toTimeString().slice(0, 5)}</b>. Программа выйдет из учётки.</p>
+    <p class="sub">Если вернёшься сегодня до ${esc(S.meta.work.end)}, просто войди снова. После ${esc(S.meta.work.end)} повторный вход считается переработкой.</p>
+    <div class="row"><button class="btn p" id="y">${ot ? 'Да, закончить' : 'Да, ухожу домой'}</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    $('#y', el).onclick = run(async () => {
+      await api('POST', '/api/time/out');
+      await api('POST', '/api/logout').catch(() => { });
+      close(); S.me = null; S.view = '';
+      renderLogin('Рабочий день закончен. Хорошего вечера!');
+    });
+  });
+}
+
+// opt.at — открыть у курсора (правая кнопка мыши), opt.cls — доп. класс (emo: реакции в ряд)
+function menu(anchor, items, opt = {}) {
   $$('.menu').forEach(m => m.remove());
   const m = document.createElement('div');
-  m.className = 'menu';
+  m.className = 'menu' + (opt.cls ? ' ' + opt.cls : '');
   m.innerHTML = items.map(([t], i) => `<button data-i="${i}">${esc(t)}</button>`).join('');
-  anchor.parentElement.appendChild(m);
+  if (opt.at) { m.style.cssText = `position:fixed;left:${Math.min(opt.at.x, innerWidth - 240)}px;top:${opt.at.y}px;right:auto;margin:0`; document.body.appendChild(m); }
+  else anchor.parentElement.appendChild(m);
   m.onclick = e => { const b = e.target.closest('button'); if (!b) return; m.remove(); items[+b.dataset.i][1](); };
   setTimeout(() => document.addEventListener('click', function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', h); } }), 0);
 }
@@ -367,8 +406,10 @@ function webCall(o) { if (hasWeb()) window.qoldauWeb(o).catch(() => { }); }
 function webProfile(start) {
   if (!hasWeb()) return;
   webLast = '';
-  if (!S.me) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; return; }
-  webCall({ op: 'profile', profile: 'u' + S.me.id, free: fullRole(S.me.role), allow: (S.meta.web && S.meta.web.allow) || [] });
+  const wtUser = S.me && !S.me.as_by ? S.me.id : 0;
+  if (WT.user !== wtUser) { WT.user = wtUser; WT.loaded = false; WT.tabs = []; WT.cur = 'web'; } // вкладки браузера у каждого сотрудника свои
+  if (!S.me || S.me.as_by) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; return; } // под учёткой сотрудника его WhatsApp не открываем
+  webCall({ op: 'profile', profile: 'u' + S.me.id, free: fullRole(S.me.role), allow: (S.meta.web && S.meta.web.allow) || [], tabs: wtOK() });
   if (start) setTimeout(() => S.me && webCall({ op: 'start', pane: 'wa' }), 2000);
   webSoon();
 }
@@ -379,9 +420,11 @@ function webSync() {
   let msg = { op: 'hide' };
   if (el && S.me && WEBV[S.view] && !document.hidden && !$('.modal, .ov, .viewer, .menu, .away-ov')) {
     const r = el.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    if (r.width > 20 && r.height > 20) msg = { op: 'show', pane: S.view, x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
+    let pane = S.view, url = '';
+    if (pane === 'web') { const t = wtCur(); if (t) { pane = t.id; url = t.url || ''; } }
+    if (r.width > 20 && r.height > 20) msg = { op: 'show', pane, url, x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
   }
-  const k = JSON.stringify(msg);
+  const k = JSON.stringify(Object.assign({}, msg, { url: '' })); // адрес нужен только при первом показе вкладки
   if (k !== webLast) { webLast = k; window.qoldauWeb(msg).catch(() => { }); }
 }
 const webSoon = () => { if (!webRaf) webRaf = requestAnimationFrame(() => { webRaf = 0; webSync(); }); };
@@ -393,9 +436,10 @@ if (hasWeb()) {
   setInterval(() => { if (S.me) api('GET', '/api/meta').then(m => { S.meta.web = m.web; if (S.me && fullRole(S.me.role)) setBadge('advances', m.adv_pending || 0); webProfile(); }).catch(() => { }); }, 600000);
 }
 
-// события от программы: адрес и заголовок страницы, новые сообщения WhatsApp, закрытый сайт
+// события от программы: адрес и заголовок страницы, новые сообщения WhatsApp, закрытый сайт, новая вкладка
 window.qoldauWebEvent = ev => {
   if (!S.me) return;
+  if (ev.newtab) { wtNew(ev.newtab); return; }
   if (ev.open) { if (S.view !== ev.open) { S.view = ev.open; render(); } return; }
   const st = webState[ev.pane] = Object.assign(webState[ev.pane] || {}, ev);
   if (ev.pane === 'wa' && ev.unread != null) {
@@ -404,8 +448,18 @@ window.qoldauWebEvent = ev => {
     if (ev.unread > before && S.view !== 'wa') toast(`WhatsApp: ${ev.unread} ${plural(ev.unread, 'новое сообщение', 'новых сообщения', 'новых сообщений')}`);
   }
   if (ev.blocked) toast(`Сайт ${ev.blocked} закрыт директором. Если он нужен для работы, попроси директора добавить его в настройках.`, true);
-  if (ev.error && S.view === ev.pane && $('#webpane')) $('#webpane').innerHTML = `<p class="err">${esc(ev.error)}</p>`;
-  if (ev.pane === 'web') drawWebBar(st);
+  const isTab = /^web(-\d+)?$/.test(ev.pane || '');
+  if (ev.error && $('#webpane') && (S.view === ev.pane || (S.view === 'web' && isTab && ev.pane === WT.cur))) $('#webpane').innerHTML = `<p class="err">${esc(ev.error)}</p>`;
+  if (isTab) {
+    const t = WT.tabs.find(x => x.id === ev.pane);
+    if (t && (ev.url || ev.title)) {
+      const changed = (ev.url && ev.url !== t.url) || (ev.title && ev.title !== t.title);
+      if (ev.url && !/^about:/.test(ev.url)) t.url = ev.url;
+      if (ev.title) t.title = ev.title;
+      if (changed) { wtSave(); drawWebTabs(); }
+    }
+    if (ev.pane === WT.cur) drawWebBar(st);
+  }
 };
 
 // ---------- окно программы старее сервера ----------
@@ -445,7 +499,7 @@ window.qoldauRenewFail = msg => hostBar(`Окно программы не обн
 // webWait: если раздел окна долго не открывается, говорим, что делать, а не висим на «Открываю…»
 function webWait(pane) {
   setTimeout(() => {
-    const el = $('#webpane'), st = webState[pane] || {};
+    const el = $('#webpane'), st = webState[pane === 'web' && wtOK() ? WT.cur : pane] || {};
     if (S.view !== pane || !el || st.url || st.error || st.loading != null) return;
     el.innerHTML = `<p><b>${esc(WEBV[pane])} не открывается</b></p><p class="sub">${hostOld() ? hostHelp() : 'Закрой Qoldau (крестик справа вверху) и открой снова ярлыком «Qoldau». Если не помогло, перезагрузи компьютер.'}</p>`;
   }, 15000);
@@ -465,24 +519,110 @@ function viewGPT() {
   webLast = ''; webSoon(); webWait('gpt');
 }
 
-function viewWeb() {
+// ---------- вкладки «Браузера» ----------
+// Как в обычном браузере: «+» — новая вкладка, × — закрыть, щелчок — переключиться, правая кнопка — закрепить.
+// Закреплённые вкладки маленькие и стоят слева. Вкладки у каждого сотрудника свои и хранятся на сервере,
+// поэтому остаются после перезапуска и есть на любом компьютере. Каждая вкладка — свой движок браузера
+// в окне программы (webpane_windows.go); окно умеет вкладки с версии 1.9.0.
+const WT = { tabs: [], cur: 'web', loaded: false, n: 1, saveT: 0, user: 0 };
+const wtOK = () => hasWeb() && !!hostVer && !verNewer('1.9.0', hostVer);
+const wtCur = () => WT.tabs.find(t => t.id === WT.cur) || WT.tabs[0];
+const wtHost = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+async function wtLoad() {
+  if (WT.loaded) return;
+  WT.loaded = true;
+  let d = null;
+  if (wtOK()) d = await api('GET', '/api/me/prefs/webtabs').catch(() => null);
+  const saved = d && Array.isArray(d.tabs) ? d.tabs.filter(t => t && typeof t.url === 'string').slice(0, 20) : [];
+  WT.n = 1;
+  WT.tabs = saved.map((t, i) => ({ id: i ? 'web-' + (++WT.n) : 'web', url: t.url.slice(0, 2000), title: String(t.title || '').slice(0, 200), pinned: !!t.pinned }));
+  if (!WT.tabs.length) WT.tabs = [{ id: 'web', url: '', title: '', pinned: false }];
+  WT.cur = (WT.tabs[Math.max(0, Math.min(+(d && d.cur) || 0, WT.tabs.length - 1))] || WT.tabs[0]).id;
+  wtSort();
+}
+// закреплённые — слева
+function wtSort() { WT.tabs = WT.tabs.filter(t => t.pinned).concat(WT.tabs.filter(t => !t.pinned)); }
+function wtSave() {
+  if (!wtOK()) return;
+  clearTimeout(WT.saveT);
+  WT.saveT = setTimeout(() => {
+    const tabs = WT.tabs.map(t => ({ url: t.url, title: t.title, pinned: t.pinned }));
+    api('POST', '/api/me/prefs/webtabs', { tabs, cur: Math.max(0, WT.tabs.findIndex(t => t.id === WT.cur)) }).catch(() => { });
+  }, 800);
+}
+function wtSwitch(id) {
+  if (!WT.tabs.some(t => t.id === id)) return;
+  WT.cur = id; webLast = ''; wtSave();
+  drawWebTabs(); drawWebBar(webState[id] || {}); webSoon();
+}
+async function wtNew(url) {
+  await wtLoad();
+  if (!wtOK()) { webCall({ op: 'go', pane: 'web', url }); S.view = 'web'; render(); return; }
+  if (WT.tabs.length >= 20) { toast('Открыто 20 вкладок — больше нельзя. Закрой ненужные.', true); return; }
+  const t = { id: 'web-' + (++WT.n), url: url || '', title: '', pinned: false };
+  WT.tabs.push(t); WT.cur = t.id; wtSave();
+  if (S.view !== 'web') { S.view = 'web'; render(); return; }
+  drawWebTabs(); drawWebBar({}); webLast = ''; webSoon();
+  if (!url && $('#wurl')) $('#wurl').focus();
+}
+function wtClose(id) {
+  const i = WT.tabs.findIndex(t => t.id === id);
+  if (i < 0) return;
+  webCall({ op: 'close', pane: id });
+  webState[id] = {};
+  WT.tabs.splice(i, 1);
+  if (!WT.tabs.length) WT.tabs.push({ id: 'web-' + (++WT.n), url: '', title: '', pinned: false });
+  if (WT.cur === id) WT.cur = (WT.tabs[Math.min(i, WT.tabs.length - 1)]).id;
+  wtSave(); drawWebTabs(); drawWebBar(webState[WT.cur] || {}); webLast = ''; webSoon();
+}
+function wtPin(id) {
+  const t = WT.tabs.find(x => x.id === id); if (!t) return;
+  t.pinned = !t.pinned; wtSort(); wtSave(); drawWebTabs();
+}
+function drawWebTabs() {
+  const el = $('#wtabs'); if (!el) return;
+  el.innerHTML = WT.tabs.map(t => {
+    const name = t.title || wtHost(t.url) || 'Новая вкладка', h = wtHost(t.url);
+    const fav = `<span class="fav" aria-hidden="true">${esc((h || 'G')[0].toUpperCase())}</span>`;
+    return `<div class="wtab ${t.pinned ? 'pin' : ''} ${t.id === WT.cur ? 'on' : ''}" data-tab="${t.id}" title="${esc(name)}${t.pinned ? ' (закреплена)' : ''}" role="tab" tabindex="0">${fav}${t.pinned ? '' : `<span class="tt">${esc(name)}</span><button class="x" data-tx="${t.id}" title="Закрыть вкладку" aria-label="Закрыть вкладку">×</button>`}</div>`;
+  }).join('') + '<button class="wtab add" id="wtAdd" title="Новая вкладка" aria-label="Новая вкладка">+</button>';
+  $$('[data-tab]', el).forEach(b => {
+    b.onclick = e => { if (!e.target.closest('[data-tx]')) wtSwitch(b.dataset.tab); };
+    b.onkeydown = e => { if (e.key === 'Enter') wtSwitch(b.dataset.tab); };
+    b.onauxclick = e => { if (e.button === 1) { e.preventDefault(); wtClose(b.dataset.tab); } }; // колёсико мыши — закрыть
+    b.oncontextmenu = e => {
+      e.preventDefault();
+      const t = WT.tabs.find(x => x.id === b.dataset.tab);
+      menu(b, [[t.pinned ? 'Открепить вкладку' : 'Закрепить вкладку', () => wtPin(t.id)], ['Закрыть вкладку', () => wtClose(t.id)]], { at: { x: e.clientX, y: e.clientY } });
+    };
+  });
+  $$('[data-tx]', el).forEach(b => b.onclick = e => { e.stopPropagation(); wtClose(b.dataset.tx); });
+  $('#wtAdd').onclick = () => wtNew('');
+}
+
+async function viewWeb() {
   const ic = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-  $('#main').innerHTML = `<div class="wbar">
+  await wtLoad();
+  if (S.view !== 'web') return;
+  const tabs = wtOK();
+  $('#main').innerHTML = `${tabs ? '<div class="wtabs" id="wtabs" role="tablist" aria-label="Вкладки браузера"></div>' : ''}<div class="wbar">
     <button class="btn ic" data-w="back" title="Назад" aria-label="Назад">${ic('M15 18l-6-6 6-6')}</button><button class="btn ic" data-w="fwd" title="Вперёд" aria-label="Вперёд">${ic('M9 18l6-6-6-6')}</button>
     <button class="btn ic" data-w="reload" title="Обновить страницу" aria-label="Обновить страницу">${ic('M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5')}</button><button class="btn" data-w="home">Google</button>
     <form id="wurlf"><input type="text" id="wurl" placeholder="Адрес сайта или что найти в Google" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"></form>
-    <span class="wload" id="wload" hidden>загрузка…</span></div>
+    <span class="wload" id="wload" hidden>загрузка…</span>${tabs ? '<span class="sub wtip">Правая кнопка мыши на вкладке — закрепить</span>' : ''}</div>
     <div id="webpane" class="webpane"><p><b>Открываю браузер…</b></p></div>`;
-  $$('[data-w]').forEach(b => b.onclick = () => webCall({ op: b.dataset.w, pane: 'web' }));
-  $('#wurlf').onsubmit = e => { e.preventDefault(); const v = $('#wurl').value.trim(); if (v) { webCall({ op: 'go', pane: 'web', url: v }); $('#wurl').blur(); } };
+  const pane = () => tabs ? WT.cur : 'web';
+  $$('[data-w]').forEach(b => b.onclick = () => webCall({ op: b.dataset.w, pane: pane() }));
+  $('#wurlf').onsubmit = e => { e.preventDefault(); const v = $('#wurl').value.trim(); if (v) { webCall({ op: 'go', pane: pane(), url: v }); $('#wurl').blur(); } };
   $('#wurl').onfocus = e => e.target.select();
-  drawWebBar(webState.web);
+  drawWebTabs();
+  drawWebBar(webState[pane()] || {});
   webLast = ''; webSoon(); webWait('web');
 }
 
 function drawWebBar(st) {
   const u = $('#wurl'); if (!u || !st) return;
-  if (document.activeElement !== u && st.url) u.value = st.url;
+  if (document.activeElement !== u) u.value = st.url || (wtCur() && wtCur().url) || '';
   $('[data-w="back"]').disabled = !st.back;
   $('[data-w="fwd"]').disabled = !st.fwd;
   $('#wload').hidden = !st.loading;
@@ -495,7 +635,7 @@ async function refreshStatus() {
 }
 
 async function goAway(kind) {
-  S.status = await api('POST', '/api/time/away', { kind });
+  setStatus(await api('POST', '/api/time/away', { kind }));
   renderAwayOverlay();
 }
 
@@ -504,7 +644,7 @@ function renderAwayOverlay() {
   clearInterval(awayTimer);
   $$('.away-ov').forEach(x => x.remove());
   const a = S.status && S.status.away;
-  if (!a) return;
+  if (!a || (S.me && S.me.as_by)) return; // директору под учёткой сотрудника экран «Ты отошёл» не мешает
   const el = document.createElement('div');
   el.className = 'away-ov';
   document.body.appendChild(el);
@@ -517,15 +657,15 @@ function renderAwayOverlay() {
       <div class="big ${over ? 'over' : ''}">${pad(Math.floor(s / 60))}:${pad(s % 60)}</div>
       <div style="margin-bottom:18px">${lim ? (over ? 'Лимит превышен, время сверх лимита считается нарушением' : `Лимит: ${Math.round(lim / 60)} мин`) : 'Без лимита'}</div>
       <button class="btn p" id="backBtn" style="font-size:18px;padding:12px 28px">Я вернулся</button></div>`;
-    $('#backBtn', el).onclick = run(async () => { S.status = await api('POST', '/api/time/back'); renderAwayOverlay(); toast('С возвращением'); });
+    $('#backBtn', el).onclick = run(async () => { setStatus(await api('POST', '/api/time/back')); renderAwayOverlay(); toast('С возвращением'); });
   };
   tick();
   awayTimer = setInterval(tick, 1000);
 }
 
-setInterval(() => { if (S.me && !fullRole(S.me.role)) api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { }); }, 60000);
-// при первом входе за день отмечаем приход
-const firstPing = () => S.me && !fullRole(S.me.role) && api('POST', '/api/time/ping').then(st => { S.status = st; }).catch(() => { });
+setInterval(() => { if (S.me && !fullRole(S.me.role)) api('POST', '/api/time/ping').then(setStatus).catch(() => { }); }, 60000);
+// сразу обновить полоску статуса (приход отмечается при входе по паролю)
+const firstPing = () => S.me && !fullRole(S.me.role) && api('POST', '/api/time/ping').then(setStatus).catch(() => { });
 
 // ---------- новая версия программы ----------
 // Раз в минуту сверяем версию на сервере. Если сервер обновили, страница сама переходит на новую версию,
@@ -1229,37 +1369,116 @@ async function viewAudit() {
 // ---------- директор: рабочее время ----------
 async function viewTime() {
   const d = await api('GET', '/api/time/day?date=' + S.day);
-  $('#main').innerHTML = `<div class="bar"><div><h1>Рабочее время</h1><p class="sub">График ${S.meta.work.start}–${S.meta.work.end}, обед ${S.meta.work.lunch_start}–${S.meta.work.lunch_end}. Опоздание после ${S.meta.work.late_after}.</p></div>
+  const live = p => p.live ? `<span class="live ${p.live.color}"><i aria-hidden="true"></i><span>${esc(p.live.text)}</span></span>` : `<span class="dot ${p.status}"></span>${esc(p.status_text)}`;
+  const counts = { green: 0, yellow: 0, red: 0 };
+  d.rows.forEach(p => { if (p.live && counts[p.live.color] != null) counts[p.live.color]++; });
+  $('#main').innerHTML = `<div class="bar"><div><h1>Рабочее время</h1><p class="sub">График ${S.meta.work.start}–${S.meta.work.end}, обед ${S.meta.work.lunch_start}–${S.meta.work.lunch_end}. Опоздание после ${S.meta.work.late_after}. В ${S.meta.work.end} программа сама выводит сотрудников; повторный вход после этого — переработка.</p></div>
     <input type="date" id="dayP" value="${S.day}" style="width:180px"></div>
-    <div class="tablewrap"><table><tr><th>Сотрудник</th><th>Пришёл</th><th>Ушёл</th><th class="n">Отработал</th><th class="n">Перерывы</th><th>Отходил</th><th>Сейчас</th></tr>
-    ${d.rows.map(p => `<tr><td>${ulabel(p)}</td><td>${p.came ? ft(p.came) + (p.late ? ' <span class="tag bad">опоздал</span>' : '') : '—'}</td>
-      <td>${p.left ? ft(p.left) + (p.auto_left ? ' <span class="tag" title="Не нажал «Ушёл», взято время последней активности">авто</span>' : '') : '—'}</td>
-      <td class="n">${p.worked_min != null ? hmin(p.worked_min) : '—'}${p.overtime_min ? `<br><span class="tag acc">+${hmin(p.overtime_min)}</span>` : ''}</td>
+    ${S.day === today() ? `<div class="tiles"><div class="tile ok"><span class="sub">Работают</span><b>${counts.green}</b></div><div class="tile warn"><span class="sub">Обед или отошли</span><b>${counts.yellow}</b></div><div class="tile ${counts.red ? 'bad' : ''}"><span class="sub">Опаздывают или нет на месте</span><b>${counts.red}</b></div></div>` : ''}
+    <div class="tablewrap"><table><tr><th>Сотрудник</th><th>Сейчас</th><th>Пришёл</th><th>Ушёл</th><th class="n">Отработал</th><th class="n">Перерывы</th><th>Отходил</th><th></th></tr>
+    ${d.rows.map(p => `<tr><td>${ulabel(p)}</td><td>${live(p)}</td><td>${p.came ? ft(p.came) + (p.late ? ' <span class="tag bad">опоздал</span>' : '') : '—'}</td>
+      <td>${p.left ? ft(p.left) + (p.auto_left ? ' <span class="tag" title="Не нажал «Закончить работу», взято время последней активности или конец рабочего дня">авто</span>' : '') : '—'}</td>
+      <td class="n">${p.worked_min != null ? hmin(p.worked_min) : '—'}${p.overtime_min ? `<br><span class="tag acc">+${hmin(p.overtime_min)} переработка</span>` : ''}</td>
       <td class="n">${p.breaks != null ? hmin(p.breaks) : '—'}</td>
       <td>${(p.aways || []).map(a => `<span class="sub">${ft(a.start)} ${esc(a.title.toLowerCase())}, ${a.minutes} мин</span>`).join('<br>') || '—'}</td>
-      <td><span class="dot ${p.status}"></span>${esc(p.status_text)}</td></tr>`).join('')}</table></div>
-    <p class="sub">«Пришёл» = первый вход в программу за день. «Программа закрыта» значит, что вкладка с программой не открыта больше 10 минут.</p>`;
+      <td class="n"><button class="btn sm" data-task="${p.id}" title="Поставить задачу этому сотруднику — она появится у него в «Задачах»">Дать задачу лично</button></td></tr>`).join('')}</table></div>
+    <p class="sub">«Пришёл» — утренний вход по логину и паролю. «Программа закрыта» — программа не открыта больше 10 минут: это считается отсутствием. Цвет: зелёный — работает, жёлтый — обед или отошёл, красный — опаздывает или нет на месте, серый — рабочий день не начался или закончился.</p>`;
   $('#dayP').onchange = e => { S.day = e.target.value || today(); viewTime(); };
+  $$('[data-task]').forEach(b => b.onclick = run(() => tkForm({ assignee: +b.dataset.task, after: () => toast('Задача появилась у сотрудника в «Задачах»') })));
 }
 
 // ---------- директор: зарплата ----------
 async function viewPay() {
   const d = await api('GET', '/api/payroll?month=' + S.month);
-  const vname = S.meta.violations;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Зарплата и премии</h1><p class="sub">Видит только директор. Нарушения снижают только премию (первое нарушение каждого вида за месяц — предупреждение). Оклад не уменьшается.</p></div>
+  const vname = S.meta.violations, T = d.totals || {}, W = d.window || {}, R = d.rules || {};
+  const tracked = d.rows.some(p => p.tracked);
+  const fineOrder = R.fine_order === 'bonus' ? 'только с премии (оклад не уменьшается)' : 'сначала с премии, когда премия кончилась — с оклада';
+  const warnKinds = Object.entries(R.warn_first || {}).filter(([, v]) => v).map(([k]) => (vname[k] || k).toLowerCase());
+  const neg = n => n ? `<span class="tag bad">−${money(n)}</span>` : '0';
+  const left = p => p.left > 0 ? `<b class="${W.late ? 'badt' : ''}">${money(p.left)}</b>` : p.left < 0 ? `<span class="tag acc" title="Выплачено больше, чем начислено: уменьшит следующий месяц">переплата ${money(-p.left)}</span>` : '<span class="tag ok">выплачено</span>';
+  $('#main').innerHTML = `<div class="bar"><div><h1>Зарплата и премии</h1><p class="sub">Видит только директор. Штрафы снимаются ${fineOrder}. ${warnKinds.length ? 'Первое нарушение за месяц — предупреждение: ' + esc(warnKinds.join(', ')) + '.' : 'Предупреждений нет: каждое нарушение — сразу штраф.'} ${R.by_days ? 'Оклад начисляется за отработанные дни.' : ''} Правила меняются в «Настройках».</p></div>
     <input type="month" id="mP" value="${S.month}" style="width:180px"></div>
-    <div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Оклад</th><th class="n">Премия</th><th class="n">Снято с премии</th><th class="n">Нарушения</th><th class="n">Переработка</th><th class="n">Итого</th><th class="n">Аванс</th><th class="n">К выплате</th></tr>
-    ${d.rows.map((p, i) => `<tr class="click" data-pi="${i}"><td>${ulabel(p)}</td><td class="n">${money(p.salary)}</td><td class="n">${money(p.bonus_after)}<br><span class="sub">из ${money(p.bonus)}</span></td>
-      <td class="n">${p.deductions ? `<span class="tag bad">−${money(p.deductions)}</span>` : '0'}</td>
-      <td class="n">${Object.entries(p.counts).map(([k, n]) => `${esc(vname[k])}: ${n}`).join('<br>') || '—'}${p.warnings ? `<br><span class="sub">предупреждений: ${p.warnings}</span>` : ''}</td>
-      <td class="n">${p.overtime_min ? hmin(p.overtime_min) + '<br>' + money(p.overtime_pay) : '—'}</td><td class="n"><b>${money(p.total)}</b></td><td class="n">${p.advance ? `<span class="tag warn">−${money(p.advance)}</span>` : '0'}</td><td class="n"><b>${money(p.to_pay)}</b></td></tr>
-      <tr class="hidden" data-pd="${i}"><td colspan="9" style="background:var(--pan)">${p.violations.length ? p.violations.map(v => `<div class="row" style="padding:3px 0"><span style="min-width:90px">${fd(v.day)}</span><span style="flex:1">${esc(v.title)}${v.minutes ? `, ${v.minutes} мин` : ''} · <span class="sub">${esc(v.note)}</span></span>
+    <div class="tiles"><div class="tile"><span class="sub">Всем за ${esc(monthLabel(d.month).toLowerCase())}</span><b>${money(T.total)}</b><span class="sub">начислено</span></div>
+      ${tracked ? `<div class="tile"><span class="sub">К выплате с долгами и авансами</span><b>${money(T.due)}</b></div>
+      <div class="tile ok"><span class="sub">Выплачено</span><b>${money(T.paid)}</b></div>
+      <div class="tile ${T.left > 0 ? (W.late ? 'bad' : 'warn') : 'ok'}"><span class="sub">Осталось выплатить</span><b>${money(T.left)}</b></div>` : ''}
+      <div class="tile ${W.late && T.left > 0 ? 'bad' : ''}"><span class="sub">Срок выплаты</span><b>${fd(W.from).slice(0, 5)}–${fd(W.to)}</b><span class="sub">${W.late && T.left > 0 ? 'срок прошёл' : 'с 1 по ' + (+String(W.to).slice(8)) + ' число'}</span></div></div>
+    ${!tracked ? `<div class="banner">Выплаты в программе ведутся с ${esc(monthLabel(R.track_from).toLowerCase())}. Этот месяц посчитан по прежним правилам.</div>` : ''}
+    <div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Дни</th><th class="n">Оклад</th><th class="n">Премия</th><th class="n">Штрафы</th><th class="n">Переработка</th><th class="n">Итого</th><th class="n">Аванс</th>${tracked ? '<th class="n">Долг прошлых месяцев</th><th class="n">К выплате</th><th class="n">Выплачено</th><th class="n">Осталось</th><th></th>' : '<th class="n">К выплате</th>'}</tr>
+    ${d.rows.map((p, i) => `<tr class="click" data-pi="${i}"><td>${ulabel(p)}</td>
+      <td class="n">${p.days_paid}<span class="sub"> из ${p.days_month}</span></td>
+      <td class="n">${money(p.salary_due)}${p.by_days && p.salary_due !== p.salary ? `<br><span class="sub">из ${money(p.salary)}</span>` : ''}</td>
+      <td class="n">${money(p.bonus_after)}<br><span class="sub">из ${money(p.bonus)}</span></td>
+      <td class="n">${p.fines ? `${neg(p.fines)}${p.salary_fine ? `<br><span class="sub">с оклада ${money(p.salary_fine)}</span>` : ''}` : '0'}${Object.keys(p.counts).length ? `<br><span class="sub" title="${esc(Object.entries(p.counts).map(([k, n]) => `${vname[k]}: ${n}`).join(', '))}">нарушений: ${Object.values(p.counts).reduce((a, n) => a + n, 0)}</span>` : ''}</td>
+      <td class="n">${p.overtime_min ? hmin(p.overtime_min) + '<br>' + money(p.overtime_pay) : '—'}</td><td class="n"><b>${money(p.total)}</b></td><td class="n">${p.advance ? `<span class="tag warn">−${money(p.advance)}</span>` : '0'}</td>
+      ${p.tracked ? `<td class="n">${p.carry ? (p.carry > 0 ? `<span class="tag warn">+${money(p.carry)}</span>` : `<span class="tag acc">−${money(-p.carry)}</span>`) : '0'}</td><td class="n"><b>${money(p.due)}</b></td><td class="n">${money(p.paid)}</td><td class="n">${left(p)}</td>
+        <td class="n"><button class="btn sm ${p.left > 0 ? 'p' : ''}" data-paypi="${i}">Выплата</button></td>` : tracked ? '<td colspan="5"></td>' : `<td class="n"><b>${money(p.to_pay)}</b></td>`}</tr>
+      <tr class="hidden" data-pd="${i}"><td colspan="${tracked ? 13 : 9}" style="background:var(--pan)">
+        ${p.payments.length ? `<div style="margin-bottom:8px"><b>Выплаты за месяц:</b> ${p.payments.map(x => `<span class="row" style="display:inline-flex;gap:6px;margin-right:12px">${fd(x.paid_on)} — ${money(x.amount)}${x.note ? ` <span class="sub">(${esc(x.note)})</span>` : ''}<button class="btn sm" data-pdel="${x.id}" title="Удалить ошибочную отметку">✕</button></span>`).join('')}</div>` : ''}
+        ${p.violations.length ? p.violations.map(v => `<div class="row" style="padding:3px 0"><span style="min-width:90px">${fd(v.day)}</span><span style="flex:1">${esc(v.title)}${v.minutes ? `, ${v.minutes} мин` : ''} · <span class="sub">${esc(v.note)}</span></span>
         ${v.excused ? '<span class="tag">отменено</span>' : v.warning ? '<span class="tag warn">предупреждение</span>' : `<span class="tag bad">−${money(v.amount)}</span>`}
-        <button class="btn sm" data-ex="${v.id}" data-v="${v.excused ? 0 : 1}">${v.excused ? 'Вернуть' : 'Отменить (уважительная причина)'}</button></div>`).join('') : '<span class="sub">Нарушений нет</span>'}</td></tr>`).join('')}</table></div>
-    <p class="sub">Суммы снятия: опоздание ${money(d.fines.late)}, просрочка ${money(d.fines.overdue)}, перерыв сверх лимита ${money(d.fines.break)}. Меняются в «Настройках». Нажми на строку, чтобы увидеть нарушения. «Аванс» — выплаченный за месяц аванс (раздел «Аванс»), он вычитается из итога. Перед тем как применять схему, покажите её бухгалтеру: по ТК РК штрафовать из зарплаты нельзя, можно только не доплачивать премию по положению о премировании.</p>`;
+        <button class="btn sm" data-ex="${v.id}" data-v="${v.excused ? 0 : 1}">${v.excused ? 'Вернуть' : 'Отменить (уважительная причина)'}</button></div>`).join('') : '<span class="sub">Нарушений нет</span>'}</td></tr>`).join('')}
+    <tr class="total"><td><b>Итого всем</b></td><td></td><td class="n">${money(d.rows.reduce((a, p) => a + p.salary_due, 0))}</td><td class="n">${money(d.rows.reduce((a, p) => a + p.bonus_after, 0))}</td><td class="n">${T.fines ? neg(T.fines) : '0'}</td><td class="n">${money(d.rows.reduce((a, p) => a + p.overtime_pay, 0))}</td><td class="n"><b>${money(T.total)}</b></td><td class="n">${T.advance ? '−' + money(T.advance) : '0'}</td>
+      ${tracked ? `<td class="n">${money(T.carry)}</td><td class="n"><b>${money(T.due)}</b></td><td class="n">${money(T.paid)}</td><td class="n"><b>${money(T.left)}</b></td><td></td>` : `<td class="n"><b>${money(T.to_pay)}</b></td>`}</tr></table></div>
+    <p class="sub">Штрафы: опоздание ${money(d.fines.late)}, просрочка ${money(d.fines.overdue)}, перерыв сверх лимита ${money(d.fines.break)}. Нажми на строку, чтобы увидеть нарушения и выплаты. «Долг прошлых месяцев» — то, что не выплачено раньше: он прибавляется к этому месяцу. Сотрудник видит свой расчёт и остаток в разделе «Моя зарплата».</p>
+    <p class="sub"><b>Покажите схему бухгалтеру.</b> По Трудовому кодексу РК штрафовать работника из зарплаты нельзя: можно не доплачивать премию по положению о премировании. Порядок списания меняется в «Настройках» → «Штрафы и зарплата».</p>`;
   $('#mP').onchange = e => { S.month = e.target.value || thisMonth(); viewPay(); };
-  $$('[data-pi]').forEach(r => r.onclick = () => $(`[data-pd="${r.dataset.pi}"]`).classList.toggle('hidden'));
+  $$('[data-pi]').forEach(r => r.onclick = e => { if (e.target.closest('button')) return; $(`[data-pd="${r.dataset.pi}"]`).classList.toggle('hidden'); });
   $$('[data-ex]').forEach(b => b.onclick = run(async e => { e.stopPropagation(); await api('POST', `/api/violations/${b.dataset.ex}/excuse`, { excused: b.dataset.v === '1' }); viewPay(); }));
+  $$('[data-pdel]').forEach(b => b.onclick = run(async e => { e.stopPropagation(); if (!confirm('Удалить отметку о выплате? Сумма снова станет невыплаченной.')) return; await api('DELETE', '/api/payroll/pay/' + b.dataset.pdel); toast('Отметка удалена'); viewPay(); }));
+  $$('[data-paypi]').forEach(b => b.onclick = e => { e.stopPropagation(); salaryPayDialog(d.rows[+b.dataset.paypi], d.month); });
+}
+
+// «Выплата»: директор отмечает, сколько выплатил — всё или часть. Остаток перейдёт долгом на следующий месяц.
+function salaryPayDialog(p, month) {
+  modal(`<h2>Выплата: ${esc(p.name)}</h2>
+    <p>За ${esc(monthLabel(month).toLowerCase())} к выплате <b>${money(p.due)}</b>${p.carry ? ` (из них долг прошлых месяцев ${money(p.carry)})` : ''}. Уже выплачено ${money(p.paid)}, осталось <b>${money(p.left)}</b>.</p>
+    <form id="spF" style="display:grid;gap:10px">
+      <div class="grid2"><label class="f">Сколько выплатил, ₸<input type="number" name="amount" step="1" required value="${Math.max(0, p.left)}"></label>
+      <label class="f">Когда<input type="date" name="paid_on" value="${today()}" required></label></div>
+      <label class="f">Примечание (необязательно)<input type="text" name="note" maxlength="300" placeholder="Kaspi, наличными…"></label>
+      <p class="sub" id="spLeft"></p>
+      <div class="row"><button class="btn p">Отметить выплату</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    const f = $('#spF', el);
+    const hint = () => { const a = Math.round(+f.amount.value || 0), rest = p.left - a; $('#spLeft', el).textContent = a <= 0 ? '' : rest > 0 ? `Выплатил ${money(a)}, осталось ${money(rest)} — перейдёт долгом на следующий месяц.` : rest < 0 ? `Это на ${money(-rest)} больше, чем осталось: переплата уменьшит следующий месяц.` : 'Месяц будет выплачен полностью.'; };
+    f.amount.oninput = hint; hint();
+    f.onsubmit = run(async e => {
+      e.preventDefault();
+      await api('POST', '/api/payroll/pay', { user_id: p.user_id, month, amount: Math.round(+f.amount.value), paid_on: f.paid_on.value, note: f.note.value });
+      close(); toast('Выплата отмечена'); viewPay();
+    });
+  });
+}
+
+// ---------- сотрудник: моя зарплата ----------
+async function viewMyPay() {
+  const d = await api('GET', '/api/me/pay?month=' + S.month);
+  const p = d.pay, W = d.window || {}, vn = S.meta.violations;
+  const row = (t, v, sub = '') => `<tr><td>${t}${sub ? `<br><span class="sub">${sub}</span>` : ''}</td><td class="n">${v}</td></tr>`;
+  $('#main').innerHTML = `<div class="bar"><div><h1>Моя зарплата</h1><p class="sub">Видишь только ты и директор. Зарплата за месяц выплачивается с ${fd(W.from)} по ${fd(W.to)}.</p></div><input type="month" id="mP" value="${S.month}" style="width:180px"></div>
+    <div class="tiles"><div class="tile"><span class="sub">Начислено за месяц</span><b>${money(p.total)}</b></div>
+      ${p.advance ? `<div class="tile warn"><span class="sub">Аванс</span><b>−${money(p.advance)}</b></div>` : ''}
+      ${p.carry ? `<div class="tile ${p.carry > 0 ? 'warn' : ''}"><span class="sub">${p.carry > 0 ? 'Долг с прошлых месяцев' : 'Переплата прошлых месяцев'}</span><b>${money(Math.abs(p.carry))}</b></div>` : ''}
+      ${p.tracked ? `<div class="tile"><span class="sub">К выплате</span><b>${money(p.due)}</b></div>
+      <div class="tile ok"><span class="sub">Выплачено</span><b>${money(p.paid)}</b></div>
+      <div class="tile ${p.left > 0 ? 'bad' : 'ok'}"><span class="sub">Осталось получить</span><b>${money(Math.max(0, p.left))}</b></div>` : `<div class="tile"><span class="sub">К выплате</span><b>${money(p.to_pay)}</b></div>`}</div>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+      <div class="panel"><h3>Как посчитано</h3><table class="plain">
+        ${row('Оклад', money(p.salary_due), p.by_days ? `за ${p.days_paid} из ${p.days_month} рабочих дней, полный оклад ${money(p.salary)}` : '')}
+        ${row('Премия', money(p.bonus_after), p.deductions ? `из ${money(p.bonus)}, снято ${money(p.deductions)}` : '')}
+        ${p.salary_fine ? row('Штраф с оклада', '−' + money(p.salary_fine), 'премии не хватило на все штрафы') : ''}
+        ${p.overtime_pay ? row('Переработка', money(p.overtime_pay), hmin(p.overtime_min)) : ''}
+        ${row('<b>Итого за месяц</b>', '<b>' + money(p.total) + '</b>')}
+        ${p.advance ? row('Аванс', '−' + money(p.advance)) : ''}
+        ${p.carry ? row(p.carry > 0 ? 'Не выплачено за прошлые месяцы' : 'Переплата за прошлые месяцы', (p.carry > 0 ? '+' : '−') + money(Math.abs(p.carry))) : ''}
+        ${p.tracked ? row('<b>К выплате</b>', '<b>' + money(p.due) + '</b>') : ''}</table></div>
+      <div class="panel"><h3>Выплаты</h3>${p.payments.length ? `<table class="plain">${p.payments.map(x => row(fd(x.paid_on) + (x.note ? ` <span class="sub">${esc(x.note)}</span>` : ''), money(x.amount))).join('')}</table>` : '<p class="sub">Пока не было.</p>'}
+        ${p.tracked ? `<p>Осталось получить: <b>${money(Math.max(0, p.left))}</b></p><p class="sub">Что не выплачено за месяц, переходит на следующий.</p>` : ''}</div></div>
+    <div class="panel"><h3>Правила</h3><ul>${(d.rules || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    <h2>Нарушения за месяц</h2><div class="tablewrap"><table><tr><th>Дата</th><th>Что</th><th class="n">Штраф</th></tr>
+    ${p.violations.map(v => `<tr><td>${fd(v.day)}</td><td>${esc(vn[v.kind])}${v.minutes ? `, ${v.minutes} мин` : ''}<br><span class="sub">${esc(v.note)}</span></td><td class="n">${v.excused ? '<span class="tag">отменено директором</span>' : v.warning ? '<span class="tag warn">предупреждение</span>' : `<span class="tag bad">−${money(v.amount)}</span>`}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Нарушений нет</td></tr>'}</table></div>`;
+  $('#mP').onchange = e => { S.month = e.target.value || thisMonth(); viewMyPay(); };
+  firstPing();
 }
 
 // ---------- аванс (перенос из Бугмашины) ----------
@@ -1443,28 +1662,24 @@ async function viewGroups() {
 // ---------- моё время ----------
 async function viewMyTime() {
   const d = await api('GET', '/api/time/me?month=' + S.month);
-  S.status = d.status;
-  const st = d.status;
+  setStatus(d.status);
+  const st = d.status, as = !!S.me.as_by;
   const worked = d.days.reduce((a, x) => a + x.worked_min, 0), ot = d.days.reduce((a, x) => a + x.overtime_min, 0);
-  $('#main').innerHTML = `<h1>Моё время</h1><p class="sub">График ${S.meta.work.start}–${S.meta.work.end}, обед ${S.meta.work.lunch_start}–${S.meta.work.lunch_end}. Приход отмечается сам, когда ты первый раз за день открываешь программу.</p>
+  $('#main').innerHTML = `<h1>Моё время</h1><p class="sub">График ${S.meta.work.start}–${S.meta.work.end}, обед ${S.meta.work.lunch_start}–${S.meta.work.lunch_end}. Рабочий день начинается, когда утром входишь в программу по логину и паролю. В ${S.meta.work.end} программа выходит сама; если войдёшь снова, это время запишется как переработка.</p>
     <div class="tiles"><div class="tile"><span class="sub">Сегодня пришёл</span><b>${st.came ? ft(st.came) : '—'}</b></div>
       <div class="tile"><span class="sub">Перерывы сегодня</span><b>${st.break_used} мин</b><span class="sub">из ${st.break_limit}</span></div>
       <div class="tile"><span class="sub">Отработано за месяц</span><b>${Math.round(worked / 60)} ч</b></div>
       <div class="tile"><span class="sub">Переработка за месяц</span><b>${hmin(ot)}</b></div></div>
-    <div class="panel"><div class="row">${st.left ? `<span>Ты отметил уход в ${ft(st.left)}.</span><button class="btn" id="tIn">Я снова на работе</button>` : st.came ? `<button class="btn" id="tOut">Ушёл домой (закончить день)</button>` : `<button class="btn p" id="tIn">Я пришёл</button>`}
+    ${as ? '' : `<div class="panel"><div class="row"><button class="btn" id="tOut">${st.overtime ? 'Закончить переработку' : 'Закончить работу (ушёл домой)'}</button>
       ${Object.entries(S.meta.away).map(([k, t]) => `<button class="btn" data-aw="${k}">Отойти: ${esc(t.toLowerCase())}</button>`).join('')}</div>
       <p class="sub">Короткий перерыв до ${S.meta.limits.wc} мин за раз, обычные перерывы до ${S.meta.limits.brk} мин в день. Звонок и помощь коллеге без лимита.</p>
-      ${d.aways.length ? `<b>Сегодня отходил(а):</b> ${d.aways.map(a => `${ft(a.start)} ${esc(a.title.toLowerCase())} ${a.minutes} мин`).join(', ')}` : ''}</div>
+      ${d.aways.length ? `<b>Сегодня отходил(а):</b> ${d.aways.map(a => `${ft(a.start)} ${esc(a.title.toLowerCase())} ${a.minutes} мин`).join(', ')}` : ''}</div>`}
     <div class="bar"><h2>По дням</h2><input type="month" id="mP" value="${S.month}" style="width:180px"></div>
     <div class="tablewrap"><table><tr><th>День</th><th>Пришёл</th><th>Ушёл</th><th class="n">Отработал</th><th class="n">Перерывы</th><th class="n">Переработка</th></tr>
     ${d.days.slice().reverse().map(x => `<tr><td>${fd(x.day)}</td><td>${ft(x.came)}${x.late ? ' <span class="tag bad">опоздание</span>' : ''}</td><td>${x.left ? ft(x.left) + (x.auto_left ? ' <span class="tag">авто</span>' : '') : '—'}</td><td class="n">${hmin(x.worked_min)}</td><td class="n">${x.breaks_min} мин</td><td class="n">${x.overtime_min ? hmin(x.overtime_min) : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Нет данных</td></tr>'}</table></div>`;
-  if ($('#tIn')) $('#tIn').onclick = run(async () => { S.status = await api('POST', '/api/time/in'); viewMyTime(); });
-  if ($('#tOut')) $('#tOut').onclick = () => modal(`<h2>Закончить рабочий день?</h2><p>Время ухода: ${new Date().toTimeString().slice(0, 5)}</p><div class="row"><button class="btn p" id="y">Да, ухожу</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
-    $('#y', el).onclick = run(async () => { S.status = await api('POST', '/api/time/out'); close(); toast('Хорошего вечера!'); viewMyTime(); });
-  });
+  if ($('#tOut')) $('#tOut').onclick = endWorkDialog;
   $$('[data-aw]').forEach(b => b.onclick = run(() => goAway(b.dataset.aw)));
   $('#mP').onchange = e => { S.month = e.target.value || thisMonth(); viewMyTime(); };
-  firstPing();
 }
 
 // ---------- мои показатели ----------
@@ -1503,7 +1718,14 @@ async function viewUsers() {
     <div class="tablewrap"><table><tr><th>Должность</th><th>Имя</th><th>Логин</th><th class="n">Оклад</th><th class="n">Премия</th><th>Статус</th><th></th></tr>
     ${list.map(u => `<tr><td>${esc(S.meta.roles[u.role] || u.role)}</td><td>${esc(u.name)}</td><td>${esc(u.login)}</td>
       <td class="n">${fullRole(u.role) ? '' : money(u.salary)}</td><td class="n">${fullRole(u.role) ? '' : money(u.bonus)}</td><td>${u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'}</td>
-      <td class="n">${locked(u) ? '<span class="sub">меняет только директор</span>' : `<button class="btn sm" data-ue="${u.id}">Изменить</button> <button class="btn sm" data-up="${u.id}">Пароль</button>`}${u.role === 'director' || u.id === S.me.id || locked(u) ? '' : ` <button class="btn sm bad" data-udel="${u.id}">Удалить</button>`}</td></tr>`).join('')}</table></div>`;
+      <td class="n">${amDirector && u.active && !fullRole(u.role) ? `<button class="btn sm" data-as="${u.id}" title="Открыть программу глазами сотрудника, без его пароля">Войти как сотрудник</button> ` : ''}${locked(u) ? '<span class="sub">меняет только директор</span>' : `<button class="btn sm" data-ue="${u.id}">Изменить</button> <button class="btn sm" data-up="${u.id}">Пароль</button>`}${u.role === 'director' || u.id === S.me.id || locked(u) ? '' : ` <button class="btn sm bad" data-udel="${u.id}">Удалить</button>`}</td></tr>`).join('')}</table></div>`;
+  // «Войти как сотрудник»: без пароля; сотруднику приходит сообщение, вход пишется в журнал
+  $$('[data-as]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.as); modal(`<h2>Войти как ${esc(u.name)}?</h2>
+    <p>Ты увидишь программу так, как видит её сотрудник. Пароль не нужен и нигде не показывается.</p>
+    <p class="sub">Сотруднику сразу придёт сообщение, что ты зашёл в его учётку, а вход запишется в «Журнал». Его рабочее время это не трогает. Вернуться к себе — кнопка вверху «Вернуться к себе».</p>
+    <div class="row"><button class="btn p" id="y">Войти</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    $('#y', el).onclick = run(async () => { await api('POST', `/api/users/${u.id}/login-as`); close(); S.me = null; S.view = ''; boot(); });
+  }); });
   // директора и администратора может назначить только директор
   const roleSel = r => `<select name="role">${roles.filter(([k]) => k === r || !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const form = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
@@ -1564,6 +1786,7 @@ async function viewSettings() {
   const [d, upd] = await Promise.all([api('GET', '/api/settings'), api('GET', '/api/update')]);
   const s = d.settings;
   const f = (k, t, type = 'text', hint = '') => `<label class="f">${t}<input type="${type}" name="${k}" value="${esc(s[k])}">${hint ? `<span class="sub">${hint}</span>` : ''}</label>`;
+  const sel = (k, t, opts) => `<label class="f">${t}<select name="${k}">${opts.map(([v, n]) => `<option value="${v}" ${String(s[k]) === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
   const b = d.backup;
   $('#main').innerHTML = `<h1>Настройки</h1>
     ${updatePanel(upd)}
@@ -1573,7 +1796,16 @@ async function viewSettings() {
     <form id="setF">
     <div class="panel"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
     <div class="panel"><h3>Сроки этапов</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
-    <div class="panel"><h3>Перерывы и премия</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Опоздание: снять с премии, ₸', 'number')}${f('fine_overdue', 'Просрочка: снять с премии, ₸', 'number')}${f('fine_break', 'Перерыв сверх лимита: снять, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
+    <div class="panel"><h3>Перерывы и штрафы</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Штраф за опоздание, ₸', 'number')}${f('fine_overdue', 'Штраф за просрочку, ₸', 'number')}${f('fine_break', 'Штраф за перерыв сверх лимита, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
+    <div class="panel"><h3>Штрафы и зарплата</h3><div class="grid2">
+      ${sel('fine_order', 'Откуда снимать штрафы', [['bonus_salary', 'Сначала с премии, когда премия кончилась — с оклада'], ['bonus', 'Только с премии (оклад не уменьшается)']])}
+      ${sel('salary_by_days', 'Оклад начисляется', [['1', 'За отработанные дни'], ['0', 'Полностью, сколько бы ни отработал']])}
+      ${sel('warn_first_late', 'Первое опоздание за месяц', [['0', 'Сразу штраф'], ['1', 'Только предупреждение']])}
+      ${sel('warn_first_overdue', 'Первая просрочка за месяц', [['0', 'Сразу штраф'], ['1', 'Только предупреждение']])}
+      ${sel('warn_first_break', 'Первый перерыв сверх лимита за месяц', [['0', 'Сразу штраф'], ['1', 'Только предупреждение']])}
+      ${f('pay_day_to', 'Зарплату выплачиваем с 1 по … число следующего месяца', 'number')}
+      ${f('pay_track_from', 'Выплаты в программе ведутся с месяца', 'month', 'Прошлые месяцы считаются выплаченными. Новые правила действуют с этого месяца.')}</div>
+      <p class="sub"><b>Покажите бухгалтеру.</b> По Трудовому кодексу РК штрафы из зарплаты как наказание запрещены: законно не доплачивать премию по положению о премировании. Если бухгалтер скажет, что так нельзя, выберите «Только с премии».</p></div>
     <div class="panel"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}
       ${b.dir2 ? `<br>Вторая копия: <b>${b.last2 ? fdt(b.last2) : 'ещё не было'}</b>${b.error2 ? `<br><span class="err">${esc(b.error2)}</span>` : ''}` : ''}</p>
       <div class="grid2">${f('backup_dir', 'Папка для копий', 'text', 'Лучше другой диск, например D:\\QoldauBackup. Пусто = папка backups рядом с программой.')}
@@ -1895,7 +2127,7 @@ async function viewExpenses() {
     <div class="tablewrap"><table><tr><th>Дата</th><th>Категория</th><th>Что куплено</th><th>Получатель</th><th>Отдел</th><th class="n">Сумма</th><th>Примечание</th></tr>
     ${d.rows.map(e => `<tr data-exp="${e.id}" style="cursor:pointer"><td>${e.date ? fd(e.date) : '<span class="tag bad">нет даты</span>'}</td>
       <td><b>${esc(e.category)}</b>${e.group !== e.category ? `<br><span class="sub">${esc(e.group)}</span>` : ''}</td><td>${esc(e.item || '')}</td><td>${esc(e.vendor || '')}</td>
-      <td>${e.department ? esc(e.department) : '<span class="sub">без отдела</span>'}</td><td class="n"><b>${money(e.amount)}</b></td><td class="sub">${esc(e.note || '')}</td></tr>`).join('')
+      <td>${e.department ? esc(e.department) : '<span class="sub">без отдела</span>'}</td><td class="n"><b>${money(e.amount)}</b></td><td class="sub">${(e.receipts || []).length ? '<span class="tag ok" title="Чек прикреплён">чек</span> ' : ''}${esc(e.note || '')}</td></tr>`).join('')
       || `<tr><td colspan="7" class="sub">${d.months.length ? `Расходов ${F.mode === 'month' ? 'за ' + esc(monthLabel(F.month)) : ''} нет. Измени фильтр или нажми «+ Расход».` : 'Расходов пока нет. Нажми «+ Расход» или «Перенести из Бугмашины».'}</td></tr>`}
     ${d.rows.length ? `<tr><td colspan="5"><b>Итого по фильтру</b></td><td class="n"><b>${money(d.total)}</b></td><td></td></tr>` : ''}</table></div>`;
   const go = ch => { Object.assign(F, ch); viewExpenses(); };
@@ -1914,8 +2146,9 @@ async function viewExpenses() {
 }
 
 function expenseDialog(e, d) {
-  const v = e || { date: today(), category: '', item: '', amount: '', vendor: '', department: '', note: '' };
+  const v = e || { date: today(), category: '', item: '', amount: '', vendor: '', department: '', note: '', receipts: [] };
   const cats = [...new Set([...d.groups, ...d.categories])];
+  const have = v.receipts || [], files = []; // чеки уже есть / загружаются сейчас
   modal(`<h2>${e ? 'Изменить расход' : 'Новый расход'}</h2><form id="exD" style="display:grid;gap:10px;grid-template-columns:1fr 1fr">
     <label class="f">Дата *<input type="date" name="date" value="${esc(v.date)}" required></label>
     <label class="f">Сумма, ₸ *<input type="number" name="amount" value="${esc(v.amount)}" min="1" step="1" required></label>
@@ -1926,18 +2159,31 @@ function expenseDialog(e, d) {
     <label class="f">Отдел<input type="text" name="department" value="${esc(v.department)}" list="exDeps" placeholder="пусто — общий расход" maxlength="100"></label>
     <datalist id="exDeps">${d.departments.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <label class="f" style="grid-column:1/-1">Примечание<textarea name="note" rows="2" maxlength="1000">${esc(v.note)}</textarea></label>
-    <p class="sub" style="grid-column:1/-1">Поля со звёздочкой обязательны. Группа для итогов («Аренда», «Маркетинг»…) определяется по категории сама.</p>
+    <div class="f" style="grid-column:1/-1"><span>Чек${e ? '' : ' *'} <span class="sub">(фото или PDF)</span></span>
+      <div class="row" style="margin-top:4px"><label class="btn sm upl">📎 ${have.length ? 'Добавить ещё чек' : 'Прикрепить чек'}<input type="file" id="exFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label><span id="exChips" class="fe-chips"></span></div>
+      ${have.length ? `<div style="margin-top:6px">${tkFiles(have)}</div>` : e ? '<p class="sub" style="margin:4px 0 0">У этого расхода нет чека (перенесён из Бугмашины или добавлен до версии 1.9.0).</p>' : ''}</div>
+    <p class="sub" style="grid-column:1/-1">Поля со звёздочкой обязательны: без чека новый расход не сохраняется. Группа для итогов («Аренда», «Маркетинг»…) определяется по категории сама.</p>
     <div class="row" style="grid-column:1/-1"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button>${e ? '<button type="button" class="btn bad" id="exDel" style="margin-left:auto">Удалить</button>' : ''}</div></form>`, (el, close) => {
     el.style.width = 'min(640px,95vw)';
+    tkBindFiles(el);
+    const chips = () => {
+      const c = $('#exChips', el); if (!c) return;
+      c.innerHTML = files.map((x, i) => `<span class="fe-chip">📎 ${esc(x.name)}${x.id ? '' : ` · ${x.p}%`}<button type="button" data-fx="${i}" title="Убрать">✕</button></span>`).join('');
+      $$('[data-fx]', c).forEach(b => b.onclick = () => { files.splice(+b.dataset.fx, 1); chips(); });
+    };
+    $('#exFile', el).onchange = ev => { feAddFiles([...ev.target.files], chips, files); ev.target.value = ''; };
     $('#exD', el).onsubmit = run(async ev => {
       ev.preventDefault(); const f = new FormData(ev.target);
+      if (files.some(x => !x.id)) throw new Error('Подожди, чек ещё загружается');
+      if (!e && !files.length) throw new Error('Прикрепи чек: фото или PDF. Без чека расход не сохраняется');
       const body = Object.fromEntries(['date', 'category', 'item', 'vendor', 'department', 'note'].map(k => [k, (f.get(k) || '').trim()]));
       body.amount = Math.round(+f.get('amount'));
+      body.files = files.map(x => x.id);
       await api(e ? 'PATCH' : 'POST', e ? `/api/expenses/${e.id}` : '/api/expenses', body);
       close(); toast(e ? 'Расход изменён' : 'Расход добавлен'); viewExpenses();
     });
     if (e) $('#exDel', el).onclick = run(async () => {
-      if (!confirm(`Удалить расход «${e.category}» на ${money(e.amount)}?`)) return;
+      if (!confirm(`Удалить расход «${e.category}» на ${money(e.amount)}? Чек удалится вместе с ним.`)) return;
       await api('DELETE', `/api/expenses/${e.id}`); close(); toast('Расход удалён'); viewExpenses();
     });
   });
@@ -2083,7 +2329,7 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb,
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();

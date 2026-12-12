@@ -22,12 +22,13 @@
   // ---------- данные ----------
   const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], blobs: {}, seq: 100 };
   let keySaved = false, importRows = null;
-  const VERSION = '1.2.0-демо';
-  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study', web_allow: '' };
+  const VERSION = '1.9.0-демо';
+  const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study', web_allow: '',
+    warn_first_late: '0', warn_first_overdue: '1', warn_first_break: '1', fine_order: 'bonus_salary', salary_by_days: '1', pay_day_to: '7', pay_track_from: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'))(new Date()) };
   const si = k => +settings[k];
   let lastBackup = tstr(new Date(now().setHours(13, 2, 0, 0) > Date.now() ? addDays(now(), -1).setHours(13, 2, 0, 0) : new Date().setHours(13, 2, 0, 0)));
   const id = () => ++D.seq;
-  let me = null;
+  let me = null, asBy = null; // asBy — директор, который вошёл под учёткой сотрудника
 
   const user = uid => D.users.find(u => u.id === uid);
   const labels = () => {
@@ -166,7 +167,25 @@
   }
   function myStatus(uid) {
     const w = wd(uid, todayS()), a = openAway(uid);
-    return { came: w ? w.came : '', left: w ? w.left_at : '', away: a ? { kind: a.kind, title: META.away[a.kind], start: a.start } : null, break_used: breakMinutes(uid, todayS()), break_limit: si('limit_brk'), wc_limit: si('limit_wc') };
+    return { came: w ? w.came : '', left: w ? w.left_at : '', away: a ? { kind: a.kind, title: META.away[a.kind], start: a.start } : null, break_used: breakMinutes(uid, todayS()), break_limit: si('limit_brk'), wc_limit: si('limit_wc'), overtime: false, live: liveOf(uid, todayS()) };
+  }
+  // цвет полоски статуса (как liveStatus в timework.go)
+  function liveOf(uid, day) {
+    if (day !== todayS()) return null;
+    const w = wd(uid, day), t = now(), a = openAway(uid), hhmm = s => s.slice(11, 16);
+    if (!w) {
+      if (!isWeekday(day)) return { color: 'grey', text: 'выходной' };
+      if (t < hm(day, settings.work_start)) return { color: 'grey', text: 'рабочий день ещё не начался' };
+      if (t >= hm(day, settings.work_end)) return { color: 'red', text: 'не пришёл' };
+      return { color: 'red', text: 'опаздывает: нет с ' + settings.work_start };
+    }
+    const came = parseTS(w.came), late = isWeekday(day) && came > new Date(hm(day, settings.late_after).getTime() + 59e3) && came < hm(day, settings.work_end) ? Math.round((came - hm(day, settings.work_start)) / 6e4) : 0;
+    const L = (color, text) => ({ color, text, ...(late ? { late_min: late } : {}) });
+    if (w.left_at) return isWeekday(day) && parseTS(w.left_at) < hm(day, settings.work_end) && t < hm(day, settings.work_end) ? L('red', 'ушёл в ' + hhmm(w.left_at)) : L('grey', 'ушёл домой в ' + hhmm(w.left_at));
+    if (a) return L('yellow', `${META.away[a.kind].toLowerCase()}, ${Math.floor((t - parseTS(a.start)) / 6e4)} мин`);
+    if (t - parseTS(w.last_ping) > 10 * 6e4) return L('red', 'отсутствует: программа закрыта с ' + hhmm(w.last_ping));
+    if (isWeekday(day) && t >= hm(day, settings.lunch_start) && t < hm(day, settings.lunch_end)) return L('yellow', 'обед до ' + settings.lunch_end);
+    return L('green', 'работает');
   }
   function awaysOf(uid, day) { return D.aways.filter(a => a.user_id === uid && a.day === day).map(a => ({ kind: a.kind, title: META.away[a.kind], start: a.start, end: a.end_at, minutes: Math.floor(((a.end_at ? parseTS(a.end_at) : now()) - parseTS(a.start)) / 6e4) })); }
   function userDays(uid, from, to) {
@@ -188,26 +207,49 @@
   }
   function monthRange(m) { const t = /^\d{4}-\d{2}$/.test(m || '') ? new Date(m + '-01T00:00:00') : new Date(now().getFullYear(), now().getMonth(), 1); const e = new Date(t.getFullYear(), t.getMonth() + 1, 0); return [dstr(t), dstr(e), t]; }
   function workdaysInMonth(t) { let n = 0; for (let d = new Date(t); d.getMonth() === t.getMonth(); d = addDays(d, 1)) if (d.getDay() !== 0 && d.getDay() !== 6) n++; return n; }
-  function computePay(uid, month) {
-    const [from, to, mt] = monthRange(month), u = user(uid);
-    const p = { user_id: uid, name: u.name, label: label(uid), role: u.role, salary: u.salary, bonus: u.bonus, deductions: 0, bonus_after: 0, overtime_min: 0, overtime_pay: 0, total: 0, counts: {}, warnings: 0, days_worked: 0, on_time: 0, passed: 0, violations: [] };
-    const fines = { late: si('fine_late'), overdue: si('fine_overdue'), break: si('fine_break') }, seen = {};
+  // расчёт за месяц (как computePay в timework.go): штрафы по настройкам, оклад за отработанные дни, выплаты и долг
+  const PAYS = [];
+  const prevYM = ym => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+  function computePay(uid, month, monthOnly) {
+    const [from, to, mt] = monthRange(month), u = user(uid), ym = from.slice(0, 7);
+    const tracked = !!settings.pay_track_from && ym >= settings.pay_track_from;
+    const p = { user_id: uid, name: u.name, label: label(uid), role: u.role, salary: u.salary, bonus: u.bonus, salary_due: 0, days_paid: 0, days_month: workdaysInMonth(mt), by_days: false, fines: 0, deductions: 0, salary_fine: 0, fine_order: 'bonus', bonus_after: 0, overtime_min: 0, overtime_pay: 0, total: 0, advance: 0, to_pay: 0, carry: 0, due: 0, paid: 0, left: 0, payments: [], tracked, counts: {}, warnings: 0, days_worked: 0, on_time: 0, passed: 0, violations: [] };
+    if (tracked && u.created_at && ym < u.created_at.slice(0, 7)) { p.salary = 0; p.bonus = 0; }
+    const fines = { late: si('fine_late'), overdue: si('fine_overdue'), break: si('fine_break') }, seen = {}, warnFirst = { late: true, overdue: true, break: true };
+    if (tracked) for (const k in warnFirst) warnFirst[k] = settings['warn_first_' + k] === '1';
     D.violations.filter(v => v.user_id === uid && v.day >= from && v.day <= to).sort((a, b) => a.created_at < b.created_at ? -1 : 1).forEach(v => {
       const x = { id: v.id, day: v.day, kind: v.kind, title: META.violations[v.kind], minutes: v.minutes, note: v.note, excused: v.excused, warning: false, amount: 0 };
-      if (!v.excused) { p.counts[v.kind] = (p.counts[v.kind] || 0) + 1; if (!seen[v.kind]) { x.warning = true; seen[v.kind] = 1; p.warnings++; } else { x.amount = fines[v.kind]; p.deductions += x.amount; } }
+      if (!v.excused) { p.counts[v.kind] = (p.counts[v.kind] || 0) + 1; if (!seen[v.kind] && warnFirst[v.kind]) { x.warning = true; p.warnings++; } else { x.amount = fines[v.kind]; p.fines += x.amount; } seen[v.kind] = 1; }
       p.violations.push(x);
     });
-    p.deductions = Math.min(p.deductions, p.bonus); p.bonus_after = p.bonus - p.deductions;
-    userDays(uid, from, to).forEach(d => { p.days_worked++; p.overtime_min += d.overtime_min; if (!d.late && isWeekday(d.day)) p.on_time++; });
-    p.overtime_pay = Math.round(p.salary / (workdaysInMonth(mt) * 8) * +settings.overtime_coef * p.overtime_min / 60);
-    p.total = p.salary + p.bonus_after + p.overtime_pay;
-    p.advance = 0; p.to_pay = p.total;
+    userDays(uid, from, to).forEach(d => { p.days_worked++; p.overtime_min += d.overtime_min; if (isWeekday(d.day)) { p.days_paid++; if (!d.late) p.on_time++; } });
+    p.salary_due = p.salary;
+    if (tracked && settings.salary_by_days === '1' && p.days_month) { p.by_days = true; p.salary_due = Math.round(p.salary * Math.min(p.days_paid, p.days_month) / p.days_month); }
+    if (tracked && settings.fine_order === 'bonus_salary') p.fine_order = 'bonus_salary';
+    p.deductions = Math.min(p.fines, p.bonus);
+    if (p.fines > p.bonus && p.fine_order === 'bonus_salary') p.salary_fine = Math.min(p.fines - p.bonus, p.salary_due);
+    p.bonus_after = p.bonus - p.deductions;
+    p.overtime_pay = Math.round(p.salary / (p.days_month * 8) * +settings.overtime_coef * p.overtime_min / 60);
+    p.total = p.salary_due - p.salary_fine + p.bonus_after + p.overtime_pay;
+    p.to_pay = p.total - p.advance;
     p.passed = D.history.filter(h => h.user_id === uid && h.action.startsWith('Готово:') && h.created_at >= from && h.created_at <= to + ' 23:59:59').length;
+    if (tracked && !monthOnly) {
+      p.carry = payCarry(uid, ym, 0);
+      p.payments = PAYS.filter(x => x.user_id === uid && x.month === ym).sort((a, b) => a.paid_on < b.paid_on ? -1 : 1).map(x => ({ id: x.id, amount: x.amount, paid_on: x.paid_on, note: x.note }));
+      p.paid = p.payments.reduce((a, x) => a + x.amount, 0);
+    }
+    p.due = p.to_pay + p.carry; p.left = p.due - p.paid;
     return p;
+  }
+  function payCarry(uid, ym, depth) {
+    const prev = prevYM(ym);
+    if (!settings.pay_track_from || prev < settings.pay_track_from || depth > 60) return 0;
+    const p = computePay(uid, prev, true), paid = PAYS.filter(x => x.user_id === uid && x.month === prev).reduce((a, x) => a + x.amount, 0);
+    return p.to_pay - paid + payCarry(uid, prev, depth + 1);
   }
   function presenceOn(day) {
     return D.users.filter(u => u.active && u.role !== 'director' && u.role !== 'pending').map(u => {
-      const m = { id: u.id, name: u.name, label: label(u.id), role: u.role, came: '', left: '', status: 'absent', status_text: 'не пришёл' };
+      const m = { id: u.id, name: u.name, label: label(u.id), role: u.role, came: '', left: '', status: 'absent', status_text: 'не пришёл', live: liveOf(u.id, day) };
       const w = wd(u.id, day); if (!w) return m;
       Object.assign(m, { came: w.came, left: w.left_at, late: isWeekday(day) && parseTS(w.came) > new Date(hm(day, settings.late_after).getTime() + 59e3), breaks: breakMinutes(u.id, day), aways: awaysOf(u.id, day) });
       const d = userDays(u.id, day, day)[0];
@@ -280,7 +322,7 @@
   }
   const isView = a => /^(Открыл|Смотрел|Скачал)/.test(a);
 
-  route('GET', '/api/state', () => ({ setup: false, user: me ? pubUser(me) : null, version: VERSION, company: 'Qoldau Study' }), pub);
+  route('GET', '/api/state', () => ({ setup: false, user: me ? { ...pubUser(me), ...(asBy ? { as_by: asBy.id, as_name: asBy.name } : {}) } : null, version: VERSION, company: 'Qoldau Study' }), pub);
   route('POST', '/api/login', (q, b) => {
     const login = String(b.login || '').trim().toLowerCase(), u = D.users.find(x => x.login === login);
     if (!u || !u.active || u.role === 'pending') {
@@ -289,9 +331,11 @@
       fail(400, 'Неверный логин или пароль');
     }
     if (u.pass !== b.password) { writeAudit(u.id, 'Неудачный вход', null, 'неверный пароль', false); fail(400, 'Неверный логин или пароль'); }
-    me = u; writeAudit(u.id, 'Вход в программу', null, '', true); return { ok: true };
+    me = u; asBy = null; writeAudit(u.id, 'Вход в программу', null, '', true);
+    if (!isDir(me)) clockIn(me); // рабочий день начинается со входа
+    return { ok: true };
   }, pub);
-  route('POST', '/api/logout', () => { if (me) writeAudit(me.id, 'Выход из программы', null, '', true); me = null; return { ok: true }; }, pub);
+  route('POST', '/api/logout', () => { if (asBy) return backFromAs(); if (me) writeAudit(me.id, 'Выход из программы', null, '', true); me = null; return { ok: true }; }, pub);
   route('POST', '/api/register', (q, b) => {
     const name = String(b.name || '').trim(), login = String(b.login || '').trim().toLowerCase();
     if (name.length < 2) fail(400, 'Напиши имя и фамилию');
@@ -302,7 +346,7 @@
     writeAudit(0, 'Заявка на новую учётку', null, name + ', логин ' + login, true);
     return { ok: true };
   }, pub);
-  route('GET', '/api/meta', () => ({ ...META, limits: { wc: si('limit_wc'), brk: si('limit_brk'), dl_docs: si('dl_docs'), dl_visa: si('dl_visa'), dl_travel: si('dl_travel') }, work: { start: settings.work_start, end: settings.work_end, lunch_start: settings.lunch_start, lunch_end: settings.lunch_end, late_after: settings.late_after }, users: D.users.filter(u => u.role !== 'pending').map(u => ({ id: u.id, role: u.role, active: u.active, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}) })), me: pubUser(me), web: { allow: settings.web_allow ? settings.web_allow.split('\n') : [] } }));
+  route('GET', '/api/meta', () => ({ ...META, limits: { wc: si('limit_wc'), brk: si('limit_brk'), dl_docs: si('dl_docs'), dl_visa: si('dl_visa'), dl_travel: si('dl_travel') }, work: { start: settings.work_start, end: settings.work_end, lunch_start: settings.lunch_start, lunch_end: settings.lunch_end, late_after: settings.late_after }, users: D.users.filter(u => u.role !== 'pending').map(u => ({ id: u.id, role: u.role, active: u.active, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}) })), me: { ...pubUser(me), ...(asBy ? { as_by: asBy.id, as_name: asBy.name } : {}) }, web: { allow: settings.web_allow ? settings.web_allow.split('\n') : [] } }));
   route('POST', '/api/password', (q, b) => { if (b.old !== me.pass) fail(400, 'Старый пароль неверный'); if (String(b.new || '').length < 6) fail(400, 'Пароль должен быть не короче 6 символов'); me.pass = b.new; return { ok: true }; });
   route('POST', '/api/login-name', (q, b) => {
     if (me.role !== 'director') fail(403, 'Логин может сменить только директор');
@@ -434,6 +478,7 @@
   route('GET', '/api/time/me', q => { const [f, t] = monthRange(q.get('month')); return { status: myStatus(me.id), days: userDays(me.id, f, t), aways: awaysOf(me.id, todayS()) }; });
   route('POST', '/api/time/{act}', (q, b, p) => {
     const day = todayS();
+    if (asBy) return myStatus(me.id); // директор под учёткой сотрудника время сотрудника не трогает
     if (p.act === 'ping') { const w = wd(me.id, day); if (!w) { if (!isDir(me)) clockIn(me); } else if (!w.left_at) w.last_ping = nowS(); }
     else if (p.act === 'in') clockIn(me);
     else if (p.act === 'out') { closeAway(me.id); const w = wd(me.id, day); if (w) { w.left_at = nowS(); w.last_ping = nowS(); } }
@@ -452,6 +497,57 @@
     return { counts: p.counts, warnings: p.warnings, days_worked: p.days_worked, on_time: p.on_time, overtime_min: p.overtime_min, passed: p.passed, violations: p.violations, good, work,
       rules: [`Рабочий день ${settings.work_start}–${settings.work_end}, обед ${settings.lunch_start}–${settings.lunch_end}`, `Опоздание считается после ${settings.late_after}`, `Короткий перерыв до ${si('limit_wc')} мин за раз, обычные перерывы до ${si('limit_brk')} мин в день (кнопка «Отойти»)`, 'Первое нарушение каждого вида за месяц — только предупреждение', 'Нарушения влияют только на премию, оклад не уменьшается', 'Работа после конца дня считается переработкой'] };
   });
+
+  // ---------- 1.9: «Моя зарплата», выплаты, вход директора под учёткой сотрудника, вкладки браузера ----------
+  const payWindow = ym => { const [y, m] = ym.split('-').map(Number), to = Math.min(Math.max(si('pay_day_to') || 7, 1), 28), last = dstr(new Date(y, m, to)); return { from: dstr(new Date(y, m, 1)), to: last, late: todayS() > last }; };
+  const payFines = () => ({ late: si('fine_late'), overdue: si('fine_overdue'), break: si('fine_break') });
+  function payRules() {
+    const warn = ['late', 'overdue', 'break'].filter(k => settings['warn_first_' + k] === '1').map(k => META.violations[k].toLowerCase());
+    return [`Рабочий день ${settings.work_start}–${settings.work_end}, обед ${settings.lunch_start}–${settings.lunch_end}`, 'Рабочий день начинается, когда утром входишь в программу по логину и паролю. Уходя, нажми «Закончить работу»',
+      `В ${settings.work_end} программа сама выходит. Если войдёшь снова, это время считается переработкой`, `Опоздание считается после ${settings.late_after}`,
+      `Короткий перерыв до ${si('limit_wc')} мин за раз, обычные перерывы до ${si('limit_brk')} мин в день (кнопка «Отойти»)`,
+      warn.length ? 'Первый раз за месяц только предупреждение: ' + warn.join(', ') + '. Остальные нарушения — сразу штраф' : 'Каждое нарушение — сразу штраф, без предупреждения',
+      settings.fine_order === 'bonus' ? 'Штрафы снимаются только с премии, оклад не уменьшается' : 'Штрафы снимаются сначала с премии, а когда премия закончилась — с оклада',
+      ...(settings.salary_by_days === '1' ? ['Оклад начисляется за отработанные дни'] : []),
+      `Зарплата за месяц выплачивается с 1 по ${si('pay_day_to')} число следующего месяца. Что не выплачено, переходит на следующий месяц`];
+  }
+  const payable = u => u && !u.deleted && !['director', 'admin', 'pending', 'sales'].includes(u.role);
+  route('GET', '/api/payroll', q => {
+    const rows = D.users.filter(payable).map(u => computePay(u.id, q.get('month'))), ym = monthRange(q.get('month'))[0].slice(0, 7), totals = {};
+    rows.forEach(p => ['total', 'advance', 'to_pay', 'carry', 'due', 'paid', 'left', 'fines'].forEach(k => totals[k] = (totals[k] || 0) + p[k]));
+    return { rows, totals, month: ym, window: payWindow(ym), fines: payFines(),
+      rules: { track_from: settings.pay_track_from, by_days: settings.salary_by_days === '1', fine_order: settings.fine_order, warn_first: { late: settings.warn_first_late === '1', overdue: settings.warn_first_overdue === '1', break: settings.warn_first_break === '1' } } };
+  }, dir);
+  route('POST', '/api/payroll/pay', (q, b) => {
+    const u = user(+b.user_id); if (!payable(u)) fail(400, 'Сотрудник не найден');
+    if (!/^\d{4}-\d{2}$/.test(b.month || '')) fail(400, 'Не указан месяц');
+    if (b.month < settings.pay_track_from) fail(400, 'Выплаты в программе ведутся с ' + monthLabelRu(settings.pay_track_from) + '. Этот месяц уже закрыт по-старому');
+    const a = Math.round(+b.amount); if (!a || !isFinite(a) || Math.abs(a) > 1e8) fail(400, 'Укажите сумму выплаты');
+    if (!parseDay(b.paid_on || '')) fail(400, 'Дата выплаты в формате ГГГГ-ММ-ДД');
+    PAYS.push({ id: id(), user_id: u.id, month: b.month, amount: a, paid_on: b.paid_on, note: String(b.note || '').trim().slice(0, 300) });
+    return computePay(u.id, b.month);
+  }, dir);
+  route('DELETE', '/api/payroll/pay/{id}', (q, b, p) => { const i = PAYS.findIndex(x => x.id === +p.id); if (i < 0) fail(404, 'Выплата не найдена'); PAYS.splice(i, 1); return { ok: true }; }, dir);
+  route('GET', '/api/me/pay', q => {
+    if (isDir(me) || me.role === 'admin') fail(404, 'Нет данных');
+    if (me.role === 'sales') fail(400, 'Зарплата продажников — в разделе «Мои продажи»');
+    const p = computePay(me.id, q.get('month'));
+    return { pay: p, window: payWindow(monthRange(q.get('month'))[0].slice(0, 7)), rules: payRules(), fines: payFines() };
+  });
+  const monthLabelRu = ym => { const [y, m] = ym.split('-'); return ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'][+m - 1] + ' ' + y; };
+  route('POST', '/api/users/{id}/login-as', (q, b, p) => {
+    if (asBy) fail(403, 'Сначала вернись к себе');
+    const t = user(+p.id);
+    if (!t || !t.active || t.deleted || ['director', 'admin', 'pending'].includes(t.role)) fail(400, 'Под этой учёткой войти нельзя');
+    writeAudit(me.id, 'Вошёл под учёткой сотрудника', null, t.name, true);
+    C.msgs.push({ id: id(), room: 'dm', sender_id: me.id, recipient_id: t.id, body: `Директор зашёл в твою учётку Qoldau в ${nowS().slice(11, 16)}, чтобы посмотреть или помочь с работой. Это записано в журнал.`, important: false, read_at: '', created_at: nowS(), deleted_at: '', deleted_by: null });
+    asBy = me; me = t; return { ok: true };
+  }, dir);
+  function backFromAs() { writeAudit(asBy.id, 'Вышел из учётки сотрудника', null, me.name, true); me = asBy; asBy = null; return { back: true }; }
+  route('POST', '/api/login-as/back', () => asBy ? backFromAs() : { back: false });
+  const PREFS = {};
+  route('GET', '/api/me/prefs/{key}', (q, b, p) => { if (p.key !== 'webtabs') fail(404, 'Нет такой настройки'); return PREFS[me.id + ':' + p.key] ?? null; });
+  route('POST', '/api/me/prefs/{key}', (q, b, p) => { if (p.key !== 'webtabs') fail(404, 'Нет такой настройки'); if (!asBy) PREFS[me.id + ':' + p.key] = b; return { ok: true }; });
 
   route('GET', '/api/users', () => D.users.filter(u => !u.deleted).map(pubUser), dir);
   route('POST', '/api/users', (q, b) => {
@@ -497,14 +593,17 @@
     return { users, stages, unassigned: D.students.filter(s => !s.archived && s.owner_id == null).length, pending_returns: D.returns.filter(r => r.status === 'pending').length, archived: D.students.filter(s => s.archived).length, pending_users: D.users.filter(u => u.role === 'pending').length, presence: presenceOn(today), backup: backupInfo(), forgotten, forgot_days: si('forgot_days') };
   }, dir);
   route('GET', '/api/time/day', q => { const d = parseDay(q.get('date')) ? q.get('date') : todayS(); return { day: d, rows: presenceOn(d) }; }, dir);
-  route('GET', '/api/payroll', q => ({ rows: D.users.filter(u => u.role !== 'director' && u.role !== 'pending').map(u => computePay(u.id, q.get('month'))), fines: { late: si('fine_late'), overdue: si('fine_overdue'), break: si('fine_break') } }), dir);
+
   route('POST', '/api/violations/{id}/excuse', (q, b, p) => { const v = D.violations.find(x => x.id === +p.id); if (v) v.excused = !!b.excused; return { ok: true }; }, dir);
   route('GET', '/api/settings', () => ({ settings: { ...settings }, backup: backupInfo(), addresses: ['192.168.1.10'], port: 8080, version: VERSION, base: 'C:\\Qoldau' }), dir);
   route('POST', '/api/settings', (q, b) => {
     for (const [k, v0] of Object.entries(b)) {
       if (!(k in settings)) continue; const v = String(v0).trim();
       if (/^(work_|lunch_|late_)/.test(k) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) fail(400, 'Время в формате ЧЧ:ММ, например 10:00');
-      if (['dl_docs', 'dl_visa', 'dl_travel', 'limit_wc', 'forgot_days', 'limit_brk', 'fine_late', 'fine_overdue', 'fine_break', 'backup_keep', 'session_hours', 'backup_hours'].includes(k) && !/^\d+$/.test(v)) fail(400, 'Нужно целое число: ' + k);
+      if (['dl_docs', 'dl_visa', 'dl_travel', 'limit_wc', 'forgot_days', 'limit_brk', 'fine_late', 'fine_overdue', 'fine_break', 'backup_keep', 'session_hours', 'backup_hours', 'pay_day_to'].includes(k) && !/^\d+$/.test(v)) fail(400, 'Нужно целое число: ' + k);
+      if (k.startsWith('warn_first_') || k === 'salary_by_days') { settings[k] = v === '1' ? '1' : '0'; continue; }
+      if (k === 'fine_order') { settings[k] = v === 'bonus' ? 'bonus' : 'bonus_salary'; continue; }
+      if (k === 'pay_track_from' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) fail(400, 'Месяц в формате ГГГГ-ММ');
       if (k === 'web_allow') { settings[k] = v.toLowerCase().split(/[\s,;]+/).map(x => x.replace(/^[a-z]+:\/\//, '').replace(/[\/?#:].*/, '').replace(/^(\*\.|www\.)/, '')).filter(Boolean).join('\n'); continue; }
       settings[k] = k === 'overtime_coef' ? v.replace(',', '.') : v;
     }
@@ -698,12 +797,15 @@
     fail(404, 'Нет такого действия');
   });
   // лента
+  const FEED_REACTS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏'];
   const feOut = p => {
     const s = p.student_id ? D.students.find(x => x.id === p.student_id) : null, lk = C.likes.filter(l => l.post_id === p.id);
     const others = D.users.filter(u => u.active && u.role !== 'pending' && u.id !== p.author_id), acked = C.acks.filter(a => a.post_id === p.id).map(a => a.user_id);
     const rp = p.repost_of ? C.posts.find(x => x.id === p.repost_of) : null;
     return { id: p.id, kind: p.kind, author_id: p.author_id, author: p.author_id ? label(p.author_id) : '', body: p.body, important: p.important, pinned: p.pinned, mentions: p.mentions.map(i => ({ id: i, label: label(i) })),
       student_id: p.student_id, student: s ? s.name : '', can_open: !!s, created_at: p.created_at, likes: lk.length, liked: lk.some(l => l.user_id === me.id), liked_by: lk.map(l => label(l.user_id)),
+      reactions: FEED_REACTS.map(e => { const l = lk.filter(x => (x.emoji || '❤️') === e); return l.length ? { emoji: e, count: l.length, by: l.map(x => label(x.user_id)) } : null; }).filter(Boolean),
+      my_reaction: (lk.find(l => l.user_id === me.id) || {}).emoji || '',
       repost: p.repost_of ? (rp ? { ...feOut(rp), comments: [] } : { body: 'Исходная запись удалена', mentions: [], files: [], comments: [], liked_by: [] }) : undefined,
       comments: C.comments.filter(c => c.post_id === p.id).map(c => ({ id: c.id, parent_id: c.parent_id, author_id: c.author_id, author: label(c.author_id), body: c.body, mentions: c.mentions.map(i => ({ id: i, label: label(i) })), created_at: c.created_at, can_delete: isDir(me) || c.author_id === me.id })),
       files: [], acked: acked.includes(me.id), ...(isDir(me) && p.important ? { ack_yes: others.filter(u => acked.includes(u.id)).map(u => label(u.id)), ack_no: others.filter(u => !acked.includes(u.id)).map(u => label(u.id)) } : {}),
@@ -728,7 +830,11 @@
   route('DELETE', '/api/feed/{id}', (q, b, p) => { const x = feFor(+p.id); if (!feOut(x).can_delete) fail(403, 'Удалить может автор или директор'); C.posts = C.posts.filter(y => y !== x); return { ok: true }; });
   route('POST', '/api/feed/{id}/{act}', (q, b, p) => {
     const x = feFor(+p.id);
-    if (p.act === 'like') { const i = C.likes.findIndex(l => l.post_id === x.id && l.user_id === me.id); if (i >= 0) C.likes.splice(i, 1); else C.likes.push({ post_id: x.id, user_id: me.id }); return { ok: true }; }
+    if (p.act === 'like') {
+      const e = FEED_REACTS.includes(b.emoji) ? b.emoji : '❤️', i = C.likes.findIndex(l => l.post_id === x.id && l.user_id === me.id);
+      if (i >= 0) { const same = (C.likes[i].emoji || '❤️') === e; C.likes.splice(i, 1); if (same) return { ok: true }; }
+      C.likes.push({ post_id: x.id, user_id: me.id, emoji: e }); return { ok: true };
+    }
     if (p.act === 'comments') { const t = String(b.body || '').trim(); if (!t) fail(400, 'Пустой комментарий'); C.comments.push({ id: id(), post_id: x.id, parent_id: +b.parent_id || null, author_id: me.id, body: t.slice(0, 3000), mentions: (b.mentions || []).map(Number), created_at: nowS() }); return { ok: true }; }
     if (p.act === 'ack') { if (!C.acks.some(a => a.post_id === x.id && a.user_id === me.id)) C.acks.push({ post_id: x.id, user_id: me.id }); return { ok: true }; }
     if (p.act === 'pin') { if (!isDir(me)) fail(403, 'Это доступно только директору'); if (b.pinned !== undefined) x.pinned = !!b.pinned; if (b.important !== undefined) x.important = !!b.important; return { ok: true }; }

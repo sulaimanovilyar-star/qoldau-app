@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"log"
 	"net/http"
@@ -25,6 +26,8 @@ type User struct {
 	Created string `json:"created_at"`
 	Salary  int    `json:"salary,omitempty"`
 	Bonus   int    `json:"bonus,omitempty"`
+	AsBy    int64  `json:"as_by,omitempty"`   // директор вошёл под этой учёткой (loginas.go)
+	AsName  string `json:"as_name,omitempty"` // его имя — для плашки «Ты в учётке сотрудника»
 }
 
 // IsDirector: полный доступ — директор или администратор. Учётки директора меняет только сам директор (applyUser).
@@ -125,14 +128,25 @@ func userLabel(id *int64) string {
 }
 
 func sessionUser(r *http.Request) *User {
+	u, _ := sessionUserWhy(r)
+	return u
+}
+
+// sessionUserWhy: кто вошёл; если никто — почему (например, программа вышла сама в конце рабочего дня).
+func sessionUserWhy(r *http.Request) (*User, string) {
 	c, err := r.Cookie(cookieName)
 	if err != nil || c.Value == "" {
-		return nil
+		return nil, ""
 	}
 	var uid int64
-	var last string
-	if db.QueryRow(`SELECT user_id,last_seen FROM sessions WHERE token=?`, c.Value).Scan(&uid, &last) != nil {
-		return nil
+	var last, kicked string
+	var asBy sql.NullInt64
+	if db.QueryRow(`SELECT user_id,last_seen,as_by,kicked FROM sessions WHERE token=?`, c.Value).Scan(&uid, &last, &asBy, &kicked) != nil {
+		return nil, ""
+	}
+	if kicked != "" {
+		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+		return nil, kicked
 	}
 	hours := settingInt("session_hours")
 	if hours <= 0 {
@@ -140,25 +154,36 @@ func sessionUser(r *http.Request) *User {
 	}
 	if now().Sub(parseTS(last)) > time.Duration(hours)*time.Hour {
 		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
-		return nil
+		return nil, ""
 	}
 	u, err := loadUser(uid)
 	if err != nil || !u.Active || !u.HasPass || u.Role == "pending" {
-		return nil
+		return nil, ""
+	}
+	if asBy.Valid {
+		d, err := loadUser(asBy.Int64)
+		if err != nil || d.Role != "director" || !d.Active {
+			db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+			return nil, ""
+		}
+		u.AsBy, u.AsName = d.ID, d.Name
 	}
 	// не трогаем last_seen чаще раза в минуту
 	if now().Sub(parseTS(last)) > time.Minute {
 		db.Exec(`UPDATE sessions SET last_seen=? WHERE token=?`, nowS(), c.Value)
 	}
-	return u
+	return u, ""
 }
 
 // auth проверяет вход; для изменяющих запросов требует JSON или multipart с нашего же сайта.
 func auth(f func(http.ResponseWriter, *http.Request, *User), directorOnly bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u := sessionUser(r)
+		u, why := sessionUserWhy(r)
 		if u == nil {
-			fail(w, 401, "Нужно войти заново")
+			if why == "" {
+				why = "Нужно войти заново"
+			}
+			fail(w, 401, why)
 			return
 		}
 		if directorOnly && !u.IsDirector() {
@@ -308,6 +333,11 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	db.Exec(`UPDATE users SET failed=0, locked_until='' WHERE id=?`, id)
 	setSession(w, r, id)
+	if !fullRole(role) {
+		if lu, err := loadUser(id); err == nil {
+			clockIn(lu) // рабочий день начинается со входа по логину и паролю
+		}
+	}
 	writeAudit(id, clientIP(r).String(), "Вход в программу", nil, "", true)
 	writeJSON(w, map[string]any{"ok": true})
 }
@@ -356,7 +386,14 @@ func hRegister(w http.ResponseWriter, r *http.Request) {
 
 func hLogout(w http.ResponseWriter, r *http.Request) {
 	if u := sessionUser(r); u != nil {
+		if u.AsBy != 0 { // директор выходит из учётки сотрудника — возвращается в свою
+			loginAsBack(w, r, u)
+			return
+		}
 		writeAudit(u.ID, clientIP(r).String(), "Выход из программы", nil, "", true)
+		if !u.IsDirector() {
+			stopOvertime(u.ID, now()) // вышел во время переработки — она закончилась
+		}
 	}
 	if c, err := r.Cookie(cookieName); err == nil {
 		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
@@ -366,6 +403,10 @@ func hLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.AsBy != 0 {
+		fail(w, 403, "Пароль сотрудника меняется в разделе «Сотрудники» → «Пароль», а не из его учётки")
+		return
+	}
 	var in struct{ Old, New string }
 	if readJSON(r, &in) != nil {
 		fail(w, 400, "Неверные данные")

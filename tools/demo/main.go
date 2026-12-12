@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -70,6 +71,18 @@ func main() {
 		os.Exit(1)
 	}
 	app = strings.Replace(app, old, old+"\n  return window.__demoUpload(sid, slot, file, onProgress);", 1)
+	// логотип Qoldau Study: демо — один файл, поэтому картинка встраивается в страницу
+	logo, err := os.ReadFile(filepath.Join("web", "logo.png"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Не могу прочитать web/logo.png", err)
+		os.Exit(1)
+	}
+	if l := "const LOGO = '/logo.png';"; strings.Contains(app, l) {
+		app = strings.Replace(app, l, "const LOGO = 'data:image/png;base64,"+base64.StdEncoding.EncodeToString(logo)+"';", 1)
+	} else {
+		fmt.Fprintln(os.Stderr, "В web/app.js не найден LOGO: сборщик демо нужно поправить")
+		os.Exit(1)
+	}
 	// задачи, лента и сообщения (web/tasks.js): в демо файлы к ним не загружаются
 	tasks := read(filepath.Join("web", "tasks.js"))
 	if t := "function tkUpload(file, onProgress) {"; strings.Contains(tasks, t) {
@@ -101,11 +114,11 @@ func main() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Qoldau — демо версии 1.2</title>
+<title>Qoldau — демо</title>
 <style>` + css + extraCSS + `</style>
 </head>
 <body>
-<div class="demo-bar"><b>ДЕМО</b> · настоящий интерфейс версии 1.2 (журнал действий, «забытые клиенты», поля по должностям, вузы-партнёры, водяной знак на документах, импорт из Excel, ключ шифрования). Вход: логин director, bota, aruzhan, dulat, eldar или nursultan, пароль demo123. Данные выдуманные и сбрасываются при перезагрузке страницы. Файлы, которые ты загрузишь, никуда не отправляются.</div>
+<div class="demo-bar"><b>ДЕМО</b> · настоящий интерфейс программы. Вход: логин director, bota, aruzhan, dulat, eldar или nursultan, пароль demo123. Данные выдуманные и сбрасываются при перезагрузке страницы. Файлы, которые ты загрузишь, никуда не отправляются.</div>
 <div id="app"></div>
 <script>window.__DEMO_META__ = ` + meta + `;</script>
 <script>` + mock + `</script>

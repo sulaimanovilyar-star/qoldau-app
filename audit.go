@@ -14,6 +14,9 @@ import (
 
 var auditNames = map[string]string{
 	"POST /api/password":                        "Сменил свой пароль",
+	"POST /api/payroll/pay":                     "Отметил выплату зарплаты",
+	"DELETE /api/payroll/pay/{id}":              "Удалил отметку о выплате зарплаты",
+	"GET /api/me/pay":                           "Смотрел свою зарплату",
 	"POST /api/login-name":                      "Сменил свой логин",
 	"POST /api/students":                        "Добавил студента",
 	"GET /api/students/{id}":                    "Открыл карточку студента",
@@ -351,6 +354,9 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 			if n > 0 {
 				return
 			}
+		}
+		if u.AsBy != 0 { // это сделал директор, войдя под учёткой сотрудника
+			detail = strings.TrimSpace(detail + " (сделал директор " + u.AsName + " под учёткой сотрудника)")
 		}
 		writeAudit(u.ID, clientIP(r).String(), action, sid, detail, code < 400)
 	}

@@ -172,7 +172,7 @@ func newPaneWindow(parent uintptr) uintptr {
 // ---------- WhatsApp и браузер ----------
 
 type webPane struct {
-	name    string // "wa", "gpt" или "web"
+	name    string // "wa", "gpt", "web" или "web-<номер>" (вкладки браузера)
 	host    uintptr
 	ctl, wv *comObj
 	url     string // открыть, когда движок будет готов
@@ -185,6 +185,7 @@ type webHost struct {
 	profile string // папка со входом в WhatsApp и Google; "" — в Qoldau никто не вошёл
 	free    bool   // директор: сайты без ограничений
 	allow   []string
+	tabs    bool // страница Qoldau умеет вкладки браузера (1.9.0): новые окна открываются новой вкладкой
 	env     *comObj
 	envWait bool
 	gen     int // растёт при смене сотрудника: ответы WebView2 для прежнего не применяются
@@ -201,6 +202,7 @@ type webCmd struct {
 	Profile string   `json:"profile"`
 	Free    bool     `json:"free"`
 	Allow   []string `json:"allow"`
+	Tabs    bool     `json:"tabs"`
 	URL     string   `json:"url"`
 	X       float64  `json:"x"`
 	Y       float64  `json:"y"`
@@ -247,15 +249,15 @@ func (h *webHost) do(c webCmd) {
 		if len(p) > 40 {
 			p = p[:40]
 		}
-		h.free, h.allow = c.Free, c.Allow
+		h.free, h.allow, h.tabs = c.Free, c.Allow, c.Tabs
 		if p != h.profile {
 			h.closeAll()
 			h.profile = p
 		}
 	case "start": // запустить заранее (WhatsApp — чтобы видеть новые сообщения в меню)
-		h.pane(c.Pane)
+		h.pane(c.Pane, "")
 	case "show":
-		if p := h.pane(c.Pane); p != nil {
+		if p := h.pane(c.Pane, c.URL); p != nil {
 			h.cur = p.name
 			h.rect = [4]int32{int32(c.X), int32(c.Y), int32(c.W), int32(c.H)}
 			h.layout()
@@ -263,9 +265,17 @@ func (h *webHost) do(c webCmd) {
 	case "hide":
 		h.cur = ""
 		h.layout()
+	case "close": // закрыть вкладку браузера
+		if p := h.panes[c.Pane]; p != nil && isWebTab(p.name) {
+			h.closePane(p)
+			if h.cur == p.name {
+				h.cur = ""
+			}
+			h.layout()
+		}
 	case "go", "home":
-		if p := h.pane(c.Pane); p != nil {
-			u := webHome[p.name]
+		if p := h.pane(c.Pane, ""); p != nil {
+			u := webHomeFor(p.name)
 			if c.Op == "go" {
 				u = webAddress(c.URL)
 			}
@@ -278,15 +288,47 @@ func (h *webHost) do(c webCmd) {
 	}
 }
 
-// pane: WhatsApp или браузер этого сотрудника; если ещё нет — запускаем.
-func (h *webHost) pane(name string) *webPane {
-	if h.profile == "" || webHome[name] == "" {
+// isWebTab: вкладка «Браузера» — "web" (первая) или "web-<номер>".
+func isWebTab(name string) bool { return name == "web" || strings.HasPrefix(name, "web-") }
+
+// webHomeFor: что открыть в новой панели. Новые вкладки браузера начинаются с Google.
+func webHomeFor(name string) string {
+	if isWebTab(name) {
+		if len(name) > 12 {
+			return ""
+		}
+		return webHome["web"]
+	}
+	return webHome[name]
+}
+
+const maxWebTabs = 20 // больше движков браузера в одном окне держать тяжело
+
+// pane: WhatsApp, ChatGPT или вкладка браузера этого сотрудника; если ещё нет — запускаем.
+// start — адрес для новой вкладки (вкладки, сохранённые с прошлого раза, открываются там, где были).
+func (h *webHost) pane(name, start string) *webPane {
+	home := webHomeFor(name)
+	if h.profile == "" || home == "" {
 		return nil
 	}
 	if p := h.panes[name]; p != nil {
 		return p
 	}
-	p := &webPane{name: name, host: newPaneWindow(h.parent), url: webHome[name]}
+	if isWebTab(name) {
+		n := 0
+		for k := range h.panes {
+			if isWebTab(k) {
+				n++
+			}
+		}
+		if n >= maxWebTabs {
+			return nil
+		}
+		if start != "" {
+			home = webAddress(start)
+		}
+	}
+	p := &webPane{name: name, host: newPaneWindow(h.parent), url: home}
 	h.panes[name] = p
 	if h.env != nil {
 		h.createController(p)
@@ -380,7 +422,7 @@ func (h *webHost) setup(p *webPane) {
 			// ссылка из ответа ChatGPT: открываем в браузере (там действуют правила директора)
 			args.call(navArgsPutCancel, 1)
 			h.openInBrowser(u)
-		case p.name == "web" && !webAllowed(u, h.free, h.allow):
+		case isWebTab(p.name) && !webAllowed(u, h.free, h.allow):
 			args.call(navArgsPutCancel, 1)
 			h.emit(p, map[string]any{"blocked": siteHost(u)})
 		default:
@@ -417,8 +459,16 @@ func (h *webHost) navigate(p *webPane, u string) {
 }
 
 // openInBrowser: открыть адрес во встроенном браузере и показать его.
+// Страница с вкладками (1.9.0) открывает для него новую вкладку сама.
 func (h *webHost) openInBrowser(u string) {
-	if p := h.pane("web"); p != nil && u != "" && u != "about:blank" {
+	if u == "" || u == "about:blank" {
+		return
+	}
+	if h.tabs {
+		h.eval(map[string]any{"newtab": u})
+		return
+	}
+	if p := h.pane("web", ""); p != nil {
 		h.navigate(p, u)
 		h.eval(map[string]any{"open": "web"})
 	}
@@ -468,15 +518,7 @@ func (h *webHost) parentMoved() {
 func (h *webHost) closeAll() {
 	h.gen++
 	for _, p := range h.panes {
-		p.dead = true
-		if p.ctl != nil {
-			p.ctl.call(ctlClose)
-			p.ctl.release()
-		}
-		if p.wv != nil {
-			p.wv.release()
-		}
-		procDestroyWin.Call(p.host)
+		h.closePane(p)
 	}
 	h.panes = map[string]*webPane{}
 	if h.env != nil {
@@ -519,4 +561,23 @@ func (h *webHost) eval(ev map[string]any) {
 	b, _ := json.Marshal(ev)
 	js := "window.qoldauWebEvent && window.qoldauWebEvent(" + string(b) + ")"
 	h.w.Dispatch(func() { h.w.Eval(js) })
+}
+
+// closePane закрывает один движок (вкладку браузера) и его окно-подложку.
+func (h *webHost) closePane(p *webPane) {
+	p.dead = true
+	if p.ctl != nil {
+		p.ctl.call(ctlClose)
+		p.ctl.release()
+		p.ctl = nil
+	}
+	if p.wv != nil {
+		p.wv.release()
+		p.wv = nil
+	}
+	procDestroyWin.Call(p.host)
+	delete(h.panes, p.name)
+	if h.shown == p.name {
+		h.shown = ""
+	}
 }

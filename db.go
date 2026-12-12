@@ -562,6 +562,23 @@ var schema = []string{
 		ext_id TEXT NOT NULL DEFAULT '')`,
 	`CREATE INDEX IF NOT EXISTS doc_log_doc ON doc_log(doc_id)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS doc_log_ext ON doc_log(ext_id) WHERE ext_id<>''`,
+	// Выплаты зарплаты (paypay.go): директор отмечает, сколько выплатил за месяц (целиком или частями).
+	`CREATE TABLE IF NOT EXISTS salary_payments(
+		id INTEGER PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id),
+		month TEXT NOT NULL,
+		amount INTEGER NOT NULL,
+		paid_on TEXT NOT NULL,
+		note TEXT NOT NULL DEFAULT '',
+		created_by INTEGER,
+		created_at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS salary_payments_um ON salary_payments(user_id, month)`,
+	// Личные настройки сотрудника, общие для всех компьютеров (вкладки браузера).
+	`CREATE TABLE IF NOT EXISTS user_prefs(
+		user_id INTEGER NOT NULL,
+		key TEXT NOT NULL,
+		value TEXT NOT NULL,
+		PRIMARY KEY(user_id, key))`,
 }
 
 // Индексы по колонкам, которые добавляются через addColumns (создаются после них).
@@ -595,6 +612,15 @@ var addColumns = [][3]string{
 	{"deals", "staff_id", "INTEGER REFERENCES sp_staff(id) ON DELETE SET NULL"}, // продажник, которому идёт бонус
 	{"deals", "dept_id", "INTEGER REFERENCES sp_depts(id) ON DELETE SET NULL"},
 	{"advances", "emp_ext", "TEXT NOT NULL DEFAULT ''"}, // id сотрудника в Бугмашине (для перенесённых без учётки)
+	// 1.9.0: вход директора под учёткой сотрудника и выход в конце рабочего дня
+	{"sessions", "as_by", "INTEGER"},                       // директор, который вошёл под этой учёткой
+	{"sessions", "back_token", "TEXT NOT NULL DEFAULT ''"}, // его собственный вход, куда вернуться
+	{"sessions", "kicked", "TEXT NOT NULL DEFAULT ''"},     // программа вышла сама (конец рабочего дня): почему
+	// переработка: вход после конца рабочего дня считается отдельно
+	{"workdays", "ot_min", "INTEGER NOT NULL DEFAULT 0"},  // минут переработки после повторного входа
+	{"workdays", "ot_start", "TEXT NOT NULL DEFAULT ''"},  // идёт переработка с этого времени
+	{"workdays", "gap_min", "INTEGER NOT NULL DEFAULT 0"}, // минут между «Закончить работу» и повторным входом в тот же день
+	{"feed_likes", "emoji", "TEXT NOT NULL DEFAULT '❤️'"}, // реакция на запись в ленте
 }
 
 func addColumn(table, col, def string) error {
@@ -642,6 +668,8 @@ func migrate() error {
 	for k, v := range DefaultSettings {
 		db.Exec(`INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)`, k, v)
 	}
+	// выплаты зарплаты программа ведёт с месяца, когда поставили версию 1.9.0: прошлые месяцы уже выплачены
+	db.Exec(`UPDATE settings SET value=? WHERE key='pay_track_from' AND value=''`, now().Format("2006-01"))
 	return nil
 }
 

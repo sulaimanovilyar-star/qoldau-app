@@ -1,11 +1,11 @@
 /* --acc: кнопки и рамки, --acct: синий текст (ссылки, активный пункт), --acch: наведение на кнопку, --inp: поля ввода.
    Тёмные значения: палитра «серьёзного IT-приложения» (bgMain #0B0F19, bgSurface #111827, bgInput #1E293B …) */
-:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#0B0F19);--win:light-dark(#fff,#111827);--pan:light-dark(#f4f6f9,#1E293B);--inp:light-dark(#fff,#1E293B);--ink:light-dark(#15181e,#F8FAFC);--mut:light-dark(#5f6470,#94A3B8);--line:light-dark(#e0e3e9,#1F2937);--acc:light-dark(#0b5cd5,#2563EB);--acct:light-dark(#0b5cd5,#3B82F6);--acch:light-dark(#0a4fb8,#3B82F6);--acc2:light-dark(#e8f0fd,#0F1A33);--ok:light-dark(#1f7a4a,#10B981);--okb:light-dark(#e6f5ec,#062A1F);--warn:light-dark(#a86200,#F59E0B);--warnb:light-dark(#fff4e0,#2A1D05);--bad:light-dark(#c8231e,#EF4444);--badb:light-dark(#fde9e8,#2A0F12);--okt:light-dark(#fff,#04130D);--r:10px}
+:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#0B0F19);--win:light-dark(#fff,#111827);--pan:light-dark(#f4f6f9,#1E293B);--inp:light-dark(#fff,#1E293B);--ink:light-dark(#0b0e13,#F8FAFC);--mut:light-dark(#424856,#94A3B8);--line:light-dark(#d2d7df,#1F2937);--acc:light-dark(#0b5cd5,#2563EB);--acct:light-dark(#0b5cd5,#3B82F6);--acch:light-dark(#0a4fb8,#3B82F6);--acc2:light-dark(#e8f0fd,#0F1A33);--ok:light-dark(#1f7a4a,#10B981);--okb:light-dark(#e6f5ec,#062A1F);--warn:light-dark(#a86200,#F59E0B);--warnb:light-dark(#fff4e0,#2A1D05);--bad:light-dark(#c8231e,#EF4444);--badb:light-dark(#fde9e8,#2A0F12);--okt:light-dark(#fff,#04130D);--r:10px}
 /* оформление: без выбора — как в Windows; «День», «Ночь», «Защита глаз» — выбор сотрудника */
 :root[data-theme=day]{color-scheme:light}
 :root[data-theme=night]{color-scheme:dark}
-/* защита глаз: тёплые мягкие цвета, меньше синего, контраст текста не ниже 4.5:1 */
-:root[data-theme=eye]{color-scheme:light;--bg:#efe6d2;--win:#f9f2e2;--pan:#f1e7d1;--inp:#fdf8ec;--ink:#3a3026;--mut:#76695a;--line:#e0d3b8;--acc:#9b5a17;--acct:#9b5a17;--acch:#844c12;--acc2:#f2e0c0;--ok:#4d7a2b;--okb:#e5ecd0;--warn:#97600a;--warnb:#f6e4bf;--bad:#ad3a26;--badb:#f4dacd}
+/* защита глаз: тёплые мягкие цвета, меньше синего; текст тёмный и чёткий (контраст подписей не ниже 8:1) */
+:root[data-theme=eye]{color-scheme:light;--bg:#efe6d2;--win:#f9f2e2;--pan:#f1e7d1;--inp:#fdf8ec;--ink:#1c150d;--mut:#463a2c;--line:#d2c09c;--acc:#8a4a0c;--acct:#7c4108;--acch:#6f3a07;--acc2:#f0dcb8;--ok:#36601a;--okb:#e2ebcb;--warn:#774a03;--warnb:#f4e0b6;--bad:#922b18;--badb:#f4dacd}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -20,7 +20,7 @@ h3{font-size:15px;margin:0}
 .shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:2px;padding:12px 8px;background:var(--pan);border-right:1px solid var(--line);overflow-y:auto;z-index:21}
 .brand{display:flex;gap:10px;align-items:center;padding:4px 10px 14px}
-.bico{width:30px;height:30px;flex:none;border-radius:8px;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700}
+.bico{width:36px;height:36px;flex:none;border-radius:9px;display:block}
 .brand b{display:block;line-height:1.15;color:var(--ink)}.brand small{display:block;color:var(--mut);font-size:12px}
 .snav{display:flex;flex-direction:column;gap:2px}
 .snav button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;padding:8px 12px;border-radius:7px;cursor:pointer;color:var(--ink);white-space:nowrap}
@@ -262,3 +262,46 @@ body.webv .toast{bottom:auto;top:8px}
 .admdoc{display:inline-block;width:90px}
 td.warnt{color:var(--warn);font-weight:600}
 a.btn:not(.p){color:var(--ink)}
+/* «День» и «Защита глаз»: мелкие подписи и серый текст полужирные, чтобы не были бледными */
+:root[data-theme=day],:root[data-theme=eye]{--wsub:600;--wlab:600}
+@media (prefers-color-scheme:light){:root:not([data-theme]){--wsub:600;--wlab:600}}
+.sub,.tag,.sfoot,.brand small,.wload,.gptwarn{font-weight:var(--wsub,400)}
+label.f,.tile>.sub{font-weight:var(--wlab,400)}
+:root[data-theme=day] .snav button,:root[data-theme=eye] .snav button{font-weight:500}
+/* логотип Qoldau Study: в меню, на входе, ярлык программы — assets/icon.png и web/logo.png (tools/mklogo) */
+.login-logo{display:block;width:112px;height:112px;margin:0 auto 2px;border-radius:22px}
+.okmsg{color:var(--ok);font-size:14px;font-weight:600}
+/* статус-полоска: зелёная — работает, жёлтая — обед или отошёл, красная — опоздание или нет на месте */
+.live{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;padding:5px 12px 5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--pan);color:var(--mut);font-size:13px;font-weight:600;white-space:nowrap;vertical-align:middle}
+button.live{font-family:inherit;line-height:1.3;cursor:pointer}
+.live i{width:10px;height:10px;border-radius:50%;flex:none;background:currentColor}
+.live>span{overflow:hidden;text-overflow:ellipsis}
+.live.green{background:var(--okb);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.live.yellow{background:var(--warnb);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.live.red{background:var(--badb);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.live.red i{animation:livepulse 1.6s ease-in-out infinite}
+@keyframes livepulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.live.red i{animation:none}}
+.live .late{color:var(--bad)}
+.top .live{max-width:340px}
+/* директор под учёткой сотрудника */
+.asbar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 14px;padding:8px 16px;background:var(--warnb);color:var(--ink);border-bottom:2px solid var(--warn);font-size:14px}
+/* «Браузер»: вкладки как в обычном браузере, закреплённые — маленькие слева */
+.wtabs{display:flex;align-items:flex-end;gap:4px;padding:6px 10px 0;background:var(--pan);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
+.wtab{display:flex;align-items:center;gap:7px;flex:0 1 210px;min-width:90px;height:34px;padding:0 6px 0 10px;border:1px solid transparent;border-bottom:0;border-radius:9px 9px 0 0;background:transparent;color:var(--mut);cursor:pointer;font-size:13px;user-select:none}
+.wtab:hover{background:color-mix(in srgb,var(--win) 60%,transparent);color:var(--ink)}
+.wtab.on{background:var(--win);border-color:var(--line);color:var(--ink);font-weight:600;position:relative;top:1px}
+.wtab:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.wtab.pin{flex:none;min-width:0;width:40px;justify-content:center;padding:0}
+.wtab .fav{width:18px;height:18px;flex:none;border-radius:5px;background:var(--acc2);color:var(--acct);display:grid;place-items:center;font-size:11px;font-weight:700}
+.wtab .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wtab .x{flex:none;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--mut);font-size:16px;line-height:1;cursor:pointer}
+.wtab .x:hover{background:var(--line);color:var(--ink)}
+.wtab.add{flex:none;min-width:0;width:34px;justify-content:center;padding:0;font-size:20px;border:0}
+.wtip{white-space:nowrap}
+@media (max-width:1100px){.wtip{display:none}}
+/* зарплата */
+table.plain{background:none}table.plain td{padding:5px 0;border-bottom:1px dashed var(--line)}table.plain td.n{text-align:right;padding-left:12px}
+tr.total td{background:var(--pan);border-top:2px solid var(--line);font-weight:600}
+.badt{color:var(--bad)}
+.menu.emo{display:flex;gap:2px;min-width:0;padding:4px}.menu.emo button{width:auto;font-size:21px;line-height:1;padding:6px 7px}

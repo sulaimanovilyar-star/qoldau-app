@@ -16,19 +16,20 @@ import (
 // Видит и меняет только директор (маршруты d(...) в main.go).
 
 type Expense struct {
-	ID         int64  `json:"id"`
-	ExtID      string `json:"ext_id"`
-	Date       string `json:"date"`
-	Period     string `json:"period"`
-	Category   string `json:"category"` // как записали: «Аренда офиса», «Таргет» …
-	Group      string `json:"group"`    // общая группа для итогов: «Аренда», «Маркетинг» …
-	Item       string `json:"item"`     // что купили
-	Amount     int64  `json:"amount"`
-	Vendor     string `json:"vendor"` // получатель
-	Department string `json:"department"`
-	Note       string `json:"note"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	ID         int64       `json:"id"`
+	ExtID      string      `json:"ext_id"`
+	Date       string      `json:"date"`
+	Period     string      `json:"period"`
+	Category   string      `json:"category"` // как записали: «Аренда офиса», «Таргет» …
+	Group      string      `json:"group"`    // общая группа для итогов: «Аренда», «Маркетинг» …
+	Item       string      `json:"item"`     // что купили
+	Amount     int64       `json:"amount"`
+	Vendor     string      `json:"vendor"` // получатель
+	Department string      `json:"department"`
+	Note       string      `json:"note"`
+	CreatedAt  string      `json:"created_at"`
+	UpdatedAt  string      `json:"updated_at"`
+	Receipts   []attachRef `json:"receipts"` // чек: фото или PDF (обязателен для нового расхода)
 }
 
 // Группы расходов — как в Бугмашине (finance-director.ts). Запись не меняется, группа только для итогов.
@@ -97,7 +98,29 @@ func loadExpenses(where string, args ...any) ([]*Expense, error) {
 		e.Group = expenseGroup(e.Category)
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	byID := map[int64]*Expense{}
+	for _, e := range out {
+		e.Receipts = []attachRef{}
+		byID[e.ID] = e
+	}
+	if ar, err := db.Query(`SELECT owner_id,id,orig_name,size,mime FROM attachments WHERE owner_kind='expense' ORDER BY id`); err == nil {
+		for ar.Next() {
+			var eid int64
+			var a attachRef
+			var mt string
+			ar.Scan(&eid, &a.ID, &a.Name, &a.Size, &mt)
+			a.Kind = docKind(mt)
+			if e := byID[eid]; e != nil {
+				e.Receipts = append(e.Receipts, a)
+			}
+		}
+		ar.Close()
+	}
+	return out, nil
 }
 
 type groupSum struct {
@@ -285,6 +308,7 @@ type expenseIn struct {
 	Vendor     *string `json:"vendor"`
 	Department *string `json:"department"`
 	Note       *string `json:"note"`
+	Files      []int64 `json:"files"` // загруженные чеки (POST /api/attachments)
 }
 
 func applyExpense(tx *sql.Tx, id int64, in *expenseIn, isNew bool) string {
@@ -338,7 +362,7 @@ func applyExpense(tx *sql.Tx, id int64, in *expenseIn, isNew bool) string {
 	return ""
 }
 
-func saveExpense(w http.ResponseWriter, r *http.Request, id int64) {
+func saveExpense(w http.ResponseWriter, r *http.Request, u *User, id int64) {
 	var in expenseIn
 	if readJSON(r, &in) != nil {
 		fail(w, 400, "Неверные данные")
@@ -351,6 +375,10 @@ func saveExpense(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	defer tx.Rollback()
 	isNew := id == 0
+	if isNew && len(in.Files) == 0 {
+		fail(w, 400, "Прикрепите чек: фото или PDF. Без чека расход не сохраняется")
+		return
+	}
 	if isNew {
 		res, err := tx.Exec(`INSERT INTO expenses(created_at,updated_at) VALUES(?,?)`, nowS(), nowS())
 		if err != nil {
@@ -363,6 +391,10 @@ func saveExpense(w http.ResponseWriter, r *http.Request, id int64) {
 		fail(w, 400, m)
 		return
 	}
+	if m := bindAttachments(tx, u, "expense", id, in.Files); m != "" {
+		fail(w, 400, m)
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -370,7 +402,7 @@ func saveExpense(w http.ResponseWriter, r *http.Request, id int64) {
 	writeJSON(w, map[string]any{"id": id})
 }
 
-func hCreateExpense(w http.ResponseWriter, r *http.Request, u *User) { saveExpense(w, r, 0) }
+func hCreateExpense(w http.ResponseWriter, r *http.Request, u *User) { saveExpense(w, r, u, 0) }
 
 func hUpdateExpense(w http.ResponseWriter, r *http.Request, u *User) {
 	var n int
@@ -379,7 +411,7 @@ func hUpdateExpense(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 404, "Расход не найден")
 		return
 	}
-	saveExpense(w, r, pathID(r))
+	saveExpense(w, r, u, pathID(r))
 }
 
 func hDeleteExpense(w http.ResponseWriter, r *http.Request, u *User) {
@@ -388,6 +420,7 @@ func hDeleteExpense(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 404, "Расход не найден")
 		return
 	}
+	removeAttachments("expense", pathID(r))
 	writeJSON(w, map[string]any{"ok": true})
 }
 

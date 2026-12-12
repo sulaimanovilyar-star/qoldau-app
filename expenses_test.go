@@ -28,9 +28,19 @@ func TestExpenseGroups(t *testing.T) {
 	eq(t, "csv-формула", csvSafe("=1+1"), "'=1+1")
 }
 
+// receipt: загрузить чек (файл) и вернуть его номер для нового расхода
+func receipt(c *client) int64 {
+	c.t.Helper()
+	code, a := c.attach("chek.pdf", []byte("%PDF-1.4 чек"))
+	if code != 200 {
+		c.t.Fatalf("чек не загрузился: %d %v", code, a)
+	}
+	return num(a["id"])
+}
+
 func TestExpensesOnlyDirector(t *testing.T) {
 	dir, emp := setupTeam(t)
-	id := num(dir.ok("POST", "/api/expenses", map[string]any{"date": "2026-03-05", "category": "Аренда", "amount": 300000})["id"])
+	id := num(dir.ok("POST", "/api/expenses", map[string]any{"date": "2026-03-05", "category": "Аренда", "amount": 300000, "files": []int64{receipt(dir)}})["id"])
 	for _, c := range emp {
 		c.no("GET", "/api/expenses", nil)
 		c.no("POST", "/api/expenses", map[string]any{"date": "2026-03-05", "category": "x", "amount": 1})
@@ -45,7 +55,7 @@ func TestExpensesOnlyDirector(t *testing.T) {
 func TestExpensesFlow(t *testing.T) {
 	dir, _ := setupTeam(t)
 	add := func(date, cat string, amount int, dept string) int64 {
-		return num(dir.ok("POST", "/api/expenses", map[string]any{"date": date, "category": cat, "amount": amount, "department": dept, "item": "что-то", "vendor": "ТОО Ромашка"})["id"])
+		return num(dir.ok("POST", "/api/expenses", map[string]any{"date": date, "category": cat, "amount": amount, "department": dept, "item": "что-то", "vendor": "ТОО Ромашка", "files": []int64{receipt(dir)}})["id"])
 	}
 	add("2026-03-05", "Аренда офиса", 300000, "Центр")
 	add("2026-03-10", "Таргет", 150000, "")
