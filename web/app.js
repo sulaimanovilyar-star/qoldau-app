@@ -67,8 +67,16 @@ function toast(msg, err) {
   toastT = setTimeout(() => t.remove(), err ? 6000 : 3000);
 }
 // run: обработчик кнопки или формы. Пока он работает, повторное нажатие ничего не делает
-// (двойной щелчок не создаёт две выплаты, два расхода или две задачи).
-const run = fn => { let busy = false; return async (...a) => { if (busy) return; busy = true; try { await fn(...a); } catch (e) { toast(e.message, true); } finally { busy = false; } }; };
+// (двойной щелчок не создаёт две выплаты, два расхода или две задачи). Повторная отправка формы
+// всё равно отменяется, иначе браузер отправит её сам и перезагрузит страницу.
+const noSubmit = e => {
+  if (!e || typeof e.preventDefault !== 'function') return;
+  const b = e.type === 'click' && e.target && e.target.closest ? e.target.closest('button, input[type=submit]') : null;
+  if (e.type === 'submit' || (b && b.type === 'submit' && b.form)) e.preventDefault();
+};
+const run = fn => { let busy = false; return async (...a) => { if (busy) { noSubmit(a[0]); return; } busy = true; try { await fn(...a); } catch (e) { toast(e.message, true); } finally { busy = false; } }; };
+// once: то же для форм входа, регистрации и первого запуска (ошибка показывается в самой форме)
+const once = fn => { let busy = false; return async e => { e.preventDefault(); if (busy) return; busy = true; try { await fn(e); } finally { busy = false; } }; };
 
 // ---------- оформление: день, ночь, защита глаз ----------
 // Выбор хранится в браузере этого компьютера, у каждого сотрудника свой.
@@ -140,12 +148,11 @@ function renderLogin(msg) {
     ${window.qoldauKiosk ? '<button type="button" class="btn" id="pwrOff">Выключить компьютер</button>' : ''}</form></div>`;
   $('#toReg').onclick = renderRegister;
   if ($('#pwrOff')) $('#pwrOff').onclick = powerOff;
-  $('#lf').onsubmit = async e => {
-    e.preventDefault();
+  $('#lf').onsubmit = once(async e => {
     const f = new FormData(e.target);
     try { await api('POST', '/api/login', { login: f.get('login'), password: f.get('password') }); S.view = ''; boot(); }
-    catch (er) { $('.err').textContent = er.message; }
-  };
+    catch (er) { const x = $('.err'); if (x) x.textContent = er.message; }
+  });
 }
 
 function renderRegister() {
@@ -158,16 +165,15 @@ function renderRegister() {
     <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="6" autocomplete="new-password"></label>
     <div class="err"></div><button class="btn p">Отправить на подтверждение</button><button type="button" class="btn" id="toLogin">Назад ко входу</button></form></div>`;
   $('#toLogin').onclick = () => renderLogin();
-  $('#rf').onsubmit = async e => {
-    e.preventDefault();
+  $('#rf').onsubmit = once(async e => {
     const f = new FormData(e.target);
     if (f.get('p1') !== f.get('p2')) { $('.err').textContent = 'Пароли не совпадают'; return; }
     try {
       await api('POST', '/api/register', { name: f.get('name'), login: f.get('login'), password: f.get('p1') });
       $('#app').innerHTML = `<div class="login"><form><div class="logo">Заявка отправлена</div><p>Скажи директору, что ты зарегистрировался(ась). Когда он подтвердит, войди с логином <b>${esc(String(f.get('login')).trim().toLowerCase())}</b>.</p><button type="button" class="btn p" id="toLogin">Ко входу</button></form></div>`;
       $('#toLogin').onclick = () => renderLogin();
-    } catch (er) { $('.err').textContent = er.message; }
-  };
+    } catch (er) { const x = $('.err'); if (x) x.textContent = er.message; }
+  });
 }
 
 function renderSetup(st) {
@@ -179,13 +185,12 @@ function renderSetup(st) {
     <label class="f">Пароль (не короче 6 символов)<input type="password" name="p1" required minlength="6"></label>
     <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="6"></label>
     <div class="err"></div><button class="btn p">Сохранить и войти</button></form></div>`;
-  $('#sf').onsubmit = async e => {
-    e.preventDefault();
+  $('#sf').onsubmit = once(async e => {
     const f = new FormData(e.target);
     if (f.get('p1') !== f.get('p2')) { $('.err').textContent = 'Пароли не совпадают'; return; }
     try { await api('POST', '/api/setup', { name: f.get('name'), login: f.get('login'), password: f.get('p1') }); boot(); }
-    catch (er) { $('.err').textContent = er.message; }
-  };
+    catch (er) { const x = $('.err'); if (x) x.textContent = er.message; }
+  });
 }
 
 // ---------- каркас ----------

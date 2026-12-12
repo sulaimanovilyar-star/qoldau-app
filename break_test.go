@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Проверка «на излом»: каждый адрес API от каждой должности с мусорными данными,
@@ -115,20 +116,32 @@ func TestAPIBreak(t *testing.T) {
 		return res.StatusCode, nil
 	}
 	n, bad := 0, 0
+	var slowest time.Duration
+	slowPath := ""
 	for _, rt := range routes {
 		dirOnly, method, pattern := rt[1] == "d", rt[2], rt[3]
 		if breakSkip[method+" "+pattern] {
 			continue
 		}
 		bodies := breakBodies
+		paths := breakPaths(pattern)
 		if method == "GET" {
 			bodies = []string{""}
+			for _, q := range []string{"month=abc&date=x&day=2026-02-31&from=9999-99-99&to=&q=%3Cscript%3E&limit=-1&offset=-5&page=99999999999999999999&sort=zzz&box=x&stage=-1&user_id=abc&status=x",
+				"month=1900-01&date=1900-01-01&from=2100-01-01&to=1900-01-01&limit=100000000&uid=999999",
+				"month=%00&q=" + strings.Repeat("%D0%B6", 3000)} {
+				paths = append(paths, strings.ReplaceAll(breakPaths(pattern)[0], "{", "")+"?"+q)
+			}
 		}
-		for _, path := range breakPaths(pattern) {
+		for _, path := range paths {
 			for who, c := range clients {
 				for _, b := range bodies {
+					t0 := time.Now()
 					code, err := send(c, method, path, b)
 					n++
+					if d := time.Since(t0); d > slowest {
+						slowest, slowPath = d, method+" "+path+" ("+who+")"
+					}
 					if err != nil || code >= 500 {
 						bad++
 						if bad <= 40 {
@@ -146,7 +159,10 @@ func TestAPIBreak(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("запросов: %d, упало: %d", n, bad)
+	t.Logf("запросов: %d, упало: %d, самый долгий: %s %.80s", n, bad, slowest, slowPath)
+	if slowest > 5*time.Second {
+		t.Errorf("запрос думал слишком долго: %s %s", slowest, slowPath)
+	}
 	var ok string
 	db.QueryRow(`PRAGMA integrity_check`).Scan(&ok)
 	eq(t, "база целая", ok, "ok")
