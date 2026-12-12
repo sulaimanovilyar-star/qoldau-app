@@ -13,6 +13,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -117,6 +118,10 @@ func run(in, out, storage string, list, keepOCR bool) error {
 		if err := writeTable(filepath.Join(out, t.name+".json"), t.name, t.cols, kinds[t.name], rows, drop); err != nil {
 			return err
 		}
+		// то же в CSV (как выгружает Supabase): перенос обучения принимает только CSV
+		if err := writeCSV(filepath.Join(out, "csv", t.name+".csv"), t.cols, kinds[t.name], rows, drop); err != nil {
+			return fmt.Errorf("таблица %s, CSV: %w", t.name, err)
+		}
 		st.written = true
 		return nil
 	})
@@ -193,6 +198,52 @@ func writeTable(path, table string, cols []string, kinds map[string]int, rows []
 	b.WriteString("\n]\n")
 	if !json.Valid(b.Bytes()) {
 		return fmt.Errorf("таблица %s: получился неверный JSON", table)
+	}
+	return os.WriteFile(path, b.Bytes(), 0o644)
+}
+
+// writeCSV пишет таблицу в CSV с заголовком: пусто — NULL, true/false, массивы и JSON — текстом JSON.
+func writeCSV(path string, cols []string, kinds map[string]int, rows [][]string, drop map[string]bool) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	head := []string{}
+	for _, c := range cols {
+		if !drop[c] {
+			head = append(head, c)
+		}
+	}
+	w.Write(head)
+	for _, r := range rows {
+		rec := make([]string, 0, len(head))
+		for i, c := range cols {
+			if drop[c] {
+				continue
+			}
+			v := ""
+			if r[i] != `\N` {
+				switch kinds[c] {
+				case kText, kNum:
+					v = unescapeCopy(r[i])
+				default: // bool, json, массивы: из готового JSON-значения
+					raw := jsonValue(kinds[c], r[i])
+					var s string
+					if json.Unmarshal(raw, &s) == nil {
+						v = s
+					} else {
+						v = string(raw)
+					}
+				}
+			}
+			rec = append(rec, v)
+		}
+		w.Write(rec)
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return err
 	}
 	return os.WriteFile(path, b.Bytes(), 0o644)
 }

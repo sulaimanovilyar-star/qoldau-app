@@ -157,6 +157,13 @@ func TestArchiveToJSON(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		c, err := os.ReadFile(filepath.Join(out, "csv", "docs.csv"))
+		wantCSV := "id,n,ok,meta,tags,position,sum\n" +
+			"1,5,true,\"{\"\"k\"\": [1, 2]}\",\"[\"\"a\"\",\"\"b c\"\",null]\",\"текст\tс табом\nи строкой\",12.50\n" +
+			"2,,false,,[],\\слэш,-3\n"
+		if err != nil || string(c) != wantCSV {
+			t.Fatalf("сжатие %d, CSV:\n%q\nждали\n%q", comp, c, wantCSV)
+		}
 		var gotV any
 		if err := json.Unmarshal(got, &gotV); err != nil {
 			t.Fatalf("сжатие %d: неверный JSON: %v\n%s", comp, err, got)
