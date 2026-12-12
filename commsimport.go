@@ -2,11 +2,17 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
+	"os"
+	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -19,7 +25,10 @@ import (
 // транзакцией. Повторный перенос не создаёт дублей: у каждой записи хранится её номер в Бугмашине.
 // Людей ищем среди учёток Qoldau по ФИО (или по логину = началу почты); кого не нашли — запись
 // всё равно переносится с именем из Бугмашины, и её видит директор.
-// Файлы из сообщений и ленты не переносятся (они в хранилище Supabase): в тексте остаётся пометка.
+// Файлы из сообщений и ленты лежат в хранилище Supabase (папки feed-media и message-files). Если указать
+// папку или ZIP с выгрузкой хранилища на этом компьютере, они прикрепляются к записи и сообщению зашифрованными,
+// как обычные вложения (и к уже перенесённым раньше — тогда пометка в тексте убирается). Что не нашлось —
+// остаётся пометкой в тексте. К задачам файлы не прикрепляются: у задач нет вложений, остаётся пометка.
 
 type bmRec map[string]string
 
@@ -155,22 +164,44 @@ func uuidList(s string) []string {
 	return out
 }
 
-// fileNote: пометка о файлах, которые остались в Бугмашине.
-func fileNote(js string) (string, int) {
+// bmFile — файл из столбца media (лента) или attachments (сообщения) Бугмашины.
+type bmFile struct{ Name, Path string }
+
+func bmFileList(js string) []bmFile {
 	var l []map[string]any
-	if json.Unmarshal([]byte(js), &l) != nil || len(l) == 0 {
-		return "", 0
+	if json.Unmarshal([]byte(js), &l) != nil {
+		return nil
+	}
+	out := []bmFile{}
+	for _, f := range l {
+		name, _ := f["name"].(string)
+		p, _ := f["path"].(string)
+		out = append(out, bmFile{strings.TrimSpace(name), strings.TrimPrefix(strings.TrimSpace(p), "/")})
+	}
+	return out
+}
+
+// missingNote: пометка о файлах, которые остались в Бугмашине.
+func missingNote(l []bmFile) string {
+	if len(l) == 0 {
+		return ""
 	}
 	names := []string{}
 	for _, f := range l {
-		if n, ok := f["name"].(string); ok && n != "" {
-			names = append(names, n)
+		if f.Name != "" {
+			names = append(names, f.Name)
 		}
 	}
 	if len(names) == 0 {
-		return fmt.Sprintf("[файлов в Бугмашине: %d, не перенесены]", len(l)), len(l)
+		return fmt.Sprintf("[файлов в Бугмашине: %d, не перенесены]", len(l))
 	}
-	return "[файл не перенесён: " + strings.Join(names, ", ") + "]", len(l)
+	return "[файл не перенесён: " + strings.Join(names, ", ") + "]"
+}
+
+// fileNote: пометка обо всех файлах записи (когда папки с файлами нет).
+func fileNote(js string) (string, int) {
+	l := bmFileList(js)
+	return missingNote(l), len(l)
 }
 
 func withNote(body, note string) string {
@@ -195,8 +226,12 @@ type commsRep struct {
 	Comments    int      `json:"comments"`
 	CommNew     int      `json:"comments_new"`
 	Likes       int      `json:"likes"`
-	FilesLeft   int      `json:"files_left"` // файлов осталось в Бугмашине
-	Matched     []string `json:"matched"`    // «имя в Бугмашине → учётка Qoldau»
+	FilesLeft   int      `json:"files_left"`     // файлов осталось в Бугмашине (не нашлись в папке или папка не указана)
+	DirFiles    int      `json:"dir_files"`      // файлов в указанной папке или архиве
+	FilesFound  int      `json:"files_found"`    // нашлись и будут прикреплены
+	FilesDone   int      `json:"files_attached"` // прикреплено при этом переносе
+	FilesBefore int      `json:"files_already"`  // уже прикреплены раньше
+	Matched     []string `json:"matched"`        // «имя в Бугмашине → учётка Qoldau»
 	Unmatched   []string `json:"unmatched"`
 	NoProfiles  bool     `json:"no_profiles"`
 	StudentsHit int      `json:"students_linked"`
@@ -242,6 +277,68 @@ func hCommsImport(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	rep.NoProfiles = len(tables["profiles"]) == 0
+
+	// файлы: папка или ZIP с выгрузкой хранилища Бугмашины (feed-media, message-files). Только чтение.
+	var ix *srcIndex
+	if dir := strings.TrimSpace(r.FormValue("dir")); dir != "" {
+		var err error
+		if ix, err = openSource(dir); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		defer ix.close()
+		if fileKey == nil {
+			fail(w, 500, "Файлы сейчас не сохраняются: "+keyErr)
+			return
+		}
+		rep.DirFiles = len(ix.files)
+	}
+	attached := map[string]bool{} // файлы Бугмашины, которые уже прикреплены (или будут при этом переносе)
+	if rows, err := db.Query(`SELECT ext_id FROM attachments WHERE ext_id<>''`); err == nil {
+		for rows.Next() {
+			var e string
+			rows.Scan(&e)
+			attached[e] = true
+		}
+		rows.Close()
+	}
+	type attPlan struct {
+		f   bmFile
+		src *srcFile
+		ext string
+		key string
+	}
+	// split делит файлы записи: add — нашлись в папке и прикрепляются; missing — остаются пометкой;
+	// prev — какие файлы стояли в пометке до этого переноса (всё, кроме прикреплённых раньше).
+	split := func(bucket, js string) (add []attPlan, missing, prev []bmFile) {
+		for _, f := range bmFileList(js) {
+			key := "bm:" + bucket + "/" + f.Path
+			if f.Path != "" && attached[key] {
+				rep.FilesBefore++
+				continue
+			}
+			prev = append(prev, f)
+			var src *srcFile
+			if ix != nil && f.Path != "" {
+				if src = ix.find(bucket + "/" + f.Path); src == nil {
+					src = ix.find(f.Path)
+				}
+			}
+			ext := safeExt(f.Name)
+			if !allowedExt[ext] {
+				ext = safeExt(f.Path)
+			}
+			if src == nil || !allowedExt[ext] || src.size <= 0 || src.size > maxAttach {
+				missing = append(missing, f)
+				continue
+			}
+			attached[key] = true
+			add = append(add, attPlan{f, src, ext, key})
+		}
+		rep.FilesLeft += len(missing)
+		rep.FilesFound += len(add)
+		return
+	}
 
 	// люди: uuid Бугмашины → имя → учётка Qoldau (только однозначное совпадение)
 	names := map[string]string{}
@@ -357,6 +454,50 @@ func hCommsImport(w http.ResponseWriter, r *http.Request, u *User) {
 		return false
 	}
 	imported := nowS()
+	// Файлы пишутся на диск до конца транзакции: если перенос не удался, они удаляются.
+	written, committed := []string{}, false
+	defer func() {
+		if !committed {
+			for _, p := range written {
+				os.Remove(p)
+			}
+		}
+	}()
+	attach := func(kind string, owner int64, l []attPlan) error {
+		for _, a := range l {
+			rc, err := a.src.open()
+			if err != nil {
+				return fmt.Errorf("файл %s не открылся: %v", a.f.Name, err)
+			}
+			rb := make([]byte, 8)
+			rand.Read(rb)
+			rel := filepath.Join("chat", now().Format("2006-01"), hex.EncodeToString(rb)+a.ext)
+			full := filepath.Join(filesDir, rel)
+			size, _, err := writeEncrypted(full, rc)
+			rc.Close()
+			if err != nil {
+				return fmt.Errorf("файл %s не записался: %v", a.f.Name, err)
+			}
+			written = append(written, full)
+			name := a.f.Name
+			if name == "" {
+				name = path.Base(a.f.Path)
+			}
+			if _, err := tx.Exec(`INSERT INTO attachments(owner_kind,owner_id,orig_name,path,size,mime,uploaded_by,uploaded_at,ext_id) VALUES(?,?,?,?,?,?,?,?,?)`,
+				kind, owner, trunc(name, 200), filepath.ToSlash(rel), size, mime.TypeByExtension(a.ext), u.ID, imported, a.key); err != nil {
+				return err
+			}
+			rep.FilesDone++
+		}
+		return nil
+	}
+	// relabel: у записи, перенесённой раньше, убрать из текста пометку о файлах, которые теперь прикреплены.
+	// Текст меняется, только если его не правили после переноса.
+	relabel := func(table string, id int64, body string, missing, prev []bmFile) error {
+		_, err := tx.Exec(`UPDATE `+table+` SET body=? WHERE id=? AND body=?`,
+			trunc(withNote(body, missingNote(missing)), 6000), id, trunc(withNote(body, missingNote(prev)), 6000))
+		return err
+	}
 	byCreated := func(l []bmRec) {
 		sort.SliceStable(l, func(i, j int) bool { return bmTime(l[i]["created_at"]) < bmTime(l[j]["created_at"]) })
 	}
@@ -371,15 +512,20 @@ func hCommsImport(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		rep.Posts++
 		aid, aname := person(p["author_id"])
-		note, nf := fileNote(p["media"])
-		rep.FilesLeft += nf
+		add, missing, prev := split("feed-media", p["media"])
+		note := missingNote(missing)
 		ment := []int64{}
 		for _, m := range uuidList(p["mentions"]) {
 			if id, _ := person(m); id != nil {
 				ment = append(ment, *id)
 			}
 		}
-		if _, ok := havePosts[ext]; ok {
+		if id, ok := havePosts[ext]; ok {
+			if commit && id > 0 && len(add) > 0 {
+				if bad(attach("post", id, add)) || bad(relabel("feed_posts", id, p["body"], missing, prev)) {
+					return
+				}
+			}
 			continue
 		}
 		rep.PostsNew++
@@ -402,6 +548,11 @@ func hCommsImport(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		id, _ := res.LastInsertId()
 		havePosts[ext] = id
+		if n, _ := res.RowsAffected(); n == 1 && len(add) > 0 {
+			if bad(attach("post", id, add)) {
+				return
+			}
+		}
 	}
 
 	// --- лента: комментарии (родитель раньше ответа) ---
@@ -541,9 +692,14 @@ func hCommsImport(w http.ResponseWriter, r *http.Request, u *User) {
 			continue
 		}
 		rep.Msgs++
-		note, nf := fileNote(m["attachments"])
-		rep.FilesLeft += nf
-		if _, ok := haveMsgs[ext]; ok {
+		add, missing, prev := split("message-files", m["attachments"])
+		note := missingNote(missing)
+		if id, ok := haveMsgs[ext]; ok {
+			if commit && id > 0 && len(add) > 0 {
+				if bad(attach("msg", id, add)) || bad(relabel("messages", id, m["body"], missing, prev)) {
+					return
+				}
+			}
 			continue
 		}
 		rep.MsgsNew++
@@ -552,9 +708,18 @@ func hCommsImport(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		important := m["priority"] == "critical" || m["priority"] == "task"
 		read := bmTime(m["read_at"])
-		if _, err := tx.Exec(`INSERT INTO messages(ext_id,room,sender_id,sender_name,recipient_id,recipient_name,body,important,read_at,created_at,imported_at) VALUES(?,'dm',?,?,?,?,?,?,?,?,?) ON CONFLICT(ext_id) WHERE ext_id<>'' DO NOTHING`,
-			ext, idV(sid), nameOr(sname, m["sender_id"]), idV(rid), nameOr(rname, m["recipient_id"]), trunc(withNote(m["body"], note), 6000), b2i(important), read, created, imported); bad(err) {
+		res, err := tx.Exec(`INSERT INTO messages(ext_id,room,sender_id,sender_name,recipient_id,recipient_name,body,important,read_at,created_at,imported_at) VALUES(?,'dm',?,?,?,?,?,?,?,?,?) ON CONFLICT(ext_id) WHERE ext_id<>'' DO NOTHING`,
+			ext, idV(sid), nameOr(sname, m["sender_id"]), idV(rid), nameOr(rname, m["recipient_id"]), trunc(withNote(m["body"], note), 6000), b2i(important), read, created, imported)
+		if bad(err) {
 			return
+		}
+		haveMsgs[ext] = 0
+		if n, _ := res.RowsAffected(); n == 1 {
+			id, _ := res.LastInsertId()
+			haveMsgs[ext] = id
+			if len(add) > 0 && bad(attach("msg", id, add)) {
+				return
+			}
 		}
 	}
 	if commit {
@@ -562,6 +727,7 @@ func hCommsImport(w http.ResponseWriter, r *http.Request, u *User) {
 			fail(w, 500, "Перенос не выполнен, ничего не записано: "+err.Error())
 			return
 		}
+		committed = true
 		rep.Done = true
 	}
 	sort.Strings(rep.Matched)

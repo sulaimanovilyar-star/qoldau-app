@@ -584,6 +584,7 @@ var schema = []string{
 // Индексы по колонкам, которые добавляются через addColumns (создаются после них).
 var postSchema = []string{
 	`CREATE UNIQUE INDEX IF NOT EXISTS docs_ext ON docs(ext_id) WHERE ext_id<>''`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS attachments_ext ON attachments(ext_id) WHERE ext_id<>''`,
 }
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
@@ -621,6 +622,7 @@ var addColumns = [][3]string{
 	{"workdays", "ot_start", "TEXT NOT NULL DEFAULT ''"},  // идёт переработка с этого времени
 	{"workdays", "gap_min", "INTEGER NOT NULL DEFAULT 0"}, // минут между «Закончить работу» и повторным входом в тот же день
 	{"feed_likes", "emoji", "TEXT NOT NULL DEFAULT '❤️'"}, // реакция на запись в ленте
+	{"attachments", "ext_id", "TEXT NOT NULL DEFAULT ''"}, // файл из Бугмашины (папка/путь в её хранилище): повторный перенос не прикрепляет его ещё раз
 }
 
 func addColumn(table, col, def string) error {

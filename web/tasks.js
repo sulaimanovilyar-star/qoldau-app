@@ -493,6 +493,8 @@ function commsImportDialog() {
   modal(`<h2>Перенос задач, ленты и сообщений из Бугмашины</h2>
     <p class="sub">В Бугмашине они лежат в отдельных таблицах Supabase. Выгрузи их (CSV или JSON) и выбери все файлы сразу:
     <b>direct_messages</b> (сообщения и задачи), <b>feed_posts</b>, <b>feed_comments</b>, <b>feed_likes</b> и <b>user_profiles</b> (имена сотрудников).</p>
+    <label class="f">Папка или ZIP с файлами ленты и сообщений на этом компьютере (необязательно)<input type="text" id="ciDir" placeholder="E:\\bugmashina-files\\storage"></label>
+    <p class="sub" style="margin-top:4px">Там должны быть папки <b>feed-media</b> и <b>message-files</b> из хранилища Бугмашины. Укажи её до выбора таблиц. Без папки файлы не переносятся, в тексте остаётся пометка.</p>
     <label class="btn upl">Выбрать файлы<input type="file" id="ciF" multiple accept=".csv,.json,.txt"></label>
     <div id="ciOut" style="margin-top:12px"></div>
     <div class="row" style="margin-top:12px"><button class="btn p" id="ciGo" disabled>Перенести</button><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
@@ -500,6 +502,7 @@ function commsImportDialog() {
     const send = async commit => {
       const fdata = new FormData();
       files.forEach(f => fdata.append('file', f));
+      fdata.append('dir', $('#ciDir', el).value.trim());
       if (commit) fdata.append('commit', '1');
       const r = await fetch('/api/comms/import', { method: 'POST', body: fdata, headers: { 'X-Qoldau': '1' }, credentials: 'same-origin' });
       const d = await r.json().catch(() => ({}));
@@ -515,7 +518,10 @@ function commsImportDialog() {
           <li>Сообщения: ${d.msgs} (новых ${d.msgs_new})</li>
           <li>Записи ленты: ${d.posts} (новых ${d.posts_new}), комментарии: ${d.comments} (новых ${d.comments_new}), «нравится»: ${d.likes}</li></ul>
         ${d.no_profiles ? '<p class="err">Нет выгрузки user_profiles: имена людей в сообщениях и задачах будут неизвестны. Добавь её и проверь ещё раз.</p>' : ''}
-        ${d.files_left ? `<p class="sub">Файлов в Бугмашине: ${d.files_left}. Они не переносятся, в тексте останется пометка с названием файла.</p>` : ''}
+        ${d.dir_files ? `<p class="sub">В папке файлов: ${d.dir_files}.</p>` : ''}
+        ${d.files_found ? `<p>Файлы: ${d.done ? `прикреплено <b>${d.files_attached}</b>` : `нашлись и будут прикреплены <b>${d.files_found}</b>`} (зашифрованы, смотрятся только в программе).</p>` : ''}
+        ${d.files_already ? `<p class="sub">Файлов уже прикреплено раньше: ${d.files_already}.</p>` : ''}
+        ${d.files_left ? `<p class="sub">Файлов не нашлось${d.dir_files ? ' в папке' : ' (папка не указана)'}: ${d.files_left}. В тексте останется пометка с названием файла.</p>` : ''}
         ${d.matched.length ? `<p class="sub"><b>Нашлись в Qoldau:</b> ${d.matched.map(esc).join(', ')}</p>` : ''}
         ${d.unmatched.length ? `<p class="sub"><b>Не нашлись (их записи увидит только директор):</b> ${d.unmatched.map(esc).join(', ')}</p>` : ''}
         <p class="sub">Повторный перенос не создаёт дублей.</p></div>`;
@@ -527,7 +533,7 @@ function commsImportDialog() {
       const d = await send(false).catch(er => { $('#ciOut', el).innerHTML = `<p class="err">${esc(er.message)}</p>`; return null; });
       if (!d) return;
       show(d);
-      $('#ciGo', el).disabled = !(d.tasks_new + d.msgs_new + d.posts_new + d.comments_new + d.likes);
+      $('#ciGo', el).disabled = !(d.tasks_new + d.msgs_new + d.posts_new + d.comments_new + d.likes + d.files_found);
     });
     $('#ciGo', el).onclick = run(async () => {
       $('#ciGo', el).disabled = true;

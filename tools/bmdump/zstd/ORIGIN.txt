@@ -1,0 +1,3 @@
+Copied unchanged from the Go 1.27.4 source tree: src/internal/zstd (decoder only).
+License: BSD-style, see LICENSE in this folder (the Go project's license).
+Used by tools/bmdump to read pg_dump archives compressed with zstd, without downloading anything.
