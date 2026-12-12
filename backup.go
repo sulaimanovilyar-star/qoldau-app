@@ -194,7 +194,7 @@ var editableSettings = map[string]string{
 	"backup_dir": "path", "backup_dir2": "path", "backup_hours": "int", "backup_keep": "int", "session_hours": "int", "company": "text",
 	"web_allow": "sites", "adv_week_limit": "int",
 	"warn_first_late": "bool", "warn_first_overdue": "bool", "warn_first_break": "bool", "salary_by_days": "bool",
-	"fine_order": "fineorder", "pay_day_to": "int", "pay_track_from": "month",
+	"fine_order": "fineorder", "pay_day_to": "int", "pay_track_from": "month", "holidays": "days",
 }
 
 func hSettings(w http.ResponseWriter, r *http.Request, u *User) {
@@ -211,12 +211,20 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неверные данные")
 		return
 	}
+	// сначала проверяем всё, потом сохраняем: ошибка в одном поле не должна сохранить половину настроек
+	save := map[string]string{}
 	for k, v := range in {
 		typ, ok := editableSettings[k]
 		if !ok {
 			continue
 		}
 		v = strings.TrimSpace(v)
+		if k == "pay_day_to" {
+			if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 28 {
+				fail(w, 400, "Зарплату выплачиваем с 1 по … число: от 1 до 28")
+				return
+			}
+		}
 		switch typ {
 		case "time":
 			if _, err := time.Parse("15:04", v); err != nil {
@@ -247,6 +255,13 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 				fail(w, 400, "Месяц в формате ГГГГ-ММ")
 				return
 			}
+		case "days":
+			list, bad := normDays(v)
+			if bad != "" {
+				fail(w, 400, "Праздник: «"+bad+"» — не дата. Пишите по одной дате в строке, например 2027-01-01")
+				return
+			}
+			v = strings.Join(list, "\n")
 		case "sites":
 			list, bad := normSites(v)
 			if len(bad) > 0 {
@@ -262,9 +277,31 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 				}
 			}
 		}
+		save[k] = v
+	}
+	for k, v := range save {
 		setSetting(k, v)
 	}
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// normDays: даты праздников по одной в строке (можно через запятую) → без повторов, по порядку.
+func normDays(v string) ([]string, string) {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, line := range strings.Split(v, "\n") {
+		for _, s := range strings.FieldsFunc(line, func(r rune) bool { return r == '\r' || r == ',' || r == ';' || r == ' ' || r == '\t' }) {
+			if !validDay(s) {
+				return nil, strings.TrimSpace(line) // показываем всю строку: «1 января», а не «1»
+			}
+			if !seen[s] {
+				seen[s] = true
+				out = append(out, s)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, ""
 }
 
 // ---------- ключ шифрования ----------

@@ -66,7 +66,9 @@ function toast(msg, err) {
   clearTimeout(toastT);
   toastT = setTimeout(() => t.remove(), err ? 6000 : 3000);
 }
-const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
+// run: обработчик кнопки или формы. Пока он работает, повторное нажатие ничего не делает
+// (двойной щелчок не создаёт две выплаты, два расхода или две задачи).
+const run = fn => { let busy = false; return async (...a) => { if (busy) return; busy = true; try { await fn(...a); } catch (e) { toast(e.message, true); } finally { busy = false; } }; };
 
 // ---------- оформление: день, ночь, защита глаз ----------
 // Выбор хранится в браузере этого компьютера, у каждого сотрудника свой.
@@ -1434,7 +1436,7 @@ function salaryPayDialog(p, month) {
   modal(`<h2>Выплата: ${esc(p.name)}</h2>
     <p>За ${esc(monthLabel(month).toLowerCase())} к выплате <b>${money(p.due)}</b>${p.carry ? ` (из них долг прошлых месяцев ${money(p.carry)})` : ''}. Уже выплачено ${money(p.paid)}, осталось <b>${money(p.left)}</b>.</p>
     <form id="spF" style="display:grid;gap:10px">
-      <div class="grid2"><label class="f">Сколько выплатил, ₸<input type="number" name="amount" step="1" required value="${Math.max(0, p.left)}"></label>
+      <div class="grid2"><label class="f">Сколько выплатил, ₸<input type="number" name="amount" step="1" min="1" required value="${Math.max(0, p.left)}"></label>
       <label class="f">Когда<input type="date" name="paid_on" value="${today()}" required></label></div>
       <label class="f">Примечание (необязательно)<input type="text" name="note" maxlength="300" placeholder="Kaspi, наличными…"></label>
       <p class="sub" id="spLeft"></p>
@@ -1804,7 +1806,8 @@ async function viewSettings() {
       ${sel('warn_first_overdue', 'Первая просрочка за месяц', [['0', 'Сразу штраф'], ['1', 'Только предупреждение']])}
       ${sel('warn_first_break', 'Первый перерыв сверх лимита за месяц', [['0', 'Сразу штраф'], ['1', 'Только предупреждение']])}
       ${f('pay_day_to', 'Зарплату выплачиваем с 1 по … число следующего месяца', 'number')}
-      ${f('pay_track_from', 'Выплаты в программе ведутся с месяца', 'month', 'Прошлые месяцы считаются выплаченными. Новые правила действуют с этого месяца.')}</div>
+      ${f('pay_track_from', 'Выплаты в программе ведутся с месяца', 'month', 'Прошлые месяцы считаются выплаченными. Новые правила действуют с этого месяца.')}
+      <label class="f">Праздники и нерабочие дни (по одной дате в строке)<textarea name="holidays" rows="5" spellcheck="false" placeholder="2027-01-01">${esc(s.holidays || '')}</textarea><span class="sub">В эти дни нет опозданий и выхода в 19:00, они не входят в рабочие дни месяца, а работа в праздник считается переработкой. Праздники РК уже вписаны; переносы выходных, которые объявляет правительство, добавьте сами.</span></label></div>
       <p class="sub"><b>Покажите бухгалтеру.</b> По Трудовому кодексу РК штрафы из зарплаты как наказание запрещены: законно не доплачивать премию по положению о премировании. Если бухгалтер скажет, что так нельзя, выберите «Только с премии».</p></div>
     <div class="panel"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}
       ${b.dir2 ? `<br>Вторая копия: <b>${b.last2 ? fdt(b.last2) : 'ещё не было'}</b>${b.error2 ? `<br><span class="err">${esc(b.error2)}</span>` : ''}` : ''}</p>

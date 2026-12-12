@@ -166,7 +166,7 @@ func TestLateFineOrder(t *testing.T) {
 	dir, _ := setupTeam(t)
 	ids := teamIDs(t, dir)
 	dir.ok("POST", "/api/settings", map[string]string{"fine_late": "2000", "pay_track_from": "2026-12"})
-	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["docs"]), map[string]any{"salary": 230000, "bonus": 3000})
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["docs"]), map[string]any{"salary": 220000, "bonus": 3000})
 
 	late := func(at string) {
 		clock(at)
@@ -193,7 +193,7 @@ func TestLateFineOrder(t *testing.T) {
 	if v := p["violations"].([]any)[0].(map[string]any); v["warning"] == true || num(v["amount"]) != 2000 {
 		t.Fatalf("первое опоздание без предупреждения: %v", v)
 	}
-	// оклад за отработанные дни: 3 будних дня (07.12 — вход в 08:00, 08.12 и 09.12) из 23
+	// оклад за отработанные дни: 3 дня (07.12 — вход в 08:00, 08.12 и 09.12) из 22 (23 будних минус праздник 16.12)
 	eq(t, "оклад за дни", num(p["salary_due"]), 30000)
 	eq(t, "итого", num(p["total"]), 30000-1000)
 
@@ -206,7 +206,7 @@ func TestLateFineOrder(t *testing.T) {
 		t.Fatalf("первое опоздание — предупреждение, если так выбрано: %v", p)
 	}
 	dir.ok("POST", "/api/settings", map[string]string{"salary_by_days": "0"})
-	if p := payOf(); num(p["salary_due"]) != 230000 {
+	if p := payOf(); num(p["salary_due"]) != 220000 {
 		t.Fatalf("оклад полностью: %v", p["salary_due"])
 	}
 	dir.no("POST", "/api/settings", map[string]string{"pay_track_from": "декабрь"})
@@ -261,10 +261,14 @@ func TestSalaryPaymentsAndCarry(t *testing.T) {
 	docs.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-11", "amount": 1000, "paid_on": "2026-12-03"})
 	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-10", "amount": 1000, "paid_on": "2026-12-03"})
 	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-11", "amount": 0, "paid_on": "2026-12-03"})
+	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-11", "amount": -5000, "paid_on": "2026-12-03"})
+	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2027-01", "amount": 5000, "paid_on": "2026-12-03"})
+	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-11", "amount": "5000", "paid_on": "2026-12-03"})
 	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-11", "amount": 1000, "paid_on": "завтра"})
 	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["director"], "month": "2026-11", "amount": 1000, "paid_on": "2026-12-03"})
 	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": 99999, "month": "2026-11", "amount": 1000, "paid_on": "2026-12-03"})
 	p := dir.ok("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-11", "amount": 300000, "paid_on": "2026-12-03", "note": "Kaspi"})["pay"].(map[string]any)
+	dir.no("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-11", "amount": 300000, "paid_on": "2026-12-03", "note": "Kaspi"}) // двойное нажатие
 	if num(p["paid"]) != 300000 || num(p["left"]) != 50000 {
 		t.Fatalf("выплатил 300 000 из 350 000: %v", p)
 	}
@@ -436,6 +440,11 @@ func TestExpenseReceiptRequired(t *testing.T) {
 	}
 	other := receipt(docs) // чужой файл прикрепить нельзя
 	dir.no("POST", "/api/expenses", map[string]any{"date": "2026-03-05", "category": "Аренда", "amount": 1000, "files": []int64{other}})
+	if code, a := dir.attach("chek.mp4", []byte("\x00\x00\x00\x18ftypmp42 видео")); code == 200 { // видео вместо чека
+		if msg := dir.no("POST", "/api/expenses", map[string]any{"date": "2026-03-05", "category": "Аренда", "amount": 1000, "files": []int64{num(a["id"])}}); !strings.Contains(msg, "фото или PDF") {
+			t.Errorf("видео как чек: %q", msg)
+		}
+	}
 	rid := receipt(dir)
 	id := num(dir.ok("POST", "/api/expenses", map[string]any{"date": "2026-03-05", "category": "Аренда", "amount": 1000, "files": []int64{rid}})["id"])
 	rows := rowsOf(dir.ok("GET", "/api/expenses?month=2026-03", nil))
@@ -458,4 +467,43 @@ func TestExpenseReceiptRequired(t *testing.T) {
 	if st, _, _ := dir.get(fmt.Sprintf("/api/attachments/%d", rid), nil); st == 200 {
 		t.Fatal("чек удаляется вместе с расходом")
 	}
+}
+
+func TestHolidays(t *testing.T) {
+	clock := setClock(t, "2026-12-16 11:30:00") // День Независимости, среда
+	dir, emp := setupTeam(t)
+	ids := teamIDs(t, dir)
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM violations WHERE kind='late'`).Scan(&n)
+	eq(t, "в праздник нет опозданий", n, 0)
+	if c, _ := liveOfStatus(emp["docs"].ok("GET", "/api/time/me", nil)["status"].(map[string]any)); c != "green" {
+		t.Errorf("в праздник работает — зелёная: %s", c)
+	}
+	for _, r := range rowsOf(dir.ok("GET", "/api/time/day?date=2026-12-16", nil)) {
+		if r["live"] == nil {
+			t.Fatalf("нет полоски: %v", r)
+		}
+	}
+	clock("2026-12-16 19:05:00")
+	emp["docs"].ok("GET", "/api/time/me", nil)
+	endOfDayKick()
+	emp["docs"].ok("GET", "/api/time/me", nil) // в праздник в 19:00 не выводит
+	eq(t, "рабочих дней в декабре 2026", workdaysInMonth(parseTS("2026-12-01 00:00:00")), 22)
+	// работа в праздник — переработка
+	emp["docs"].ok("POST", "/api/time/out", nil)
+	days := emp["docs"].ok("GET", "/api/time/me?month=2026-12", nil)["days"].([]any)
+	if d := days[0].(map[string]any); num(d["overtime_min"]) == 0 || num(d["overtime_min"]) != num(d["worked_min"]) {
+		t.Errorf("праздник целиком переработка: %v", d)
+	}
+	_ = ids
+
+	// настройка: неверная дата не сохраняется, и вместе с ней ничего не сохраняется
+	if msg := dir.no("POST", "/api/settings", map[string]string{"holidays": "2027-01-01\n1 января", "fine_late": "7777"}); !strings.Contains(msg, "«1 января»") {
+		t.Errorf("в ошибке вся строка: %q", msg)
+	}
+	eq(t, "неверные настройки не сохранились частично", setting("fine_late"), DefaultSettings["fine_late"])
+	dir.ok("POST", "/api/settings", map[string]string{"holidays": "2027-01-07, 2027-01-01\n2027-01-01"})
+	eq(t, "праздники по порядку без повторов", setting("holidays"), "2027-01-01\n2027-01-07")
+	dir.no("POST", "/api/settings", map[string]string{"pay_day_to": "0"})
+	dir.no("POST", "/api/settings", map[string]string{"pay_day_to": "31"})
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Выплата зарплаты: директор отмечает в «Зарплате и премиях», сколько выплатил сотруднику
@@ -35,8 +36,12 @@ func hSalaryPay(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Выплаты в программе ведутся с "+monthName(from)+". Этот месяц уже закрыт по-старому")
 		return
 	}
-	if in.Amount == 0 || in.Amount > 100_000_000 || in.Amount < -100_000_000 {
-		fail(w, 400, "Укажите сумму выплаты")
+	if in.Month > now().Format("2006-01") {
+		fail(w, 400, "Этот месяц ещё не начался. Аванс отмечается в разделе «Аванс»")
+		return
+	}
+	if in.Amount <= 0 || in.Amount > 100_000_000 {
+		fail(w, 400, "Укажите сумму выплаты больше нуля. Ошибочную отметку удалите крестиком")
 		return
 	}
 	if in.PaidOn == "" {
@@ -44,6 +49,14 @@ func hSalaryPay(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	if !validDay(in.PaidOn) {
 		fail(w, 400, "Дата выплаты в формате ГГГГ-ММ-ДД")
+		return
+	}
+	// двойное нажатие: та же выплата только что уже отмечена
+	var dup int
+	db.QueryRow(`SELECT COUNT(*) FROM salary_payments WHERE user_id=? AND month=? AND amount=? AND paid_on=? AND created_at>=?`,
+		t.ID, in.Month, in.Amount, in.PaidOn, now().Add(-30*time.Second).Format(tsLayout)).Scan(&dup)
+	if dup > 0 {
+		fail(w, 409, "Эта выплата уже отмечена. Если это вторая выплата той же суммы, подождите полминуты")
 		return
 	}
 	res, err := db.Exec(`INSERT INTO salary_payments(user_id,month,amount,paid_on,note,created_by,created_at) VALUES(?,?,?,?,?,?,?)`,
@@ -75,7 +88,11 @@ func hSalaryPayDelete(w http.ResponseWriter, r *http.Request, u *User) {
 
 // GET /api/me/pay?month=: сотрудник видит свой расчёт: начислено, штрафы, аванс, долг, выплачено, остаток.
 func hMyPay(w http.ResponseWriter, r *http.Request, u *User) {
-	if u.IsDirector() || u.Role == "sales" {
+	if u.IsDirector() {
+		fail(w, 400, "Зарплата сотрудников — в разделе «Зарплата и премии»")
+		return
+	}
+	if u.Role == "sales" {
 		fail(w, 400, "Зарплата продажников — в разделе «Мои продажи»")
 		return
 	}

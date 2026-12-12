@@ -17,9 +17,14 @@ func hm(day, hhmm string) time.Time {
 	return t
 }
 
+// isWeekday: рабочий день — будний и не праздник из настроек («Праздники и нерабочие дни»).
 func isWeekday(day string) bool {
 	t, ok := parseDay(day)
-	return ok && t.Weekday() != time.Saturday && t.Weekday() != time.Sunday
+	return ok && t.Weekday() != time.Saturday && t.Weekday() != time.Sunday && !isHoliday(day)
+}
+
+func isHoliday(day string) bool {
+	return strings.Contains("\n"+setting("holidays")+"\n", "\n"+day+"\n")
 }
 
 type workday struct {
@@ -466,10 +471,11 @@ type SalaryPay struct {
 	Note   string `json:"note"`
 }
 
+// workdaysInMonth: рабочих дней в месяце — будние без праздников.
 func workdaysInMonth(t time.Time) int {
 	n := 0
 	for d := t; d.Month() == t.Month(); d = d.AddDate(0, 0, 1) {
-		if d.Weekday() != time.Saturday && d.Weekday() != time.Sunday {
+		if isWeekday(d.Format(dayLayout)) {
 			n++
 		}
 	}
@@ -495,6 +501,9 @@ func computePay(uid int64, month string) *Pay {
 	}
 	p.Due = p.ToPay + p.Carry
 	p.Left = p.Due - p.Paid
+	if !p.Tracked {
+		p.Left = 0 // месяцы до 1.9.0 уже выплачены по-старому
+	}
 	return p
 }
 

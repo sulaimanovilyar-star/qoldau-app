@@ -391,6 +391,14 @@ func saveExpense(w http.ResponseWriter, r *http.Request, u *User, id int64) {
 		fail(w, 400, m)
 		return
 	}
+	for _, f := range in.Files { // чек — только фото или PDF (видео для ленты и сообщений)
+		var mt string
+		tx.QueryRow(`SELECT mime FROM attachments WHERE id=?`, f).Scan(&mt)
+		if mt != "" && mt != "application/pdf" && !strings.HasPrefix(mt, "image/") {
+			fail(w, 400, "Чек — это фото или PDF. Видео к расходу прикрепить нельзя")
+			return
+		}
+	}
 	if m := bindAttachments(tx, u, "expense", id, in.Files); m != "" {
 		fail(w, 400, m)
 		return

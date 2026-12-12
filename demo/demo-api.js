@@ -12,7 +12,7 @@
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const parseTS = s => new Date(s.replace(' ', 'T'));
   const parseDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? new Date(s + 'T00:00:00') : null;
-  const isWeekday = s => { const d = parseDay(s); return d && d.getDay() !== 0 && d.getDay() !== 6; };
+  const isWeekday = s => { const d = parseDay(s); return d && d.getDay() !== 0 && d.getDay() !== 6 && !('\n' + (settings.holidays || '') + '\n').includes('\n' + s + '\n'); };
   const hm = (day, t) => new Date(`${day}T${t}:00`);
   const addWorkdays = (t, n) => { let d = new Date(t.getFullYear(), t.getMonth(), t.getDate()); while (n > 0) { d = addDays(d, 1); if (d.getDay() !== 0 && d.getDay() !== 6) n--; } return d; };
 
@@ -24,7 +24,7 @@
   let keySaved = false, importRows = null;
   const VERSION = '1.9.0-демо';
   const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study', web_allow: '',
-    warn_first_late: '0', warn_first_overdue: '1', warn_first_break: '1', fine_order: 'bonus_salary', salary_by_days: '1', pay_day_to: '7', pay_track_from: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'))(new Date()) };
+    warn_first_late: '0', warn_first_overdue: '1', warn_first_break: '1', fine_order: 'bonus_salary', salary_by_days: '1', pay_day_to: '7', holidays: '2026-12-16\n2027-01-01\n2027-01-04\n2027-01-07\n2027-03-08\n2027-03-22\n2027-03-23\n2027-03-24\n2027-05-03\n2027-05-07\n2027-05-10\n2027-07-06\n2027-08-30\n2027-10-25\n2027-12-16', pay_track_from: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'))(new Date()) };
   const si = k => +settings[k];
   let lastBackup = tstr(new Date(now().setHours(13, 2, 0, 0) > Date.now() ? addDays(now(), -1).setHours(13, 2, 0, 0) : new Date().setHours(13, 2, 0, 0)));
   const id = () => ++D.seq;
@@ -206,7 +206,7 @@
     });
   }
   function monthRange(m) { const t = /^\d{4}-\d{2}$/.test(m || '') ? new Date(m + '-01T00:00:00') : new Date(now().getFullYear(), now().getMonth(), 1); const e = new Date(t.getFullYear(), t.getMonth() + 1, 0); return [dstr(t), dstr(e), t]; }
-  function workdaysInMonth(t) { let n = 0; for (let d = new Date(t); d.getMonth() === t.getMonth(); d = addDays(d, 1)) if (d.getDay() !== 0 && d.getDay() !== 6) n++; return n; }
+  function workdaysInMonth(t) { let n = 0; for (let d = new Date(t); d.getMonth() === t.getMonth(); d = addDays(d, 1)) if (isWeekday(dstr(d))) n++; return n; }
   // расчёт за месяц (как computePay в timework.go): штрафы по настройкам, оклад за отработанные дни, выплаты и долг
   const PAYS = [];
   const prevYM = ym => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
@@ -238,7 +238,7 @@
       p.payments = PAYS.filter(x => x.user_id === uid && x.month === ym).sort((a, b) => a.paid_on < b.paid_on ? -1 : 1).map(x => ({ id: x.id, amount: x.amount, paid_on: x.paid_on, note: x.note }));
       p.paid = p.payments.reduce((a, x) => a + x.amount, 0);
     }
-    p.due = p.to_pay + p.carry; p.left = p.due - p.paid;
+    p.due = p.to_pay + p.carry; p.left = tracked ? p.due - p.paid : 0;
     return p;
   }
   function payCarry(uid, ym, depth) {
@@ -522,7 +522,8 @@
     const u = user(+b.user_id); if (!payable(u)) fail(400, 'Сотрудник не найден');
     if (!/^\d{4}-\d{2}$/.test(b.month || '')) fail(400, 'Не указан месяц');
     if (b.month < settings.pay_track_from) fail(400, 'Выплаты в программе ведутся с ' + monthLabelRu(settings.pay_track_from) + '. Этот месяц уже закрыт по-старому');
-    const a = Math.round(+b.amount); if (!a || !isFinite(a) || Math.abs(a) > 1e8) fail(400, 'Укажите сумму выплаты');
+    if (b.month > dstr(new Date()).slice(0, 7)) fail(400, 'Этот месяц ещё не начался. Аванс отмечается в разделе «Аванс»');
+    const a = Math.round(+b.amount); if (!(a > 0) || a > 1e8) fail(400, 'Укажите сумму выплаты больше нуля. Ошибочную отметку удалите крестиком');
     if (!parseDay(b.paid_on || '')) fail(400, 'Дата выплаты в формате ГГГГ-ММ-ДД');
     PAYS.push({ id: id(), user_id: u.id, month: b.month, amount: a, paid_on: b.paid_on, note: String(b.note || '').trim().slice(0, 300) });
     return computePay(u.id, b.month);
@@ -604,6 +605,8 @@
       if (k.startsWith('warn_first_') || k === 'salary_by_days') { settings[k] = v === '1' ? '1' : '0'; continue; }
       if (k === 'fine_order') { settings[k] = v === 'bonus' ? 'bonus' : 'bonus_salary'; continue; }
       if (k === 'pay_track_from' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) fail(400, 'Месяц в формате ГГГГ-ММ');
+      if (k === 'pay_day_to' && !(+v >= 1 && +v <= 28)) fail(400, 'Зарплату выплачиваем с 1 по … число: от 1 до 28');
+      if (k === 'holidays') { const l = v.split(/[\s,;]+/).filter(Boolean); const bad = v.split('\n').find(line => line.split(/[\s,;]+/).filter(Boolean).some(x => !parseDay(x))); if (bad) fail(400, 'Праздник: «' + bad.trim() + '» — не дата. Пишите по одной дате в строке, например 2027-01-01'); settings[k] = [...new Set(l)].sort().join('\n'); continue; }
       if (k === 'web_allow') { settings[k] = v.toLowerCase().split(/[\s,;]+/).map(x => x.replace(/^[a-z]+:\/\//, '').replace(/[\/?#:].*/, '').replace(/^(\*\.|www\.)/, '')).filter(Boolean).join('\n'); continue; }
       settings[k] = k === 'overtime_coef' ? v.replace(',', '.') : v;
     }
