@@ -354,6 +354,8 @@ func routes() http.Handler {
 	d("DELETE /api/students/{id}", hDeleteStudent)
 	d("GET /api/users", hUsers)
 	d("POST /api/users", hCreateUser)
+	d("GET /api/users/bm", hBmUsers)
+	d("POST /api/users/bm", hBmUsersApply)
 	d("PATCH /api/users/{id}", hUpdateUser)
 	d("DELETE /api/users/{id}", hDeleteUser)
 	d("GET /api/summary", hSummary)

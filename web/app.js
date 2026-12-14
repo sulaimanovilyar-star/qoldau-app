@@ -120,6 +120,7 @@ async function boot() {
   if (!pageVersion) { pageVersion = st.version || ''; verCheckedAt = Date.now(); }
   if (st.setup) return renderSetup(st);
   if (!st.user) { const m = S.kickMsg; S.kickMsg = ''; return renderLogin(m); }
+  if (st.user.must_change) return renderNewPass(st.user);
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
   document.body.classList.toggle('emp', !fullRole(S.me.role));
@@ -150,8 +151,31 @@ function renderLogin(msg) {
   if ($('#pwrOff')) $('#pwrOff').onclick = powerOff;
   $('#lf').onsubmit = once(async e => {
     const f = new FormData(e.target);
-    try { await api('POST', '/api/login', { login: f.get('login'), password: f.get('password') }); S.view = ''; boot(); }
+    try { await api('POST', '/api/login', { login: f.get('login'), password: f.get('password') }); tempPass = f.get('password'); S.view = ''; boot(); }
     catch (er) { const x = $('.err'); if (x) x.textContent = er.message; }
+  });
+}
+
+// Первый вход по временному паролю от директора (учётки из Бугмашины): сотрудник сам ставит свой пароль.
+let tempPass = ''; // что ввели при входе — чтобы не спрашивать временный пароль второй раз
+function renderNewPass(u) {
+  $('#app').innerHTML = `<div class="login"><form id="npf">
+    <img class="login-logo" src="${LOGO}" alt="Qoldau Study">
+    <div style="text-align:center"><b>Здравствуй, ${esc(u.name)}!</b><div class="sub">Ты вошёл по временному паролю от директора. Придумай свой пароль: дальше входи только с ним.</div></div>
+    ${tempPass ? '' : '<label class="f">Временный пароль<input type="password" name="o" required></label>'}
+    <label class="f">Новый пароль (не короче 6 символов)<input type="password" name="n" required minlength="6" autocomplete="new-password" autofocus></label>
+    <label class="f">Новый пароль ещё раз<input type="password" name="n2" required autocomplete="new-password"></label>
+    <div class="err"></div>
+    <button class="btn p">Сохранить и войти</button>
+    <button type="button" class="btn" id="npOut">Выйти</button></form></div>`;
+  $('#npOut').onclick = async () => { await api('POST', '/api/logout').catch(() => { }); tempPass = ''; boot(); };
+  $('#npf').onsubmit = once(async e => {
+    const f = new FormData(e.target);
+    try {
+      if (f.get('n') !== f.get('n2')) throw new Error('Пароли не совпадают');
+      await api('POST', '/api/password', { old: tempPass || f.get('o'), new: f.get('n') });
+      tempPass = ''; toast('Пароль сохранён. Дальше входи с ним'); boot();
+    } catch (er) { const x = $('.err'); if (x) x.textContent = er.message; }
   });
 }
 
@@ -1725,7 +1749,7 @@ async function viewUsers() {
         <label class="f" style="width:120px">Оклад, ₸<input type="number" min="0" step="1000" data-psal="${u.id}" value="280000"></label>
         <label class="f" style="width:110px">Премия, ₸<input type="number" min="0" step="1000" data-pbon="${u.id}" value="70000"></label>
         <button class="btn ok sm" data-pok="${u.id}">Одобрить</button><button class="btn bad sm" data-pdel="${u.id}">Отказать</button></div>`).join('')}</div>` : ''}
-    <div class="bar"><div><h1>Сотрудники</h1><p class="sub">Добавь сотрудника сам кнопкой справа или подтверди заявку, которую он создал на странице входа. Логин, пароль, должность и оклад меняются кнопками в строке сотрудника. Студенты этапа сами достаются сотруднику этой должности (если их несколько, тому, у кого меньше студентов).</p></div><button class="btn p" id="uNew">+ Добавить сотрудника</button></div>
+    <div class="bar"><div><h1>Сотрудники</h1><p class="sub">Добавь сотрудника сам кнопкой справа или подтверди заявку, которую он создал на странице входа. Логин, пароль, должность и оклад меняются кнопками в строке сотрудника. Студенты этапа сами достаются сотруднику этой должности (если их несколько, тому, у кого меньше студентов).</p></div><div class="row"><button class="btn" id="uBm">Учётки из Бугмашины</button><button class="btn p" id="uNew">+ Добавить сотрудника</button></div></div>
     <div class="tablewrap"><table><tr><th>Должность</th><th>Имя</th><th>Логин</th><th class="n">Оклад</th><th class="n">Премия</th><th>Статус</th><th></th></tr>
     ${list.map(u => `<tr><td>${esc(S.meta.roles[u.role] || u.role)}</td><td>${esc(u.name)}</td><td>${esc(u.login)}</td>
       <td class="n">${fullRole(u.role) ? '' : money(u.salary)}</td><td class="n">${fullRole(u.role) ? '' : money(u.bonus)}</td><td>${u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'}</td>
@@ -1747,6 +1771,7 @@ async function viewUsers() {
     <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
   const read = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value });
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };
+  $('#uBm').onclick = run(bmUsersDialog);
   $('#uNew').onclick = () => modal('<h2>Новый сотрудник</h2>' + form(), (el, close) => {
     $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...read(e.target), password: e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
   });

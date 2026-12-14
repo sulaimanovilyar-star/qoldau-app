@@ -16,18 +16,19 @@ import (
 )
 
 type User struct {
-	ID      int64  `json:"id"`
-	Login   string `json:"login"`
-	Name    string `json:"name"`
-	Label   string `json:"label"`
-	Role    string `json:"role"`
-	Active  bool   `json:"active"`
-	HasPass bool   `json:"has_pass"`
-	Created string `json:"created_at"`
-	Salary  int    `json:"salary,omitempty"`
-	Bonus   int    `json:"bonus,omitempty"`
-	AsBy    int64  `json:"as_by,omitempty"`   // директор вошёл под этой учёткой (loginas.go)
-	AsName  string `json:"as_name,omitempty"` // его имя — для плашки «Ты в учётке сотрудника»
+	ID         int64  `json:"id"`
+	Login      string `json:"login"`
+	Name       string `json:"name"`
+	Label      string `json:"label"`
+	Role       string `json:"role"`
+	Active     bool   `json:"active"`
+	HasPass    bool   `json:"has_pass"`
+	Created    string `json:"created_at"`
+	Salary     int    `json:"salary,omitempty"`
+	Bonus      int    `json:"bonus,omitempty"`
+	AsBy       int64  `json:"as_by,omitempty"`       // директор вошёл под этой учёткой (loginas.go)
+	AsName     string `json:"as_name,omitempty"`     // его имя — для плашки «Ты в учётке сотрудника»
+	MustChange bool   `json:"must_change,omitempty"` // вошёл по временному паролю: сначала поставить свой
 }
 
 // IsDirector: полный доступ — директор или администратор. Учётки директора меняет только сам директор (applyUser).
@@ -68,10 +69,11 @@ func newToken() string {
 func loadUser(id int64) (*User, error) {
 	u := &User{}
 	var pass string
-	var active int
-	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at FROM users WHERE id=?`, id).
-		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created)
+	var active, must int
+	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must)
 	u.Active = active == 1
+	u.MustChange = must == 1
 	u.HasPass = pass != ""
 	if err == nil {
 		u.Label = userLabel(&u.ID)
@@ -184,6 +186,11 @@ func auth(f func(http.ResponseWriter, *http.Request, *User), directorOnly bool) 
 				why = "Нужно войти заново"
 			}
 			fail(w, 401, why)
+			return
+		}
+		// временный пароль: пока сотрудник не поставил свой, работает только смена пароля
+		if u.MustChange && u.AsBy == 0 && r.URL.Path != "/api/password" {
+			fail(w, 403, "Сначала придумай свой пароль")
 			return
 		}
 		if directorOnly && !u.IsDirector() {
@@ -422,7 +429,11 @@ func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, m)
 		return
 	}
-	db.Exec(`UPDATE users SET pass=? WHERE id=?`, hashPass(in.New), u.ID)
+	if u.MustChange && in.New == in.Old {
+		fail(w, 400, "Придумай новый пароль, не временный")
+		return
+	}
+	db.Exec(`UPDATE users SET pass=?, must_change=0 WHERE id=?`, hashPass(in.New), u.ID)
 	writeJSON(w, map[string]any{"ok": true})
 }
 

@@ -603,7 +603,8 @@ var addColumns = [][3]string{
 	{"students", "price", "INTEGER NOT NULL DEFAULT 0"},
 	{"students", "dir_note", "TEXT NOT NULL DEFAULT ''"},
 	{"docs", "enc", "INTEGER NOT NULL DEFAULT 0"},
-	{"users", "deleted", "INTEGER NOT NULL DEFAULT 0"}, // удалённая директором учётка: скрыта, вход закрыт, история осталась
+	{"users", "deleted", "INTEGER NOT NULL DEFAULT 0"},     // удалённая директором учётка: скрыта, вход закрыт, история осталась
+	{"users", "must_change", "INTEGER NOT NULL DEFAULT 0"}, // временный пароль от директора: при входе сотрудник ставит свой (bmusers.go)
 	{"students", "city", "TEXT NOT NULL DEFAULT ''"},
 	{"students", "program", "TEXT NOT NULL DEFAULT ''"},
 	{"students", "intake", "TEXT NOT NULL DEFAULT ''"},
