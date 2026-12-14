@@ -579,6 +579,17 @@ var schema = []string{
 		key TEXT NOT NULL,
 		value TEXT NOT NULL,
 		PRIMARY KEY(user_id, key))`,
+	// «Мои клиенты» у продажника: черновик клиента до отправки в «Сбор документов» (salesclients.go).
+	`CREATE TABLE IF NOT EXISTS sales_clients(
+		id INTEGER PRIMARY KEY,
+		user_id INTEGER NOT NULL,
+		deal_id INTEGER,
+		student_id INTEGER,
+		data TEXT NOT NULL DEFAULT '{}',
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		sent_at TEXT NOT NULL DEFAULT '')`,
+	`CREATE INDEX IF NOT EXISTS sales_clients_user ON sales_clients(user_id)`,
 }
 
 // Индексы по колонкам, которые добавляются через addColumns (создаются после них).

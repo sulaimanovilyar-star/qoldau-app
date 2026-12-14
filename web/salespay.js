@@ -385,15 +385,16 @@ function myDealNew(d) {
     ${d.perms.pay ? `<div class="grid2"><label class="f">Первая оплата, ₸<input type="number" name="first" min="0" step="1" placeholder="если уже заплатили"></label><label class="f">Способ оплаты<select name="method">${PAY_METHODS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>` : ''}
     <label class="f">Заметка<input name="note" maxlength="500"></label>
     <datalist id="myProg">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
-    <p class="sub">Менеджером в сделке будешь ты. Студента в отдел заводит директор.</p>
+    <p class="sub">Менеджером в сделке будешь ты. После «Создать» откроется карточка клиента: заполни данные, прикрепи договор и чеки и отправь в сбор документов.</p>
     <div class="row"><button class="btn p">Создать</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
     fillContractNo($('#mdF', el).contract_no);
     $('#mdF', el).onsubmit = run(async e => {
       e.preventDefault(); const f = e.target;
       const body = { client: f.client.value, phone: f.phone.value, date: f.date.value, contract_no: f.contract_no.value, contract_auto: contractAuto(f.contract_no), program: f.program.value, amount: +f.amount.value || 0, note: f.note.value };
       if (f.first && +f.first.value) { body.first_payment = +f.first.value; body.payment_method = f.method.value; }
-      await api('POST', '/api/my/deals', body);
-      close(); toast('Сделка создана'); viewMySales();
+      const r = await api('POST', '/api/my/deals', body);
+      close(); toast('Сделка создана. Теперь заполни данные клиента'); await viewMySales();
+      clientDialog({ form: { name: body.client, phone: body.phone }, deal_id: r.id, _deal: { id: r.id, client: body.client, contract_no: body.contract_no, date: body.date, amount: body.amount } });
     });
   });
 }
@@ -406,8 +407,8 @@ function myDealDialog(id) {
     <div class="row" style="margin-bottom:10px">${payTag(x.status)}${x.refund ? `<span class="tag bad">возврат ${money(x.refund)}</span>` : ''}${x.eligible ? '<span class="tag ok">в бонусе</span>' : ''}</div>
     <div class="tiles">${spTile('', 'Сумма договора', money(x.amount))}${spTile('ok', 'Оплачено', money(x.paid))}${spTile(x.left ? 'warn' : '', 'Долг', money(x.left))}</div>
     <p class="sub">${fd(x.date)}${x.program ? ' · ' + esc(x.program) : ''}${x.phone ? ' · ' + esc(x.phone) : ''} · неделя ${weekLabel(x.week)}, месяц ${monthLabel(x.month)}</p>
-    <h3>Оплаты</h3><div class="tablewrap"><table><tr><th>Дата</th><th class="n">Сумма</th><th>Способ</th><th>Заметка</th></tr>
-      ${(x.payments || []).map(p => `<tr><td>${fd(p.date)}</td><td class="n">${money(p.amount)}</td><td>${esc(methodName(p.method))}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="4" class="sub">Оплат нет</td></tr>'}</table></div>
+    <h3>Оплаты</h3><div class="tablewrap"><table><tr><th>Дата</th><th class="n">Сумма</th><th>Способ</th><th>Заметка</th><th>Чек</th></tr>
+      ${(x.payments || []).map(p => `<tr><td>${fd(p.date)}</td><td class="n">${money(p.amount)}</td><td>${esc(methodName(p.method))}</td><td>${esc(p.note)}</td><td data-prc="${p.id}"></td></tr>`).join('') || '<tr><td colspan="5" class="sub">Оплат нет</td></tr>'}</table></div>
     ${pay ? `<form id="myPay" class="row" style="margin-top:8px"><input type="date" name="date" value="${today()}" max="${today()}" required style="width:160px"><input type="number" name="amount" min="1" step="1" placeholder="Сумма, ₸" required style="width:140px">
       <select name="method" style="width:140px">${PAY_METHODS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input name="note" placeholder="Заметка" maxlength="500" style="width:160px"><button class="btn">+ Оплата</button></form>` : ''}
     <h3 style="margin-top:14px">График оплат</h3><div class="tablewrap"><table><tr><th>Срок</th><th class="n">Сумма</th><th>Заметка</th></tr>
@@ -416,6 +417,7 @@ function myDealDialog(id) {
     <p class="sub" style="margin-top:10px">Исправить или удалить сделку и оплату может только директор.</p>
     <div class="row" style="margin-top:8px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
     el.style.width = 'min(760px,96vw)'; el.style.maxWidth = '760px';
+    dealReceiptsBind(el, x.id, true);
     const send = kind => run(async e => {
       e.preventDefault(); const f = e.target;
       await api('POST', `/api/my/deals/${x.id}/items`, { kind, date: f.date.value, amount: +f.amount.value || 0, method: f.method ? f.method.value : '', note: f.note.value });

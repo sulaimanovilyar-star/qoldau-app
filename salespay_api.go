@@ -1023,6 +1023,7 @@ func spSeller(w http.ResponseWriter, u *User) (*spWorld, *SpStaff) {
 // myDeal — сделка продажника для его экрана: без данных отдела исполнения.
 type myDeal struct {
 	ID         int64      `json:"id"`
+	HasStudent bool       `json:"has_student"` // по сделке уже заведён студент (в «Моих клиентах» её не выбрать)
 	Client     string     `json:"client"`
 	Phone      string     `json:"phone"`
 	Date       string     `json:"date"`
@@ -1065,7 +1066,7 @@ func hMySales(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		x := myDeal{ID: d.ID, Client: d.Client, Phone: d.Phone, Date: d.Date, ContractNo: d.ContractNo, Program: d.Program, Amount: d.Amount,
 			Paid: d.Paid(), Left: d.Left(), Status: d.PayStatus(), Refund: d.RefundTotal(), Week: weekKeyOfDay(d.Date), Month: pm,
-			Eligible: spEligible(d.Deal) && !st.skips(d.Deal), Payments: d.Payments, Plan: d.Plan}
+			Eligible: spEligible(d.Deal) && !st.skips(d.Deal), Payments: d.Payments, Plan: d.Plan, HasStudent: d.StudentID != nil}
 		for _, p := range d.planStatus(today) {
 			if p.Remaining > 0 {
 				if x.NextDue == "" {
