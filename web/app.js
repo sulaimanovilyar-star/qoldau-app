@@ -144,7 +144,7 @@ function renderLogin(msg) {
     <div class="${/закончил|Хорошего/.test(msg || '') ? 'okmsg' : 'err'}">${esc(msg || '')}</div>
     <button class="btn p">Войти</button>
     <span class="sub">Забыл пароль? Попроси директора задать новый.</span>
-    <hr style="border:0;border-top:1px solid var(--line);width:100%"><button type="button" class="btn" id="toReg">Я новый сотрудник: создать учётку</button>
+    <hr style="border:0;border-top:1px solid var(--line);width:100%"><button type="button" class="btn" id="toReg">Я новый сотрудник: подать заявку</button>
     ${window.qoldauKiosk ? '<button type="button" class="btn" id="pwrOff">Выключить компьютер</button>' : ''}</form></div>`;
   $('#toReg').onclick = renderRegister;
   if ($('#pwrOff')) $('#pwrOff').onclick = powerOff;
@@ -157,20 +157,20 @@ function renderLogin(msg) {
 
 function renderRegister() {
   $('#app').innerHTML = `<div class="login"><form id="rf">
-    <div class="logo">Новая учётка</div>
-    <p class="sub">Придумай логин и пароль. Войти получится, когда директор подтвердит учётку и выберет тебе должность.</p>
-    <label class="f">Имя и фамилия<input type="text" name="name" required autofocus></label>
+    <div class="logo">Заявка на учётку</div>
+    <p class="sub">Заполни заявку: ФИО, логин и пароль. Должность и зарплату назначит директор. Войти получится, когда он одобрит заявку.</p>
+    <label class="f">Фамилия, имя и отчество полностью, как в удостоверении<input type="text" name="name" required autofocus placeholder="Например: Серікова Айгерім Нұрланқызы"></label>
     <label class="f">Логин (латинские буквы и цифры, например aigerim)<input type="text" name="login" required autocomplete="username"></label>
     <label class="f">Пароль (не короче 6 символов)<input type="password" name="p1" required minlength="6" autocomplete="new-password"></label>
     <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="6" autocomplete="new-password"></label>
-    <div class="err"></div><button class="btn p">Отправить на подтверждение</button><button type="button" class="btn" id="toLogin">Назад ко входу</button></form></div>`;
+    <div class="err"></div><button class="btn p">Отправить заявку</button><button type="button" class="btn" id="toLogin">Назад ко входу</button></form></div>`;
   $('#toLogin').onclick = () => renderLogin();
   $('#rf').onsubmit = once(async e => {
     const f = new FormData(e.target);
     if (f.get('p1') !== f.get('p2')) { $('.err').textContent = 'Пароли не совпадают'; return; }
     try {
       await api('POST', '/api/register', { name: f.get('name'), login: f.get('login'), password: f.get('p1') });
-      $('#app').innerHTML = `<div class="login"><form><div class="logo">Заявка отправлена</div><p>Скажи директору, что ты зарегистрировался(ась). Когда он подтвердит, войди с логином <b>${esc(String(f.get('login')).trim().toLowerCase())}</b>.</p><button type="button" class="btn p" id="toLogin">Ко входу</button></form></div>`;
+      $('#app').innerHTML = `<div class="login"><form><div class="logo">Заявка отправлена</div><p>Заявка ушла директору. Он назначит тебе должность и зарплату. Когда он одобрит заявку, войди с логином <b>${esc(String(f.get('login')).trim().toLowerCase())}</b> и своим паролем.</p><button type="button" class="btn p" id="toLogin">Ко входу</button></form></div>`;
       $('#toLogin').onclick = () => renderLogin();
     } catch (er) { const x = $('.err'); if (x) x.textContent = er.message; }
   });
@@ -1719,10 +1719,12 @@ async function viewUsers() {
   const pend = all.filter(u => u.role === 'pending'), list = all.filter(u => u.role !== 'pending');
   const roles = Object.entries(S.meta.roles), amDirector = S.me.role === 'director';
   const locked = u => !amDirector && u.id !== S.me.id && fullRole(u.role); // учётки директора и администраторов меняет только директор
-  $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам создал учётку на странице входа. Проверь, что это ваш сотрудник, выбери должность и подтверди. Чужую заявку удали.</p>
-      ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b> · логин ${esc(u.login)} · ${fdt(u.created_at)}</span>
-        <select data-prole="${u.id}" style="width:240px"><option value="">— выбери должность —</option>${roles.filter(([k]) => !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
-        <button class="btn ok sm" data-pok="${u.id}">Подтвердить</button><button class="btn bad sm" data-pdel="${u.id}">Удалить заявку</button></div>`).join('')}</div>` : ''}
+  $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам заполнил заявку на странице входа: ФИО, логин и пароль. Проверь, что это ваш сотрудник, выбери должность, впиши оклад и премию и нажми «Одобрить». Чужую заявку — «Отказать».</p>
+      ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-end"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b><br><span class="sub">логин ${esc(u.login)} · заявка ${fdt(u.created_at)}</span></span>
+        <label class="f" style="width:220px">Должность<select data-prole="${u.id}"><option value="">— выбери —</option>${roles.filter(([k]) => !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+        <label class="f" style="width:120px">Оклад, ₸<input type="number" min="0" step="1000" data-psal="${u.id}" value="280000"></label>
+        <label class="f" style="width:110px">Премия, ₸<input type="number" min="0" step="1000" data-pbon="${u.id}" value="70000"></label>
+        <button class="btn ok sm" data-pok="${u.id}">Одобрить</button><button class="btn bad sm" data-pdel="${u.id}">Отказать</button></div>`).join('')}</div>` : ''}
     <div class="bar"><div><h1>Сотрудники</h1><p class="sub">Добавь сотрудника сам кнопкой справа или подтверди заявку, которую он создал на странице входа. Логин, пароль, должность и оклад меняются кнопками в строке сотрудника. Студенты этапа сами достаются сотруднику этой должности (если их несколько, тому, у кого меньше студентов).</p></div><button class="btn p" id="uNew">+ Добавить сотрудника</button></div>
     <div class="tablewrap"><table><tr><th>Должность</th><th>Имя</th><th>Логин</th><th class="n">Оклад</th><th class="n">Премия</th><th>Статус</th><th></th></tr>
     ${list.map(u => `<tr><td>${esc(S.meta.roles[u.role] || u.role)}</td><td>${esc(u.name)}</td><td>${esc(u.login)}</td>
@@ -1760,10 +1762,11 @@ async function viewUsers() {
   $$('[data-pok]').forEach(b => b.onclick = run(async () => {
     const role = $(`[data-prole="${b.dataset.pok}"]`).value;
     if (!role) throw new Error('Сначала выбери должность');
-    await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true });
-    await refresh('Учётка подтверждена, сотрудник может войти');
+    const salary = Math.max(0, +$(`[data-psal="${b.dataset.pok}"]`).value || 0), bonus = Math.max(0, +$(`[data-pbon="${b.dataset.pok}"]`).value || 0);
+    await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus });
+    await refresh('Заявка одобрена, сотрудник может войти');
   }));
-  $$('[data-pdel]').forEach(b => b.onclick = run(async () => { await api('DELETE', '/api/users/' + b.dataset.pdel); await refresh('Заявка удалена'); }));
+  $$('[data-pdel]').forEach(b => b.onclick = run(async () => { const u = pend.find(x => x.id === +b.dataset.pdel); if (!confirm(`Отказать в заявке: ${u ? u.name : ''}? Войти по ней будет нельзя.`)) return; await api('DELETE', '/api/users/' + b.dataset.pdel); await refresh('В заявке отказано'); }));
   $$('[data-udel]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.udel); modal(`<h2>Удалить учётку: ${esc(u.name)}?</h2>
     <p>Сотрудник больше не сможет войти, учётка пропадёт из списка. Его студенты перейдут коллеге той же должности, а если коллеги нет, останутся без ответственного (это видно в «Сводке»).</p>
     <p class="sub">Журнал действий, рабочее время и история студентов останутся с его именем. Логин <b>${esc(u.login)}</b> освободится для новой учётки.</p>

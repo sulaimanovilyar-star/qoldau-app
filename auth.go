@@ -371,7 +371,7 @@ func hRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	var pending int
 	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='pending'`).Scan(&pending)
-	if pending >= 20 {
+	if pending >= 60 {
 		fail(w, 400, "Слишком много неподтверждённых заявок. Попроси директора разобрать их.")
 		return
 	}

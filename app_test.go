@@ -413,8 +413,17 @@ func TestFullChain(t *testing.T) {
 	if applyPay == nil || applyPay["counts"].(map[string]any)["overdue"].(float64) != 1 {
 		t.Fatalf("у подачи в вузы должна быть ровно 1 просрочка: %v", applyPay)
 	}
-	if applyPay["deductions"].(float64) != 0 || applyPay["warnings"].(float64) != 1 {
-		t.Fatal("первая просрочка должна быть предупреждением без снятия")
+	// смотрим только на просрочку: опоздание зависит от того, в котором часу запущен тест
+	var overdueFine float64
+	overdueWarn := false
+	for _, x := range applyPay["violations"].([]any) {
+		if v := x.(map[string]any); v["kind"] == "overdue" {
+			overdueFine += v["amount"].(float64)
+			overdueWarn = overdueWarn || v["warning"] == true
+		}
+	}
+	if overdueFine != 0 || !overdueWarn || applyPay["warnings"].(float64) != 1 {
+		t.Fatalf("первая просрочка должна быть предупреждением без снятия: %v", applyPay)
 	}
 	dir.ok("GET", "/api/time/day", nil)
 	dir.ok("GET", "/api/summary", nil)
