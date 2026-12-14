@@ -67,7 +67,7 @@ type Deal struct {
 
 // ---------- программы ----------
 
-var ProductTypes = []string{"6+6", "4+6", "1", "4+1"}
+var ProductTypes = []string{"6+6", "4+6", "1", "4+1", "Бакалавриат"}
 
 var (
 	reSpaces     = regexp.MustCompile(`\s+`)
@@ -87,7 +87,7 @@ func normalizeProgram(name string) string {
 		return compact
 	}
 	for _, p := range ProductTypes {
-		if n == p || n == "программа "+p || n == "program "+p {
+		if lp := strings.ToLower(p); n == lp || n == "программа "+lp || n == "program "+lp {
 			return p
 		}
 	}

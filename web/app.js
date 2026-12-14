@@ -1895,7 +1895,7 @@ const PAY_NAME = { unpaid: 'Не оплачено', prepaid: 'Предоплат
 const payTag = st => st ? `<span class="tag ${PAY_TAG[st] || ''}">${PAY_NAME[st] || esc(st)}</span>` : '';
 const PAY_METHODS = [['', '—'], ['kaspi', 'Kaspi'], ['cash', 'Наличные'], ['card', 'Карта'], ['bank', 'Банк'], ['installment', 'Рассрочка'], ['other', 'Другое']];
 const methodName = m => (PAY_METHODS.find(([k]) => k === m) || [, m || ''])[1];
-const PROGRAMS = ['1', '4+1', '4+6', '6+6'];
+const PROGRAMS = ['1', '4+1', '4+6', '6+6', 'Бакалавриат'];
 const SALES_TABS = [['main', 'Активные'], ['archive', 'Архив 4+6 / 6+6'], ['refunds', 'Архив возвратов'], ['all', 'Все сделки'], ['due', 'Оплаты по графику'], ['control', 'Контроль данных']];
 const debtText = deals => { if (!deals || !deals.length) return ''; const n = deals.reduce((a, x) => a + x.left, 0); return n ? money(n) : 'нет'; };
 const dealName = d =>esc(d.client || 'без клиента') + (d.contract_no ? ` <span class="sub">№${esc(d.contract_no)}</span>` : '');
