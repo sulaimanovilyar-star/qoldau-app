@@ -362,6 +362,7 @@ type dealIn struct {
 	Phone        *string `json:"phone"`
 	Date         *string `json:"date"`
 	ContractNo   *string `json:"contract_no"`
+	AutoNo       bool    `json:"contract_auto"` // номер подставлен программой и не менялся
 	Program      *string `json:"program"`
 	Amount       *int64  `json:"amount"`
 	Manager      *string `json:"manager"`
@@ -403,7 +404,11 @@ func applyDeal(tx *sql.Tx, id int64, in *dealIn) string {
 		set("period", v[:7])
 	}
 	if in.ContractNo != nil {
-		set("contract_no", clean(in.ContractNo, 100))
+		v, msg := pickContractNo(tx, id, clean(in.ContractNo, 100), in.AutoNo)
+		if msg != "" {
+			return msg
+		}
+		set("contract_no", v)
 	}
 	if in.Program != nil {
 		p := clean(in.Program, 100)

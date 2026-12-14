@@ -1962,11 +1962,19 @@ async function studentPicker(cur) {
     ${list.map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.name)} — ${esc(S.meta.stages[s.stage] || '')}</option>`).join('')}`;
 }
 
+// «№ договора» в новой сделке: программа подставляет следующий номер по компании, его можно поменять
+async function fillContractNo(input) {
+  const r = await api('GET', '/api/deals/next-no').catch(() => null);
+  if (r && r.next && !input.value) { input.value = r.next; input.dataset.auto = r.next; }
+}
+const contractAuto = input => !!input.dataset.auto && input.value.trim() === input.dataset.auto;
+const CONTRACT_HINT = ' <span class="sub" style="font-weight:400">(подставлен сам, можно поменять)</span>';
+
 async function newDealDialog(pre = {}) {
   const stuOpts = pre.student_id ? '' : await studentPicker();
   modal(`<h2>Новая сделка</h2><form id="ndF" style="display:grid;gap:10px">
     <div class="grid2"><label class="f">ФИО клиента<input name="client" required value="${esc(pre.client || '')}"></label><label class="f">Телефон<input name="phone" value="${esc(pre.phone || '')}"></label></div>
-    <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${today()}" required></label><label class="f">№ договора<input name="contract_no"></label></div>
+    <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${today()}" required></label><label class="f">№ договора${CONTRACT_HINT}<input name="contract_no"></label></div>
     <div class="grid2"><label class="f">Программа<input name="program" list="progL" placeholder="1, 4+1, 4+6, 6+6 или своё"></label><label class="f">Сумма договора, ₸<input type="number" name="amount" min="0" step="1" required></label></div>
     <div class="grid2"><label class="f">Первая оплата, ₸<input type="number" name="first" min="0" step="1" placeholder="если уже заплатили"></label><label class="f">Способ оплаты<select name="method">${PAY_METHODS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
     <div class="grid2"><label class="f">Менеджер продаж<input name="manager"></label>${pre.student_id ? `<label class="f">Студент<input value="${esc(pre.client || '')}" disabled></label>` : `<label class="f">Студент в отделе<select name="stu">${stuOpts}</select></label>`}</div>
@@ -1974,9 +1982,10 @@ async function newDealDialog(pre = {}) {
     <label class="f">Заметка<input name="note"></label>
     <datalist id="progL">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
     <div class="row"><button class="btn p">Создать</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    fillContractNo($('[name=contract_no]', el));
     $('#ndF', el).onsubmit = run(async e => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      const body = { client: f.client, phone: f.phone, date: f.date, contract_no: f.contract_no, program: f.program, amount: +f.amount || 0, manager: f.manager, note: f.note, no_commission: !!f.nc, payment_method: f.method };
+      const body = { client: f.client, phone: f.phone, date: f.date, contract_no: f.contract_no, contract_auto: contractAuto(e.target.contract_no), program: f.program, amount: +f.amount || 0, manager: f.manager, note: f.note, no_commission: !!f.nc, payment_method: f.method };
       if (+f.first) body.first_payment = +f.first;
       if (pre.student_id) body.student_id = pre.student_id; else if (f.stu === 'new') body.new_student = true; else if (f.stu) body.student_id = +f.stu;
       const r = await api('POST', '/api/deals', body);

@@ -380,16 +380,17 @@ function mySalary(p, d) {
 function myDealNew(d) {
   modal(`<h2>Новая сделка</h2><form id="mdF" style="display:grid;gap:10px">
     <div class="grid2"><label class="f">ФИО клиента<input name="client" required maxlength="200"></label><label class="f">Телефон<input name="phone" maxlength="50"></label></div>
-    <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${today()}" max="${today()}" required></label><label class="f">№ договора<input name="contract_no" maxlength="100"></label></div>
+    <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${today()}" max="${today()}" required></label><label class="f">№ договора${CONTRACT_HINT}<input name="contract_no" maxlength="100"></label></div>
     <div class="grid2"><label class="f">Программа<input name="program" list="myProg" placeholder="1, 4+1, 4+6, 6+6 или своё"></label><label class="f">Сумма договора, ₸<input type="number" name="amount" min="0" step="1" required></label></div>
     ${d.perms.pay ? `<div class="grid2"><label class="f">Первая оплата, ₸<input type="number" name="first" min="0" step="1" placeholder="если уже заплатили"></label><label class="f">Способ оплаты<select name="method">${PAY_METHODS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>` : ''}
     <label class="f">Заметка<input name="note" maxlength="500"></label>
     <datalist id="myProg">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
     <p class="sub">Менеджером в сделке будешь ты. Студента в отдел заводит директор.</p>
     <div class="row"><button class="btn p">Создать</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    fillContractNo($('#mdF', el).contract_no);
     $('#mdF', el).onsubmit = run(async e => {
       e.preventDefault(); const f = e.target;
-      const body = { client: f.client.value, phone: f.phone.value, date: f.date.value, contract_no: f.contract_no.value, program: f.program.value, amount: +f.amount.value || 0, note: f.note.value };
+      const body = { client: f.client.value, phone: f.phone.value, date: f.date.value, contract_no: f.contract_no.value, contract_auto: contractAuto(f.contract_no), program: f.program.value, amount: +f.amount.value || 0, note: f.note.value };
       if (f.first && +f.first.value) { body.first_payment = +f.first.value; body.payment_method = f.method.value; }
       await api('POST', '/api/my/deals', body);
       close(); toast('Сделка создана'); viewMySales();

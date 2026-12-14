@@ -1125,6 +1125,7 @@ func hMyDealCreate(w http.ResponseWriter, r *http.Request, u *User) {
 		Phone      string `json:"phone"`
 		Date       string `json:"date"`
 		ContractNo string `json:"contract_no"`
+		AutoNo     bool   `json:"contract_auto"`
 		Program    string `json:"program"`
 		Amount     int64  `json:"amount"`
 		Note       string `json:"note"`
@@ -1163,7 +1164,7 @@ func hMyDealCreate(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	id, _ := res.LastInsertId()
 	name := st.Name
-	dl := &dealIn{Client: &in.Client, Phone: &in.Phone, Date: &in.Date, ContractNo: &in.ContractNo, Program: &in.Program, Amount: &in.Amount, Note: &in.Note, Manager: &name}
+	dl := &dealIn{Client: &in.Client, Phone: &in.Phone, Date: &in.Date, ContractNo: &in.ContractNo, AutoNo: in.AutoNo, Program: &in.Program, Amount: &in.Amount, Note: &in.Note, Manager: &name}
 	if m := applyDeal(tx, id, dl); m != "" {
 		fail(w, 400, m)
 		return
