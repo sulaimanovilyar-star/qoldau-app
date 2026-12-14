@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// «Войти как сотрудник»: директор открывает программу глазами сотрудника, не зная его пароля.
+// «Войти как сотрудник»: директор или администратор открывает программу глазами сотрудника, не зная его пароля.
 // Пароли при этом нигде не показываются. Сотруднику сразу приходит сообщение от директора,
 // а в «Журнал» пишется, кто, когда и под чьей учёткой был. Своё рабочее время сотрудника
 // этот вход не трогает (не отмечает приход, не закрывает день), WhatsApp и браузер сотрудника
@@ -13,8 +13,8 @@ import (
 
 // POST /api/users/{id}/login-as
 func hLoginAs(w http.ResponseWriter, r *http.Request, u *User) {
-	if u.Role != "director" || u.AsBy != 0 {
-		fail(w, 403, "Входить под учёткой сотрудника может только директор")
+	if !fullRole(u.Role) || u.AsBy != 0 {
+		fail(w, 403, "Входить под учёткой сотрудника может только директор или администратор")
 		return
 	}
 	t, err := loadUser(pathID(r))
@@ -41,7 +41,11 @@ func hLoginAs(w http.ResponseWriter, r *http.Request, u *User) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	writeAudit(u.ID, clientIP(r).String(), "Вошёл под учёткой сотрудника", nil, t.Name, true)
 	// уведомление сотруднику: личное сообщение от директора (видно в «Сообщениях» со значком)
-	body := fmt.Sprintf("Директор зашёл в твою учётку Qoldau в %s, чтобы посмотреть или помочь с работой. Это записано в журнал.", now().Format("15:04"))
+	who := "Директор"
+	if u.Role == "admin" {
+		who = "Администратор"
+	}
+	body := fmt.Sprintf("%s зашёл в твою учётку Qoldau в %s, чтобы посмотреть или помочь с работой. Это записано в журнал.", who, now().Format("15:04"))
 	db.Exec(`INSERT INTO messages(room,sender_id,recipient_id,body,important,created_at) VALUES('dm',?,?,?,0,?)`, u.ID, t.ID, body, nowS())
 	writeJSON(w, map[string]any{"ok": true, "name": t.Name})
 }

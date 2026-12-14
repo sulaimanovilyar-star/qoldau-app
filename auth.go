@@ -162,7 +162,7 @@ func sessionUserWhy(r *http.Request) (*User, string) {
 	}
 	if asBy.Valid {
 		d, err := loadUser(asBy.Int64)
-		if err != nil || d.Role != "director" || !d.Active {
+		if err != nil || !fullRole(d.Role) || !d.Active {
 			db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
 			return nil, ""
 		}
