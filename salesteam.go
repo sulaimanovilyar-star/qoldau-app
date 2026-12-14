@@ -1,0 +1,176 @@
+package main
+
+// «Отдел продаж» у руководителя отдела продаж (роль rop).
+//
+// РОП работает как продажник (свои сделки, клиенты, зарплата), а здесь видит свой отдел только для чтения:
+//   - по каждому продажнику за месяц: сделки, суммы, оплаты, долги, просрочки и его зарплату продаж;
+//   - все сделки отдела с оплатами и графиком;
+//   - клиентов продажников: черновики (нет договора или чека) и отправленных, с этапом.
+// Отдел — тот, где карточка РОП в «Зарплата продаж → Сотрудники». Если отдел не указан — все отделы продаж и ЦЕНТР.
+// Продажник без отдела (только что зарегистрировался) виден любому РОП, пока директор не поставит ему отдел.
+// Править сделки и оплаты по-прежнему может только директор. Карточки студентов и документы РОП не видит.
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+)
+
+type teamSeller struct {
+	ID       int64          `json:"id"`
+	Name     string         `json:"name"`
+	Kind     string         `json:"kind"`
+	Me       bool           `json:"me"`
+	Deals    int            `json:"deals"`
+	Amount   int64          `json:"amount"`
+	Paid     int64          `json:"paid"`
+	Left     int64          `json:"left"`
+	Overdue  int            `json:"overdue"`  // сделок с просрочкой по графику
+	Eligible int            `json:"eligible"` // сделок в бонусе
+	Pay      map[string]any `json:"pay,omitempty"`
+}
+
+type teamDeal struct {
+	myDeal
+	Seller   string `json:"seller"`
+	SellerID int64  `json:"seller_id"`
+}
+
+type teamClient struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Seller      string `json:"seller"`
+	Deal        string `json:"deal"`
+	Stage       string `json:"stage"`
+	SentAt      string `json:"sent_at"`
+	CreatedAt   string `json:"created_at"`
+	HasContract bool   `json:"has_contract"`
+	Receipts    int    `json:"receipts"`
+}
+
+// teamOf: кого видит РОП — сотрудники его отдела (или всех отделов продаж, если отдел не указан).
+func teamOf(sw *spWorld, me *SpStaff) []*SpStaff {
+	out := []*SpStaff{}
+	for _, s := range sw.staff {
+		switch {
+		case s.ID == me.ID:
+		case s.DeptID == nil:
+			// без отдела (новый продажник, директор ещё не поставил отдел): виден, если это учётка продаж
+			if s.UserID == nil || !salesRole(s.UserRole) {
+				continue
+			}
+		case me.DeptID != nil:
+			if *s.DeptID != *me.DeptID {
+				continue
+			}
+		default:
+			if dp := sw.depts[*s.DeptID]; dp == nil || (dp.Kind != "sales" && dp.Kind != "center") {
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// GET /api/team/sales?month=ГГГГ-ММ
+func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "rop" {
+		fail(w, 403, "Раздел для руководителя отдела продаж")
+		return
+	}
+	sw, me := spSeller(w, u)
+	if sw == nil {
+		return
+	}
+	month := r.URL.Query().Get("month")
+	if !spMonthOK(month) {
+		month = now().Format("2006-01")
+	}
+	today := todayS()
+	team := teamOf(sw, me)
+	rows := sw.rows(month)
+	sellers := map[int64]*teamSeller{}
+	list := []*teamSeller{}
+	for _, s := range team {
+		if s.ArchivedFrom != "" && s.ArchivedFrom <= month {
+			continue
+		}
+		t := &teamSeller{ID: s.ID, Name: s.Name, Kind: SpKindNames[s.Kind], Me: s.ID == me.ID}
+		if row := rows[s.ID]; row != nil {
+			t.Pay = sellerPay(row, month)
+		}
+		sellers[s.ID] = t
+		list = append(list, t)
+	}
+	deals := []teamDeal{}
+	for i := len(sw.deals) - 1; i >= 0; i-- {
+		d := sw.deals[i]
+		t := sellers[d.Seller]
+		pm := payMonthOfDay(d.Date, sw.ov)
+		if t == nil || pm != month {
+			continue
+		}
+		x := myDealOf(d, sw.byID[d.Seller], pm, today)
+		deals = append(deals, teamDeal{myDeal: x, Seller: t.Name, SellerID: t.ID})
+		t.Deals++
+		if !d.Terminated() {
+			t.Amount += d.Amount
+			t.Paid += d.Paid()
+			t.Left += d.Left()
+		}
+		if x.Overdue > 0 {
+			t.Overdue++
+		}
+		if x.Eligible {
+			t.Eligible++
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].Amount != list[j].Amount {
+			return list[i].Amount > list[j].Amount
+		}
+		return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name)
+	})
+	// клиенты продажников отдела (у кого есть учётка)
+	names := map[int64]string{}
+	for _, s := range team {
+		if s.UserID != nil {
+			names[*s.UserID] = s.Name
+		}
+	}
+	clients := []teamClient{}
+	if rs, err := db.Query(`SELECT id,user_id FROM sales_clients ORDER BY sent_at<>'', id DESC`); err == nil {
+		type ref struct{ id, uid int64 }
+		var refs []ref
+		for rs.Next() {
+			var x ref
+			rs.Scan(&x.id, &x.uid)
+			if _, ok := names[x.uid]; ok {
+				refs = append(refs, x)
+			}
+		}
+		rs.Close()
+		for _, x := range refs {
+			c, _, err := loadSalesClient(x.id)
+			if err != nil {
+				continue
+			}
+			tc := teamClient{ID: c.ID, Name: c.Form.Name, Seller: names[x.uid], Deal: c.Deal, Stage: c.Stage, SentAt: c.SentAt, CreatedAt: c.CreatedAt}
+			for _, f := range c.Files {
+				if f.Type == "contract" {
+					tc.HasContract = true
+				} else {
+					tc.Receipts++
+				}
+			}
+			clients = append(clients, tc)
+		}
+	}
+	dept := "Все отделы продаж"
+	if me.DeptID != nil && sw.depts[*me.DeptID] != nil {
+		dept = sw.depts[*me.DeptID].Name
+	}
+	writeJSON(w, map[string]any{"month": month, "dept": dept, "sellers": list, "deals": deals, "clients": clients,
+		"months": spMonthsList(sw), "status_names": PayStatusNames})
+}

@@ -72,7 +72,7 @@ type salesClient struct {
 
 // sellerOfDeal: продажник u ведёт эту сделку.
 func sellerOfDeal(u *User, dealID int64) bool {
-	if u.Role != "sales" {
+	if !salesRole(u.Role) {
 		return false
 	}
 	sw, err := loadSpWorld()
@@ -189,7 +189,7 @@ func loadSalesClient(id int64) (*salesClient, int64, error) {
 
 // myClient: клиент продажника u (иначе 404).
 func myClient(w http.ResponseWriter, r *http.Request, u *User) *salesClient {
-	if u.Role != "sales" {
+	if !salesRole(u.Role) {
 		fail(w, 403, "Раздел для менеджеров продаж")
 		return nil
 	}
@@ -203,7 +203,7 @@ func myClient(w http.ResponseWriter, r *http.Request, u *User) *salesClient {
 
 // GET /api/my/clients
 func hMyClients(w http.ResponseWriter, r *http.Request, u *User) {
-	if u.Role != "sales" {
+	if !salesRole(u.Role) {
 		fail(w, 403, "Раздел для менеджеров продаж")
 		return
 	}
@@ -265,7 +265,7 @@ func dealArg(p *int64) any {
 
 // POST /api/my/clients
 func hMyClientCreate(w http.ResponseWriter, r *http.Request, u *User) {
-	if u.Role != "sales" {
+	if !salesRole(u.Role) {
 		fail(w, 403, "Раздел для менеджеров продаж")
 		return
 	}

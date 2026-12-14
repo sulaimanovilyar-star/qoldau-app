@@ -24,7 +24,7 @@ func hSalaryPay(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	t, err := loadUser(in.UserID)
-	if err != nil || fullRole(t.Role) || t.Role == "pending" || t.Role == "sales" {
+	if err != nil || fullRole(t.Role) || t.Role == "pending" || salesRole(t.Role) {
 		fail(w, 400, "Сотрудник не найден")
 		return
 	}
@@ -92,7 +92,7 @@ func hMyPay(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Зарплата сотрудников — в разделе «Зарплата и премии»")
 		return
 	}
-	if u.Role == "sales" {
+	if salesRole(u.Role) {
 		fail(w, 400, "Зарплата продажников — в разделе «Мои продажи»")
 		return
 	}

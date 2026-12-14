@@ -483,6 +483,7 @@ func routes() http.Handler {
 	a("GET /api/my/sales", hMySales)
 	a("POST /api/my/deals", hMyDealCreate)
 	a("POST /api/my/deals/{id}/items", hMyDealPay)
+	a("GET /api/team/sales", hTeamSales)
 	a("GET /api/my/clients", hMyClients)
 	a("POST /api/my/clients", hMyClientCreate)
 	a("PATCH /api/my/clients/{id}", hMyClientUpdate)

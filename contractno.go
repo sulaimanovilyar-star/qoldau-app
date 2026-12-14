@@ -95,7 +95,7 @@ func pickContractNo(tx *sql.Tx, id int64, v string, auto bool) (string, string) 
 
 // GET /api/deals/next-no — следующий номер договора для формы «Новая сделка» (директор, администратор, продажник).
 func hNextContractNo(w http.ResponseWriter, r *http.Request, u *User) {
-	if u.Role != "sales" && !fullRole(u.Role) {
+	if !salesRole(u.Role) && !fullRole(u.Role) {
 		fail(w, 403, "Нет доступа")
 		return
 	}

@@ -278,7 +278,7 @@ func hSalesStaff(w http.ResponseWriter, r *http.Request, u *User) {
 		Role string `json:"role"`
 	}
 	users := []ur{}
-	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE deleted=0 AND role NOT IN ('pending') ORDER BY role<>'sales', name`)
+	rows, _ := db.Query(`SELECT id,name,role FROM users WHERE deleted=0 AND role NOT IN ('pending') ORDER BY role NOT IN ('sales','rop'), name`)
 	for rows.Next() {
 		var x ur
 		rows.Scan(&x.ID, &x.Name, &x.Role)
@@ -1004,7 +1004,7 @@ func hSalesRecheck(w http.ResponseWriter, r *http.Request, u *User) {
 // ---------- продажник: только своё ----------
 
 func spSeller(w http.ResponseWriter, u *User) (*spWorld, *SpStaff) {
-	if u.Role != "sales" {
+	if !salesRole(u.Role) {
 		fail(w, 403, "Раздел для менеджеров продаж")
 		return nil, nil
 	}
@@ -1064,17 +1064,7 @@ func hMySales(w http.ResponseWriter, r *http.Request, u *User) {
 		if month != "" && pm != month {
 			continue
 		}
-		x := myDeal{ID: d.ID, Client: d.Client, Phone: d.Phone, Date: d.Date, ContractNo: d.ContractNo, Program: d.Program, Amount: d.Amount,
-			Paid: d.Paid(), Left: d.Left(), Status: d.PayStatus(), Refund: d.RefundTotal(), Week: weekKeyOfDay(d.Date), Month: pm,
-			Eligible: spEligible(d.Deal) && !st.skips(d.Deal), Payments: d.Payments, Plan: d.Plan, HasStudent: d.StudentID != nil}
-		for _, p := range d.planStatus(today) {
-			if p.Remaining > 0 {
-				if x.NextDue == "" {
-					x.NextDue = p.Due
-				}
-				x.Overdue = max(x.Overdue, p.OverdueDays)
-			}
-		}
+		x := myDealOf(d, st, pm, today)
 		deals = append(deals, x)
 		if !d.Terminated() {
 			sum += d.Amount
@@ -1093,15 +1083,36 @@ func hMySales(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		if row := sw.rows(pm)[st.ID]; row != nil {
 			// своя строка ведомости: без чужих сделок и без записей «кто провёл»
-			out["pay"] = map[string]any{"month": pm, "salary": row.Salary, "weeks": row.Weeks, "weeks_bonus": row.WeeksBonus, "extra_bonus": row.Extra,
-				"sales_bonus": row.SalesBonus, "manual_bonus": row.Manual, "deduction": row.Deduction, "advance": row.Advance, "gross": row.Gross,
-				"weekly_paid": row.WeeklyPaid, "month_paid": row.MonthPaid, "salary_paid": row.SalaryPaid, "carried_in": row.CarriedIn,
-				"paid_total": row.Settle.PaidTotal, "remaining": row.Settle.NetRemaining, "advance_debt": row.Settle.AdvanceDebt,
-				"status": row.Status, "items": spItemsForSeller(row.Items), "frozen": row.Frozen}
+			out["pay"] = sellerPay(row, pm)
 		}
 		out["rule"] = st.Rule
 	}
 	writeJSON(w, out)
+}
+
+// myDealOf — сделка для экрана продажника (и РОП): без данных отдела исполнения.
+func myDealOf(d *spDeal, st *SpStaff, pm, today string) myDeal {
+	x := myDeal{ID: d.ID, Client: d.Client, Phone: d.Phone, Date: d.Date, ContractNo: d.ContractNo, Program: d.Program, Amount: d.Amount,
+		Paid: d.Paid(), Left: d.Left(), Status: d.PayStatus(), Refund: d.RefundTotal(), Week: weekKeyOfDay(d.Date), Month: pm,
+		Eligible: spEligible(d.Deal) && (st == nil || !st.skips(d.Deal)), Payments: d.Payments, Plan: d.Plan, HasStudent: d.StudentID != nil}
+	for _, p := range d.planStatus(today) {
+		if p.Remaining > 0 {
+			if x.NextDue == "" {
+				x.NextDue = p.Due
+			}
+			x.Overdue = max(x.Overdue, p.OverdueDays)
+		}
+	}
+	return x
+}
+
+// sellerPay — строка ведомости продажника для его экрана: без чужих сделок и без записей «кто провёл».
+func sellerPay(row *SpRow, pm string) map[string]any {
+	return map[string]any{"month": pm, "salary": row.Salary, "weeks": row.Weeks, "weeks_bonus": row.WeeksBonus, "extra_bonus": row.Extra,
+		"sales_bonus": row.SalesBonus, "manual_bonus": row.Manual, "deduction": row.Deduction, "advance": row.Advance, "gross": row.Gross,
+		"weekly_paid": row.WeeklyPaid, "month_paid": row.MonthPaid, "salary_paid": row.SalaryPaid, "carried_in": row.CarriedIn,
+		"paid_total": row.Settle.PaidTotal, "remaining": row.Settle.NetRemaining, "advance_debt": row.Settle.AdvanceDebt,
+		"status": row.Status, "items": spItemsForSeller(row.Items), "frozen": row.Frozen}
 }
 
 func spItemsForSeller(l []SpItem) []map[string]any {

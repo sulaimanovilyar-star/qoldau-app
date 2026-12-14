@@ -635,7 +635,7 @@ func hPayroll(w http.ResponseWriter, r *http.Request, u *User) {
 	m := r.URL.Query().Get("month")
 	var ids []int64
 	// продажники считаются в «Зарплате продаж» (salespay.go), здесь только отдел исполнения
-	rows, _ := db.Query(`SELECT id FROM users WHERE role NOT IN ('director','admin','pending','sales') ORDER BY active DESC, id`)
+	rows, _ := db.Query(`SELECT id FROM users WHERE role NOT IN ('director','admin','pending','sales','rop') ORDER BY active DESC, id`)
 	for rows.Next() {
 		var id int64
 		rows.Scan(&id)

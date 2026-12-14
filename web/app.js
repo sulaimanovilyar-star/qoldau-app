@@ -8,6 +8,7 @@ const money = n => (Math.round(n || 0)).toLocaleString('ru-RU').replace(/,/g, ' 
 const pad = n => String(n).padStart(2, '0');
 const LOGO = '/logo.png'; // логотип Qoldau Study (рисует tools/mklogo)
 const fullRole = r => r === 'director' || r === 'admin'; // полный доступ: директор или администратор
+const salesRole = r => r === 'sales' || r === 'rop'; // менеджер продаж или руководитель отдела продаж
 const fd = s => { if (!s) return ''; const [y, m, d] = s.slice(0, 10).split('-'); return `${d}.${m}.${y}`; };
 const ft = s => s ? s.slice(11, 16) : '';
 const fdt = s => s ? `${fd(s)} ${ft(s)}` : '';
@@ -227,7 +228,7 @@ function navItems() {
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales') return [['feed', 'Лента'], ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
   if (r === 'marketing') return [['feed', 'Лента'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   const n = [['feed', 'Лента'], ['mine', 'Мои студенты']];
@@ -287,9 +288,9 @@ function render() {
   const title = (navItems().find(([k]) => k === S.view) || [])[1] || (S.view === 'mytime' ? 'Моё время' : '');
   document.body.classList.toggle('webv', !!WEBV[S.view]);
   $('#app').innerHTML = `<div class="shell"><aside class="side">
-      <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b><small>${S.me.role === 'sales' ? 'Отдел продаж' : S.me.role === 'marketing' ? 'Отдел маркетинга' : 'Отдел исполнения'}</small></span></div>
+      <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b><small>${salesRole(S.me.role) ? 'Отдел продаж' : S.me.role === 'marketing' ? 'Отдел маркетинга' : 'Отдел исполнения'}</small></span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
-      <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>${S.me.role === 'sales' ? 'Видишь только свои продажи' : S.me.role === 'marketing' ? 'Лента, задачи и сообщения' : 'Видишь только своих студентов'}`}</div></aside>
+      <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>${S.me.role === 'rop' ? 'Видишь свой отдел продаж' : S.me.role === 'sales' ? 'Видишь только свои продажи' : S.me.role === 'marketing' ? 'Лента, задачи и сообщения' : 'Видишь только своих студентов'}`}</div></aside>
     <div class="mainw">${as ? `<div class="asbar"><span>Ты в учётке сотрудника <b>${esc(S.me.name)}</b>. Сотруднику пришло сообщение, что ты зашёл. Всё, что ты здесь делаешь, пишется в журнал от твоего имени.</span><button class="btn sm" id="asBack">Вернуться к себе</button></div>` : ''}
     <header class="top"><div class="crumb">${esc(title)}</div>
     <div class="who">${isDir ? '' : `<button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить работу</button>`}`}

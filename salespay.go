@@ -933,7 +933,7 @@ func (w *spWorld) row(st *SpStaff, month string, staff []*SpStaff) *SpRow {
 			r.Warnings = append(r.Warnings, "Бонус начислен без оплаты клиента")
 		}
 	}
-	if st.UserID != nil && st.UserRole != "" && st.UserRole != "sales" && r.Salary > 0 {
+	if st.UserID != nil && st.UserRole != "" && !salesRole(st.UserRole) && r.Salary > 0 {
 		r.Warnings = append(r.Warnings, "У сотрудника есть оклад и в «Зарплата и премии» отдела исполнения — проверьте, не платится ли оклад дважды")
 	}
 	return r
@@ -1034,7 +1034,7 @@ func loadDepts() map[int64]*SpDept {
 
 // ensureSalesStaff: у каждой учётки «Менеджер продаж» есть карточка в зарплате продаж.
 func ensureSalesStaff() {
-	rows, err := db.Query(`SELECT u.id,u.name,u.salary FROM users u WHERE u.role='sales' AND u.deleted=0 AND NOT EXISTS(SELECT 1 FROM sp_staff s WHERE s.user_id=u.id)`)
+	rows, err := db.Query(`SELECT u.id,u.name,u.salary,u.role FROM users u WHERE u.role IN ('sales','rop') AND u.deleted=0 AND NOT EXISTS(SELECT 1 FROM sp_staff s WHERE s.user_id=u.id)`)
 	if err != nil {
 		return
 	}
@@ -1042,11 +1042,12 @@ func ensureSalesStaff() {
 		id     int64
 		name   string
 		salary int64
+		role   string
 	}
 	var list []nu
 	for rows.Next() {
 		var x nu
-		rows.Scan(&x.id, &x.name, &x.salary)
+		rows.Scan(&x.id, &x.name, &x.salary, &x.role)
 		list = append(list, x)
 	}
 	rows.Close()
@@ -1068,12 +1069,16 @@ func ensureSalesStaff() {
 			db.Exec(`UPDATE sp_staff SET user_id=?, updated_at=? WHERE id=? AND user_id IS NULL`, x.id, nowS(), cands[0])
 			continue
 		}
+		kind := "manager"
+		if x.role == "rop" {
+			kind = "rop"
+		}
 		db.Exec(`INSERT INTO sp_staff(user_id,name,position,kind,salary,rule,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
-			x.id, x.name, RoleNames["sales"], "manager", x.salary, "{}", nowS(), nowS())
+			x.id, x.name, RoleNames[x.role], kind, x.salary, "{}", nowS(), nowS())
 	}
 	// карточка из учётки, которую ещё не меняли в «Зарплате продаж», берёт оклад из «Сотрудников»
 	db.Exec(`UPDATE sp_staff SET salary=(SELECT u.salary FROM users u WHERE u.id=sp_staff.user_id)
-		WHERE edited=0 AND ext_id='' AND user_id IN (SELECT id FROM users WHERE role='sales' AND deleted=0)
+		WHERE edited=0 AND ext_id='' AND user_id IN (SELECT id FROM users WHERE role IN ('sales','rop') AND deleted=0)
 		AND salary<>(SELECT u.salary FROM users u WHERE u.id=sp_staff.user_id)`)
 }
 
@@ -1175,7 +1180,7 @@ func loadSpWorld() (*spWorld, error) {
 	for _, s := range w.staff {
 		var rows *sql.Rows
 		switch {
-		case s.UserID != nil && s.UserRole == "sales":
+		case s.UserID != nil && salesRole(s.UserRole):
 			rows, err = db.Query(`SELECT month,SUM(amount) FROM advances WHERE user_id=? AND status='paid' GROUP BY month`, *s.UserID)
 		case s.UserID == nil && s.ExtID != "":
 			rows, err = db.Query(`SELECT month,SUM(amount) FROM advances WHERE user_id IS NULL AND emp_ext=? AND status='paid' GROUP BY month`, s.ExtID)

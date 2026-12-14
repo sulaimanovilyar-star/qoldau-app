@@ -78,6 +78,8 @@ func tempPassword() string {
 func roleFromPosition(p string) string {
 	p = strings.ToLower(p)
 	switch {
+	case strings.Contains(p, "руководитель") && strings.Contains(p, "продаж"):
+		return "rop"
 	case strings.Contains(p, "продаж") || strings.Contains(p, "консультант") || strings.Contains(p, "стажер") || strings.Contains(p, "стажёр"):
 		return "sales"
 	case strings.Contains(p, "учител") || strings.Contains(p, "обучени"):

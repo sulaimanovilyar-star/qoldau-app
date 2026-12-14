@@ -1,0 +1,51 @@
+// «Отдел продаж» у руководителя отдела продаж (salesteam.go): продажники, сделки, клиенты и зарплата своего отдела.
+// Только просмотр: править сделки и оплаты может директор.
+
+NAV_ICON.salesteam = NAV_ICON.users;
+
+async function viewSalesTeam() {
+  const F = S.team || (S.team = { month: thisMonth(), seller: 0 });
+  const d = S.teamData = await api('GET', '/api/team/sales?month=' + F.month);
+  const sum = k => d.sellers.reduce((a, s) => a + (s[k] || 0), 0);
+  const deals = d.deals.filter(x => !F.seller || x.seller_id === F.seller);
+  const pay = (s, k) => s.pay ? money(s.pay[k] || 0) : '—';
+  $('#main').innerHTML = `<div class="bar"><div><h1>Отдел продаж</h1><p class="sub">${esc(d.dept)} · ${monthLabel(d.month)}. Только просмотр: исправить сделку или оплату может директор.</p></div>
+    <div class="row"><input type="month" id="tmM" value="${esc(F.month)}" style="width:170px"></div></div>
+    <div class="tiles">${spTile('', 'Сделок', sum('deals'))}${spTile('', 'Сумма договоров', money(sum('amount')))}${spTile('ok', 'Оплачено', money(sum('paid')))}${spTile(sum('left') ? 'warn' : '', 'Долг клиентов', money(sum('left')))}${spTile(sum('overdue') ? 'bad' : '', 'Сделок с просрочкой', sum('overdue'))}</div>
+    <h3>Продажники</h3>
+    <div class="tablewrap"><table><tr><th>Продажник</th><th class="n">Сделок</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th class="n">Просрочки</th><th class="n">В бонусе</th><th class="n">Оклад</th><th class="n">Бонус</th><th class="n">Начислено</th><th class="n">Выплачено</th><th class="n">Осталось</th></tr>
+    ${d.sellers.map(s => `<tr class="click" data-tms="${s.id}" ${F.seller === s.id ? 'style="background:var(--sel,rgba(37,99,235,.08))"' : ''}><td><b>${esc(s.name)}</b>${s.me ? ' <span class="tag">это ты</span>' : ''}<br><span class="sub">${esc(s.kind || '')}</span></td>
+      <td class="n">${s.deals || '—'}</td><td class="n">${money(s.amount)}</td><td class="n">${money(s.paid)}</td><td class="n">${s.left ? money(s.left) : '—'}</td>
+      <td class="n">${s.overdue ? `<span class="tag bad">${s.overdue}</span>` : '—'}</td><td class="n">${s.eligible || '—'}</td>
+      <td class="n">${pay(s, 'salary')}</td><td class="n">${pay(s, 'sales_bonus')}</td><td class="n"><b>${pay(s, 'gross')}</b></td><td class="n">${pay(s, 'paid_total')}</td><td class="n">${pay(s, 'remaining')}</td></tr>`).join('') || '<tr><td colspan="12" class="sub">В отделе пока никого нет. Директор ставит отдел в «Зарплата продаж → Сотрудники».</td></tr>'}</table></div>
+    <p class="sub">Нажми на продажника, чтобы оставить только его сделки. Ещё раз — показать всех.</p>
+    <h3 style="margin-top:16px">Сделки${F.seller ? ': ' + esc((d.sellers.find(s => s.id === F.seller) || {}).name || '') : ''}</h3>
+    <div class="tablewrap"><table><tr><th>Дата</th><th>Клиент</th><th>Продажник</th><th>Программа</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th><th>Бонус</th></tr>
+    ${deals.map(x => `<tr class="click" data-tmd="${x.id}"><td>${fd(x.date)}</td><td><b>${dealName(x)}</b></td><td>${esc(x.seller)}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
+      <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td>
+      <td>${x.eligible ? '<span class="tag ok">в бонусе</span>' : '<span class="sub">ждёт оплаты</span>'}</td></tr>`).join('') || '<tr><td colspan="9" class="sub">В этом месяце сделок нет.</td></tr>'}</table></div>
+    <h3 style="margin-top:16px">Клиенты продажников</h3>
+    <div class="tablewrap"><table><tr><th>Клиент</th><th>Продажник</th><th>Сделка</th><th>Файлы</th><th>Где сейчас</th></tr>
+    ${d.clients.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.seller)}</td><td>${c.deal ? esc(c.deal) : '<span class="sub">не выбрана</span>'}</td>
+      <td>${c.has_contract ? '<span class="tag ok">договор</span>' : '<span class="tag warn">нет договора</span>'} ${c.receipts ? `<span class="tag ok">чеков: ${c.receipts}</span>` : '<span class="tag warn">нет чека</span>'}</td>
+      <td>${c.sent_at ? `<span class="tag">${esc(c.stage || '—')}</span><br><span class="sub">отправлен ${fd(c.sent_at.slice(0, 10))}</span>` : `<span class="tag warn">черновик</span><br><span class="sub">с ${fd(c.created_at.slice(0, 10))}</span>`}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Клиентов пока нет.</td></tr>'}</table></div>`;
+  $('#tmM').onchange = e => { F.month = e.target.value || thisMonth(); viewSalesTeam(); };
+  $$('[data-tms]').forEach(r => r.onclick = () => { F.seller = F.seller === +r.dataset.tms ? 0 : +r.dataset.tms; viewSalesTeam(); });
+  $$('[data-tmd]').forEach(r => r.onclick = () => teamDealDialog(d.deals.find(x => x.id === +r.dataset.tmd)));
+}
+
+function teamDealDialog(x) {
+  if (!x) return;
+  modal(`<h2 style="margin-bottom:4px">${dealName(x)}</h2>
+    <div class="row" style="margin-bottom:10px">${payTag(x.status)}${x.refund ? `<span class="tag bad">возврат ${money(x.refund)}</span>` : ''}${x.eligible ? '<span class="tag ok">в бонусе</span>' : ''}<span class="sub">продажник: ${esc(x.seller)}</span></div>
+    <div class="tiles">${spTile('', 'Сумма договора', money(x.amount))}${spTile('ok', 'Оплачено', money(x.paid))}${spTile(x.left ? 'warn' : '', 'Долг', money(x.left))}</div>
+    <p class="sub">${fd(x.date)}${x.program ? ' · ' + esc(x.program) : ''}${x.phone ? ' · ' + esc(x.phone) : ''} · неделя ${weekLabel(x.week)}, месяц ${monthLabel(x.month)}</p>
+    <h3>Оплаты</h3><div class="tablewrap"><table><tr><th>Дата</th><th class="n">Сумма</th><th>Способ</th><th>Заметка</th></tr>
+      ${(x.payments || []).map(p => `<tr><td>${fd(p.date)}</td><td class="n">${money(p.amount)}</td><td>${esc(methodName(p.method))}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="4" class="sub">Оплат нет</td></tr>'}</table></div>
+    <h3 style="margin-top:14px">График оплат</h3><div class="tablewrap"><table><tr><th>Срок</th><th class="n">Сумма</th><th>Заметка</th></tr>
+      ${(x.plan || []).map(p => `<tr><td>${fd(p.due)}</td><td class="n">${money(p.amount)}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Графика нет</td></tr>'}</table></div>
+    <p class="sub" style="margin-top:10px">Только просмотр. Исправить сделку или оплату может директор.</p>
+    <div class="row" style="margin-top:8px"><button class="btn" data-close>Закрыть</button></div>`, el => { el.style.width = 'min(760px,96vw)'; el.style.maxWidth = '760px'; });
+}
+
+VIEWS.salesteam = viewSalesTeam;

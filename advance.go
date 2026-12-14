@@ -167,7 +167,7 @@ func hAskAdvance(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	month := now().Format("2006-01")
 	total, ok := int64(0), false
-	if u.Role == "sales" {
+	if salesRole(u.Role) {
 		total, ok = spMonthGross(u.ID, month) // продажнику — начисленное в «Зарплате продаж»
 	} else if p := computePay(u.ID, month); p != nil {
 		total, ok = int64(p.Total), true

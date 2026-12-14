@@ -36,6 +36,9 @@ func (u *User) IsDirector() bool { return fullRole(u.Role) }
 
 func fullRole(r string) bool { return r == "director" || r == "admin" }
 
+// salesRole: менеджер продаж или руководитель отдела продаж — у обоих свои сделки, клиенты и зарплата продаж.
+func salesRole(r string) bool { return r == "sales" || r == "rop" }
+
 // Public — копия для отправки самому сотруднику: без зарплаты (её видит только директор).
 func (u *User) Public() *User {
 	if u == nil {
