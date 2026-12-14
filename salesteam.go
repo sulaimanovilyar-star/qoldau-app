@@ -11,6 +11,7 @@ package main
 // Править сделки и оплаты по-прежнему может только директор. Карточки студентов и документы РОП не видит.
 
 import (
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strings"
@@ -28,18 +29,21 @@ type teamSeller struct {
 	Overdue  int            `json:"overdue"`  // сделок с просрочкой по графику
 	Eligible int            `json:"eligible"` // сделок в бонусе
 	Pay      map[string]any `json:"pay,omitempty"`
+	Hidden   bool           `json:"hidden"` // РОП скрыл у себя (старый сотрудник)
 }
 
 type teamDeal struct {
 	myDeal
 	Seller   string `json:"seller"`
 	SellerID int64  `json:"seller_id"`
+	Hidden   bool   `json:"hidden"`
 }
 
 type teamClient struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Seller      string `json:"seller"`
+	Hidden      bool   `json:"hidden"`
 	Deal        string `json:"deal"`
 	Stage       string `json:"stage"`
 	SentAt      string `json:"sent_at"`
@@ -90,13 +94,14 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 	today := todayS()
 	team := teamOf(sw, me)
 	rows := sw.rows(month)
+	hidden := teamHidden(u.ID)
 	sellers := map[int64]*teamSeller{}
 	list := []*teamSeller{}
 	for _, s := range team {
 		if s.ArchivedFrom != "" && s.ArchivedFrom <= month {
 			continue
 		}
-		t := &teamSeller{ID: s.ID, Name: s.Name, Kind: SpKindNames[s.Kind], Me: s.ID == me.ID}
+		t := &teamSeller{ID: s.ID, Name: s.Name, Kind: SpKindNames[s.Kind], Me: s.ID == me.ID, Hidden: hidden[s.ID] && s.ID != me.ID}
 		if row := rows[s.ID]; row != nil {
 			t.Pay = sellerPay(row, month)
 		}
@@ -112,7 +117,7 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 			continue
 		}
 		x := myDealOf(d, sw.byID[d.Seller], pm, today)
-		deals = append(deals, teamDeal{myDeal: x, Seller: t.Name, SellerID: t.ID})
+		deals = append(deals, teamDeal{myDeal: x, Seller: t.Name, SellerID: t.ID, Hidden: t.Hidden})
 		t.Deals++
 		if !d.Terminated() {
 			t.Amount += d.Amount
@@ -134,9 +139,11 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 	})
 	// клиенты продажников отдела (у кого есть учётка)
 	names := map[int64]string{}
+	hid := map[int64]bool{}
 	for _, s := range team {
 		if s.UserID != nil {
 			names[*s.UserID] = s.Name
+			hid[*s.UserID] = hidden[s.ID] && s.ID != me.ID
 		}
 	}
 	clients := []teamClient{}
@@ -156,7 +163,7 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 			if err != nil {
 				continue
 			}
-			tc := teamClient{ID: c.ID, Name: c.Form.Name, Seller: names[x.uid], Deal: c.Deal, Stage: c.Stage, SentAt: c.SentAt, CreatedAt: c.CreatedAt}
+			tc := teamClient{ID: c.ID, Name: c.Form.Name, Seller: names[x.uid], Hidden: hid[x.uid], Deal: c.Deal, Stage: c.Stage, SentAt: c.SentAt, CreatedAt: c.CreatedAt}
 			for _, f := range c.Files {
 				if f.Type == "contract" {
 					tc.HasContract = true
@@ -173,4 +180,49 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	writeJSON(w, map[string]any{"month": month, "dept": dept, "sellers": list, "deals": deals, "clients": clients,
 		"months": spMonthsList(sw), "status_names": PayStatusNames})
+}
+
+// teamHidden: кого РОП скрыл у себя в «Отделе продаж» (старые сотрудники). Только его список:
+// в зарплате, у директора и у других ничего не меняется.
+func teamHidden(uid int64) map[int64]bool {
+	out := map[int64]bool{}
+	var v string
+	if db.QueryRow(`SELECT value FROM user_prefs WHERE user_id=? AND key='team_hidden'`, uid).Scan(&v) == nil {
+		var ids []int64
+		json.Unmarshal([]byte(v), &ids)
+		for _, id := range ids {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// POST /api/team/hide {staff_id, hidden} — скрыть или вернуть сотрудника в своём «Отделе продаж».
+func hTeamHide(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "rop" {
+		fail(w, 403, "Раздел для руководителя отдела продаж")
+		return
+	}
+	var in struct {
+		StaffID int64 `json:"staff_id"`
+		Hidden  bool  `json:"hidden"`
+	}
+	if readJSON(r, &in) != nil || in.StaffID == 0 {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	h := teamHidden(u.ID)
+	if in.Hidden {
+		h[in.StaffID] = true
+	} else {
+		delete(h, in.StaffID)
+	}
+	ids := []int64{}
+	for id := range h {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	b, _ := json.Marshal(ids)
+	db.Exec(`INSERT INTO user_prefs(user_id,key,value) VALUES(?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value`, u.ID, "team_hidden", string(b))
+	writeJSON(w, map[string]any{"ok": true})
 }

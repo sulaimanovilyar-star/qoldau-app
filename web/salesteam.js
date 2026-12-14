@@ -4,21 +4,24 @@
 NAV_ICON.salesteam = NAV_ICON.users;
 
 async function viewSalesTeam() {
-  const F = S.team || (S.team = { month: thisMonth(), seller: 0 });
+  const F = S.team || (S.team = { month: thisMonth(), seller: 0, showHidden: false });
   const d = S.teamData = await api('GET', '/api/team/sales?month=' + F.month);
-  const sum = k => d.sellers.reduce((a, s) => a + (s[k] || 0), 0);
-  const deals = d.deals.filter(x => !F.seller || x.seller_id === F.seller);
+  const nHidden = d.sellers.filter(s => s.hidden).length;
+  const sellers = d.sellers.filter(s => F.showHidden || !s.hidden); // скрытые (старые сотрудники) не мешают
+  const sum = k => sellers.filter(s => !s.hidden).reduce((a, s) => a + (s[k] || 0), 0);
+  const deals = d.deals.filter(x => (F.showHidden || !x.hidden) && (!F.seller || x.seller_id === F.seller));
+  const clients = d.clients.filter(c => F.showHidden || !c.hidden);
   const pay = (s, k) => s.pay ? money(s.pay[k] || 0) : '—';
   $('#main').innerHTML = `<div class="bar"><div><h1>Отдел продаж</h1><p class="sub">${esc(d.dept)} · ${monthLabel(d.month)}. Только просмотр: исправить сделку или оплату может директор.</p></div>
     <div class="row"><input type="month" id="tmM" value="${esc(F.month)}" style="width:170px"></div></div>
     <div class="tiles">${spTile('', 'Сделок', sum('deals'))}${spTile('', 'Сумма договоров', money(sum('amount')))}${spTile('ok', 'Оплачено', money(sum('paid')))}${spTile(sum('left') ? 'warn' : '', 'Долг клиентов', money(sum('left')))}${spTile(sum('overdue') ? 'bad' : '', 'Сделок с просрочкой', sum('overdue'))}</div>
     <h3>Продажники</h3>
     <div class="tablewrap"><table><tr><th>Продажник</th><th class="n">Сделок</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th class="n">Просрочки</th><th class="n">В бонусе</th><th class="n">Оклад</th><th class="n">Бонус</th><th class="n">Начислено</th><th class="n">Выплачено</th><th class="n">Осталось</th></tr>
-    ${d.sellers.map(s => `<tr class="click" data-tms="${s.id}" ${F.seller === s.id ? 'style="background:var(--sel,rgba(37,99,235,.08))"' : ''}><td><b>${esc(s.name)}</b>${s.me ? ' <span class="tag">это ты</span>' : ''}<br><span class="sub">${esc(s.kind || '')}</span></td>
+    ${sellers.map(s => `<tr class="click" data-tms="${s.id}" style="${s.hidden ? 'opacity:.55;' : ''}${F.seller === s.id ? 'background:var(--sel,rgba(37,99,235,.08))' : ''}"><td><b>${esc(s.name)}</b>${s.me ? ' <span class="tag">это ты</span>' : ''}<br><span class="sub">${esc(s.kind || '')}</span>${s.me ? '' : `<br><button class="btn sm" style="margin-top:4px" data-hide="${s.id}" data-h="${s.hidden ? 0 : 1}" title="${s.hidden ? 'Вернуть в список' : 'Старый сотрудник: убрать из списка'}">${s.hidden ? 'Вернуть' : 'Скрыть'}</button>`}</td>
       <td class="n">${s.deals || '—'}</td><td class="n">${money(s.amount)}</td><td class="n">${money(s.paid)}</td><td class="n">${s.left ? money(s.left) : '—'}</td>
       <td class="n">${s.overdue ? `<span class="tag bad">${s.overdue}</span>` : '—'}</td><td class="n">${s.eligible || '—'}</td>
       <td class="n">${pay(s, 'salary')}</td><td class="n">${pay(s, 'sales_bonus')}</td><td class="n"><b>${pay(s, 'gross')}</b></td><td class="n">${pay(s, 'paid_total')}</td><td class="n">${pay(s, 'remaining')}</td></tr>`).join('') || '<tr><td colspan="12" class="sub">В отделе пока никого нет. Директор ставит отдел в «Зарплата продаж → Сотрудники».</td></tr>'}</table></div>
-    <p class="sub">Нажми на продажника, чтобы оставить только его сделки. Ещё раз — показать всех.</p>
+    <div class="row" style="margin-top:6px"><span class="sub">Нажми на продажника, чтобы оставить только его сделки. Ещё раз — показать всех. «Скрыть» убирает старого сотрудника только из этого списка: в зарплате и у директора ничего не меняется.</span>${nHidden ? `<label class="row sub" style="gap:4px;margin-left:auto"><input type="checkbox" id="tmHid" ${F.showHidden ? 'checked' : ''}> показать скрытых (${nHidden})</label>` : ''}</div>
     <h3 style="margin-top:16px">Сделки${F.seller ? ': ' + esc((d.sellers.find(s => s.id === F.seller) || {}).name || '') : ''}</h3>
     <div class="tablewrap"><table><tr><th>Дата</th><th>Клиент</th><th>Продажник</th><th>Программа</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th><th>Бонус</th></tr>
     ${deals.map(x => `<tr class="click" data-tmd="${x.id}"><td>${fd(x.date)}</td><td><b>${dealName(x)}</b></td><td>${esc(x.seller)}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
@@ -26,10 +29,17 @@ async function viewSalesTeam() {
       <td>${x.eligible ? '<span class="tag ok">в бонусе</span>' : '<span class="sub">ждёт оплаты</span>'}</td></tr>`).join('') || '<tr><td colspan="9" class="sub">В этом месяце сделок нет.</td></tr>'}</table></div>
     <h3 style="margin-top:16px">Клиенты продажников</h3>
     <div class="tablewrap"><table><tr><th>Клиент</th><th>Продажник</th><th>Сделка</th><th>Файлы</th><th>Где сейчас</th></tr>
-    ${d.clients.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.seller)}</td><td>${c.deal ? esc(c.deal) : '<span class="sub">не выбрана</span>'}</td>
+    ${clients.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.seller)}</td><td>${c.deal ? esc(c.deal) : '<span class="sub">не выбрана</span>'}</td>
       <td>${c.has_contract ? '<span class="tag ok">договор</span>' : '<span class="tag warn">нет договора</span>'} ${c.receipts ? `<span class="tag ok">чеков: ${c.receipts}</span>` : '<span class="tag warn">нет чека</span>'}</td>
       <td>${c.sent_at ? `<span class="tag">${esc(c.stage || '—')}</span><br><span class="sub">отправлен ${fd(c.sent_at.slice(0, 10))}</span>` : `<span class="tag warn">черновик</span><br><span class="sub">с ${fd(c.created_at.slice(0, 10))}</span>`}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Клиентов пока нет.</td></tr>'}</table></div>`;
   $('#tmM').onchange = e => { F.month = e.target.value || thisMonth(); viewSalesTeam(); };
+  $$('[data-hide]').forEach(b => b.onclick = run(async e => {
+    e.stopPropagation();
+    await api('POST', '/api/team/hide', { staff_id: +b.dataset.hide, hidden: b.dataset.h === '1' });
+    if (F.seller === +b.dataset.hide) F.seller = 0;
+    viewSalesTeam();
+  }));
+  if ($('#tmHid')) $('#tmHid').onchange = e => { F.showHidden = e.target.checked; viewSalesTeam(); };
   $$('[data-tms]').forEach(r => r.onclick = () => { F.seller = F.seller === +r.dataset.tms ? 0 : +r.dataset.tms; viewSalesTeam(); });
   $$('[data-tmd]').forEach(r => r.onclick = () => teamDealDialog(d.deals.find(x => x.id === +r.dataset.tmd)));
 }

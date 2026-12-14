@@ -77,6 +77,27 @@ func TestSalesTeamHead(t *testing.T) {
 		t.Fatalf("клиенты: %v", l)
 	}
 
+	// старого сотрудника РОП скрывает у себя; у директора и в зарплате ничего не меняется
+	bid := num(sellers["Ботагоз Пробная"]["id"])
+	rop.ok("POST", "/api/team/hide", map[string]any{"staff_id": bid, "hidden": true})
+	hiddenOf := func() map[string]bool {
+		out := map[string]bool{}
+		for _, x := range rop.ok("GET", "/api/team/sales?month=2026-12", nil)["sellers"].([]any) {
+			s := x.(map[string]any)
+			out[s["name"].(string)] = s["hidden"] == true
+		}
+		return out
+	}
+	if h := hiddenOf(); !h["Ботагоз Пробная"] || h["Асель Тестова"] {
+		t.Fatalf("скрытые: %v", h)
+	}
+	s1.no("POST", "/api/team/hide", map[string]any{"staff_id": bid, "hidden": true})
+	dir.ok("GET", "/api/salespay?month=2026-12", nil)
+	rop.ok("POST", "/api/team/hide", map[string]any{"staff_id": bid, "hidden": false})
+	if h := hiddenOf(); h["Ботагоз Пробная"] {
+		t.Fatal("не вернулся")
+	}
+
 	// раздел только у РОП; править сделки и зарплату он не может
 	for _, c := range []*client{s1, emp["docs"], dir} {
 		c.no("GET", "/api/team/sales", nil)
