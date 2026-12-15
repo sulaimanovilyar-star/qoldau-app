@@ -21,12 +21,12 @@ const spDeals = n => `${n} ${plural(n, 'сделка', 'сделки', 'сдел
 async function viewSalesPay() {
   const F = S.spay || (S.spay = { tab: 'sheet', month: thisMonth() });
   const head = `<div class="bar"><div><h1>Зарплата продаж</h1></div>
-    <div class="row">${['sheet', 'weeks', 'journal'].includes(F.tab) ? `<input type="month" id="spM" value="${esc(F.month)}" style="width:180px">` : ''}<button class="btn" id="spImp">Перенести из Бугмашины</button></div></div>
+    <div class="row">${['sheet', 'weeks', 'journal'].includes(F.tab) ? `<input type="month" id="spM" value="${esc(F.month)}" style="width:180px">` : ''}</div></div>
     <div class="tabs" style="margin-bottom:12px;padding:0">${SP_TABS.map(([k, t]) => `<button data-spt="${k}" class="${F.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   const bind = () => {
     $$('[data-spt]').forEach(b => b.onclick = () => { F.tab = b.dataset.spt; viewSalesPay(); });
     if ($('#spM')) $('#spM').onchange = e => { F.month = e.target.value || thisMonth(); viewSalesPay(); };
-    $('#spImp').onclick = spImportDialog;
+    if ($('#spImp')) $('#spImp').onclick = spImportDialog;
     // сделка без продажника: директор выбирает, чья продажа
     $$('[data-dseller]').forEach(s => s.onchange = run(async () => {
       if (!s.value) return;

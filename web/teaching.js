@@ -100,7 +100,7 @@ function tDraw() {
   const tile = (cls, name, v, sub, flt) => `<div class="tile ${cls}" ${flt ? `data-tflt="${flt}" style="cursor:pointer" title="Показать этих учеников"` : ''}><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
   const myCred = d.credits[String(S.me.id)] || 0;
   $('#main').innerHTML = `<div class="bar"><div><h1>Обучение</h1></div>
-    <div class="row">${isDir ? `<button class="btn" id="tImp">Перенести из Бугмашины</button><a class="btn" href="/api/teaching/export?period=${tPeriod(F)}" download>Скачать для Excel</a>` : ''}
+    <div class="row">${isDir ? `<a class="btn" href="/api/teaching/export?period=${tPeriod(F)}" download>Скачать для Excel</a>` : ''}
       <button class="btn" id="tNewG">+ Группа</button><button class="btn p" id="tNew">+ Ученик</button></div></div>
     <div class="row" style="margin:0 0 12px;align-items:flex-end;gap:14px">
       <label class="f" style="width:180px">Месяц показателей<input type="month" id="tMonth" value="${F.month}" ${F.all ? 'disabled' : ''}></label>

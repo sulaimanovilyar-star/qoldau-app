@@ -1,6 +1,6 @@
 /* Цвета. --acc: кнопки и ссылки, --acct: синий текст, --acch: наведение на кнопку, --inp: поля ввода, --sh: тень листа вместо рамки.
    Светлая тема: белые листы на светло-сером фоне. Тёмная: спокойный графит без синевы. */
-:root{color-scheme:light dark;--bg:light-dark(#f3f4f6,#15171b);--win:light-dark(#fff,#1d2025);--pan:light-dark(#f1f3f5,#262a30);--inp:light-dark(#fff,#23272d);--ink:light-dark(#1d2129,#eceef1);--mut:light-dark(#5f6672,#a1a8b3);--line:light-dark(#e4e7eb,#2f343b);--acc:light-dark(#2563eb,#4d8dff);--acct:light-dark(#1d4fd8,#7eabff);--acch:light-dark(#1d4fd8,#6a9eff);--acc2:light-dark(#eaf1fe,#1f2a3d);--ok:light-dark(#15803d,#34c77b);--okb:light-dark(#e8f6ee,#17291f);--warn:light-dark(#b45309,#f0a83a);--warnb:light-dark(#fdf3e3,#2d2416);--bad:light-dark(#c62828,#f26464);--badb:light-dark(#fdecec,#2f1b1c);--okt:light-dark(#fff,#0c1a12);--r:12px;--sh:light-dark(0 1px 2px rgba(16,24,40,.05),0 0 0 1px #2c3138);--sh2:light-dark(0 4px 14px rgba(16,24,40,.10),0 0 0 1px #3a4049)}
+:root{color-scheme:light dark;--fld:light-dark(#aab2bd,#5b6470);--bg:light-dark(#f3f4f6,#15171b);--win:light-dark(#fff,#1d2025);--pan:light-dark(#f1f3f5,#262a30);--inp:light-dark(#fff,#23272d);--ink:light-dark(#1d2129,#eceef1);--mut:light-dark(#5f6672,#a1a8b3);--line:light-dark(#e4e7eb,#2f343b);--acc:light-dark(#2563eb,#4d8dff);--acct:light-dark(#1d4fd8,#7eabff);--acch:light-dark(#1d4fd8,#6a9eff);--acc2:light-dark(#eaf1fe,#1f2a3d);--ok:light-dark(#15803d,#34c77b);--okb:light-dark(#e8f6ee,#17291f);--warn:light-dark(#b45309,#f0a83a);--warnb:light-dark(#fdf3e3,#2d2416);--bad:light-dark(#c62828,#f26464);--badb:light-dark(#fdecec,#2f1b1c);--okt:light-dark(#fff,#0c1a12);--r:12px;--sh:light-dark(0 1px 2px rgba(16,24,40,.05),0 0 0 1px #2c3138);--sh2:light-dark(0 4px 14px rgba(16,24,40,.10),0 0 0 1px #3a4049)}
 /* оформление: без выбора — как в Windows; «День», «Ночь», «Защита глаз» — выбор сотрудника */
 :root{--sh:0 1px 2px rgba(16,24,40,.05),0 1px 4px rgba(16,24,40,.06);--sh2:0 6px 18px rgba(16,24,40,.10)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=day]):not([data-theme=eye]){--sh:0 0 0 1px #2c3138;--sh2:0 0 0 1px #3d434c,0 6px 18px rgba(0,0,0,.35)}}
@@ -8,7 +8,7 @@
 :root[data-theme=day]{color-scheme:light}
 :root[data-theme=night]{color-scheme:dark}
 /* защита глаз: тёплые мягкие цвета, меньше синего; текст тёмный и чёткий (контраст подписей не ниже 8:1) */
-:root[data-theme=eye]{color-scheme:light;--bg:#efe6d2;--win:#f9f2e2;--pan:#f1e7d1;--inp:#fdf8ec;--ink:#1c150d;--mut:#463a2c;--line:#d2c09c;--acc:#8a4a0c;--acct:#7c4108;--acch:#6f3a07;--acc2:#f0dcb8;--ok:#36601a;--okb:#e2ebcb;--warn:#774a03;--warnb:#f4e0b6;--bad:#922b18;--badb:#f4dacd}
+:root[data-theme=eye]{color-scheme:light;--fld:#a99567;--bg:#efe6d2;--win:#f9f2e2;--pan:#f1e7d1;--inp:#fdf8ec;--ink:#1c150d;--mut:#463a2c;--line:#d2c09c;--acc:#8a4a0c;--acct:#7c4108;--acch:#6f3a07;--acc2:#f0dcb8;--ok:#36601a;--okb:#e2ebcb;--warn:#774a03;--warnb:#f4e0b6;--bad:#922b18;--badb:#f4dacd}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -91,7 +91,7 @@ h3{font-size:15px;margin:0}
 }
 /* сенсорный экран: поля ввода 16px (иначе iPhone и iPad увеличивают страницу при вводе), кнопки повыше */
 @media (pointer:coarse){
-  input[type=text],input[type=password],input[type=tel],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{font-size:16px}
+  input[type=text],input[type=password],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{font-size:16px}
   .btn{min-height:38px}.btn.sm{min-height:32px}
   .menu button{padding:11px 12px}
 }
@@ -108,7 +108,9 @@ h3{font-size:15px;margin:0}
 .btn.ic{padding:6px 9px;line-height:0}
 .btn svg{width:18px;height:18px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-input[type=text],input[type=password],input[type=tel],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{border:1px solid var(--line);background:var(--inp);border-radius:9px;padding:7px 10px;width:100%}
+input[type=text],input[type=password],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{border:1px solid var(--fld);background:var(--inp);border-radius:9px;padding:7px 10px;width:100%}
+/* рамка поля видна сразу, не только когда в нём курсор; наведение — синее */
+input[type=text]:hover,input[type=password]:hover,input[type=tel]:hover,input[type=email]:hover,input[type=url]:hover,input[type=date]:hover,input[type=time]:hover,input[type=number]:hover,input[type=search]:hover,input[type=month]:hover,select:hover,textarea:hover{border-color:var(--acc)}
 
 textarea{min-height:70px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
@@ -577,3 +579,21 @@ button.dsd:hover{background:var(--pan)}
 }
 .langs{display:flex;gap:8px;flex-wrap:wrap}
 .langs .chip{padding:9px 18px;font-size:15px}
+/* ---------- ничего не вылезает за рамку: компьютер, планшет, телефон ---------- */
+.kb>*,.cards>*,.tiles>*,.rps>*{min-width:0}
+.card,.tile,.rp,.pcard,.dls-row,.tj-gc,.dsd{min-width:0;overflow-wrap:break-word}
+.card .u{display:block;max-width:100%}
+.col{overflow-x:hidden}
+.tile{overflow:hidden}
+.tile b,.rp-big{white-space:nowrap;overflow:hidden}
+/* ---------- фото на аватарках и «Мой профиль» ---------- */
+.av.pic,.ava.pic,.fe-ava.pic{background-size:cover;background-position:center;background-repeat:no-repeat;color:transparent!important;font-size:0}
+.prof-h{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.prof-ava{width:96px;height:96px;font-size:32px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--acc2);color:var(--acct);font-weight:700}
+.prof-who{min-width:0;flex:1}.prof-who h2{margin:0 0 2px}
+.prof-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px;max-width:640px}
+.prof-f .sub,.prof-f .row{grid-column:1/-1;margin:0}
+/* имя студента, клиента или сотрудника — обычный жирный текст, а не синяя ссылка; нажать можно, как раньше */
+a[data-open]:not(.btn),a[data-jdeal],a[data-deal],a[data-nsdeal],a[data-person],a[data-tcard],a[data-loose],a.fe-name{color:inherit;text-decoration:none;font-weight:600;cursor:pointer}
+a[data-open]:not(.btn):hover,a[data-jdeal]:hover,a[data-deal]:hover,a[data-nsdeal]:hover,a[data-person]:hover,a[data-tcard]:hover,a[data-loose]:hover,a.fe-name:hover{color:var(--acct)}
+a.btn{text-decoration:none;color:inherit}

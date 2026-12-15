@@ -18,7 +18,7 @@ async function viewDocLib() {
   const F = dlState();
   const isDir = fullRole(S.me.role);
   $('#main').innerHTML = `<div class="bar"><div><h1>Документы</h1></div>
-    <div class="row">${isDir ? '<button class="btn" id="dlImp">Перенести из Бугмашины</button>' : ''}</div></div>
+    </div>
     <div class="tabs" style="margin-bottom:12px;padding:0">${DL_TAB.map(([k, t]) => `<button data-dlt="${k}" class="${F.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="dlBody"><p class="sub">Загрузка…</p></div>`;
   $$('[data-dlt]').forEach(b => b.onclick = () => { F.tab = b.dataset.dlt; viewDocLib(); });

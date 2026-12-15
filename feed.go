@@ -273,7 +273,7 @@ func fillPosts(u *User, list []*FeedPost, lb map[int64]string) {
 		if u.IsDirector() {
 			p.CanOpen = true
 		} else if s, err := loadStudent(*p.StudentID); err == nil {
-			p.CanOpen = canSee(u, s)
+			p.CanOpen = canView(u, s)
 		}
 	}
 }

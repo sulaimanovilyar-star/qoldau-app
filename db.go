@@ -600,6 +600,11 @@ var postSchema = []string{
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
 var addColumns = [][3]string{
+	{"users", "email", "TEXT NOT NULL DEFAULT ''"}, // «Мой профиль» (profile.go): почта и телефон видят сам и директор
+	{"users", "phone", "TEXT NOT NULL DEFAULT ''"},
+	{"users", "photo", "BLOB"}, // фото 256×256 JPEG, его видят все на аватарках
+	{"users", "photo_v", "INTEGER NOT NULL DEFAULT 0"},
+	{"users", "see_all", "INTEGER NOT NULL DEFAULT 0"},      // директор разрешил смотреть всех студентов (только смотреть)      // когда поставлено: адрес фото меняется вместе с ним
 	{"partners", "deadline", "TEXT NOT NULL DEFAULT ''"},    // вузы: дедлайн подачи (ГГГГ-ММ-ДД), его видят продажники
 	{"partners", "specialties", "TEXT NOT NULL DEFAULT ''"}, // специальности, по одной в строке
 	{"partners", "about", "TEXT NOT NULL DEFAULT ''"},       // о вузе: что рассказать клиенту

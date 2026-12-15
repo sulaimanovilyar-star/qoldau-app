@@ -29,6 +29,7 @@ type User struct {
 	AsBy       int64  `json:"as_by,omitempty"`       // директор вошёл под этой учёткой (loginas.go)
 	AsName     string `json:"as_name,omitempty"`     // его имя — для плашки «Ты в учётке сотрудника»
 	MustChange bool   `json:"must_change,omitempty"` // вошёл по временному паролю: сначала поставить свой
+	SeeAll     bool   `json:"see_all,omitempty"`     // директор разрешил смотреть всех студентов (менять — только своих)
 }
 
 // IsDirector: полный доступ — директор или администратор. Учётки директора меняет только сам директор (applyUser).
@@ -72,11 +73,12 @@ func newToken() string {
 func loadUser(id int64) (*User, error) {
 	u := &User{}
 	var pass string
-	var active, must int
-	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change FROM users WHERE id=?`, id).
-		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must)
+	var active, must, seeAll int
+	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll)
 	u.Active = active == 1
 	u.MustChange = must == 1
+	u.SeeAll = seeAll == 1 && !fullRole(u.Role) // директору и так видно всё
 	u.HasPass = pass != ""
 	if err == nil {
 		u.Label = userLabel(&u.ID)
@@ -488,13 +490,13 @@ func hChangeLogin(w http.ResponseWriter, r *http.Request, u *User) {
 func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 	users := []map[string]any{}
 	lb := labels()
-	rows, _ := db.Query(`SELECT id,name,role,active FROM users WHERE role<>'pending' ORDER BY id`)
+	rows, _ := db.Query(`SELECT id,name,role,active,photo_v FROM users WHERE role<>'pending' ORDER BY id`)
 	for rows.Next() {
-		var id int64
+		var id, photoV int64
 		var name, role string
 		var active int
-		rows.Scan(&id, &name, &role, &active)
-		m := map[string]any{"id": id, "role": role, "active": active == 1, "label": lb[id]}
+		rows.Scan(&id, &name, &role, &active, &photoV)
+		m := map[string]any{"id": id, "role": role, "active": active == 1, "label": lb[id], "photo": photoV} // photo: есть фото (profile.go)
 		if u.IsDirector() {
 			m["name"] = name
 		}
@@ -521,7 +523,13 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 // ---------- сотрудники (директор) ----------
 
 func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
-	var out []*User
+	type userRow struct { // директору — ещё почта и телефон из профиля (profile.go)
+		*User
+		Email string `json:"email"`
+		Phone string `json:"phone"`
+		Photo int64  `json:"photo"`
+	}
+	var out []userRow
 	rows, _ := db.Query(`SELECT id FROM users WHERE deleted=0 ORDER BY id`)
 	var ids []int64
 	for rows.Next() {
@@ -532,7 +540,12 @@ func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
 	rows.Close()
 	for _, id := range ids {
 		x, _ := loadUser(id)
-		out = append(out, x)
+		if x == nil {
+			continue
+		}
+		row := userRow{User: x}
+		db.QueryRow(`SELECT email,phone,photo_v FROM users WHERE id=?`, id).Scan(&row.Email, &row.Phone, &row.Photo)
+		out = append(out, row)
 	}
 	writeJSON(w, out)
 }
@@ -545,6 +558,7 @@ type userIn struct {
 	Salary   *int    `json:"salary"`
 	Bonus    *int    `json:"bonus"`
 	Password *string `json:"password"`
+	SeeAll   *bool   `json:"see_all"` // «Видит всех студентов»: только смотреть
 }
 
 func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
@@ -720,6 +734,9 @@ func applyUser(id int64, in *userIn, me *User) string {
 		if a == 0 {
 			db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
 		}
+	}
+	if in.SeeAll != nil {
+		db.Exec(`UPDATE users SET see_all=? WHERE id=?`, b2i(*in.SeeAll), id)
 	}
 	if in.Salary != nil && *in.Salary >= 0 {
 		db.Exec(`UPDATE users SET salary=? WHERE id=?`, *in.Salary, id)

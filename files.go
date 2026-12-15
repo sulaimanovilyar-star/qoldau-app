@@ -190,7 +190,7 @@ func hDownload(w http.ResponseWriter, r *http.Request, u *User) {
 	// документ без студента (из библиотеки) открывает только директор
 	if sid != 0 || !u.IsDirector() {
 		s, err := loadStudent(sid)
-		if err != nil || !canSee(u, s) {
+		if err != nil || !canView(u, s) {
 			fail(w, 404, "Файл не найден")
 			return
 		}

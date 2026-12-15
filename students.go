@@ -112,11 +112,32 @@ var roleFields = map[string][]string{
 	"study":  {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_arr"},
 }
 
+// seeAllFields — что видит сотрудник с «Видит всех студентов» сверх своей должности:
+// контакты, вуз, приглашение, рейс. Сумма договора, оплаты и заметки директора — только директору.
+var seeAllFields = []string{"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "city", "program", "intake", "wish", "manager", "inv_univ", "inv_no", "inv_reg", "inv_arr", "flight"}
+
+// fieldsOf — поля студента, которые сотрудник видит (менять это не разрешает)
+func fieldsOf(u *User) []string {
+	f := roleFields[u.Role]
+	if !u.SeeAll {
+		return f
+	}
+	have := map[string]bool{}
+	out := []string{}
+	for _, x := range append(append([]string{}, f...), seeAllFields...) {
+		if !have[x] {
+			have[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func visibleFields(u *User) []string {
 	if u.IsDirector() {
 		return []string{"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "city", "program", "intake", "wish", "manager", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr", "flight", "price", "dir_note"}
 	}
-	f := roleFields[u.Role]
+	f := fieldsOf(u)
 	if f == nil {
 		return []string{}
 	}
@@ -128,7 +149,7 @@ func redact(u *User, s *Student) {
 		return
 	}
 	ok := map[string]bool{}
-	for _, f := range roleFields[u.Role] {
+	for _, f := range fieldsOf(u) {
 		ok[f] = true
 	}
 	clr := func(f string, p *string) {
@@ -295,6 +316,12 @@ func canSee(u *User, s *Student) bool {
 	return n > 0
 }
 
+// canView — можно открыть карточку и документы: свои студенты, а у кого директор включил
+// «Видит всех студентов» — любой не архивный. Менять можно только по canSee / canAct.
+func canView(u *User, s *Student) bool {
+	return canSee(u, s) || (u.SeeAll && !s.Archived)
+}
+
 func canAct(u *User, s *Student) bool {
 	return u.IsDirector() || (eqID(s.OwnerID, u.ID) && !s.Archived)
 }
@@ -435,6 +462,8 @@ func hStudents(w http.ResponseWriter, r *http.Request, u *User) {
 		rows, err = db.Query(`SELECT ` + studentCols + ` FROM students WHERE archived=1 ORDER BY updated_at DESC`)
 	case u.IsDirector() && scope != "mine":
 		rows, err = db.Query(`SELECT ` + studentCols + ` FROM students WHERE archived=0 ORDER BY id DESC`)
+	case u.SeeAll && scope == "all": // директор разрешил смотреть всех
+		rows, err = db.Query(`SELECT ` + studentCols + ` FROM students WHERE archived=0 ORDER BY id DESC`)
 	case scope == "collected":
 		rows, err = db.Query(`SELECT `+studentCols+` FROM students WHERE collector_id=? AND NOT (stage=0 AND owner_id=?) ORDER BY updated_at DESC`, u.ID, u.ID)
 	default:
@@ -483,10 +512,12 @@ type DocRow struct {
 }
 
 func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
-	s := studentFor(w, r, u)
-	if s == nil {
+	s, err := loadStudent(pathID(r))
+	if err != nil || !canView(u, s) {
+		fail(w, 404, "Студент не найден")
 		return
 	}
+	viewOnly := !canSee(u, s)
 	lb := labels()
 	docs := []DocRow{}
 	rows, _ := db.Query(`SELECT id,slot,version,orig_name,size,mime,uploaded_by,uploaded_at,src_by FROM docs WHERE student_id=? ORDER BY slot, version DESC`, s.ID)
@@ -552,6 +583,7 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		"return_to":  userLabel(retTo),
 		"required":   requiredSlots(s, s.Stage),
 		"fields":     visibleFields(u),
+		"view_only":  viewOnly, // чужой студент: только смотреть
 	}
 	if u.IsDirector() {
 		out["deals"] = studentDeals(s.ID)

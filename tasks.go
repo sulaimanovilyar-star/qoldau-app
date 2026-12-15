@@ -141,7 +141,7 @@ func loadTasks(u *User, where string, args ...any) ([]*Task, error) {
 			if u.IsDirector() {
 				ok = true
 			} else if s, err := loadStudent(x.id); err == nil {
-				ok = canSee(u, s)
+				ok = canView(u, s)
 			}
 			seen[x.id] = ok
 		}

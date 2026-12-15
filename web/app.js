@@ -224,6 +224,11 @@ function renderSetup(st) {
 
 // ---------- каркас ----------
 function navItems() {
+  const n = navItems0();
+  if (S.me.see_all && !fullRole(S.me.role) && !n.some(x => x[0] === 'all')) n.splice(n.findIndex(x => x[0] === 'mine') + 1 || 1, 0, ['all', 'Все студенты']);
+  return n;
+}
+function navItems0() {
   const r = S.me.role;
   // WhatsApp и браузер есть только в программе для Windows; директору под учёткой сотрудника они не открываются
   const web = hasWeb() && !S.me.as_by ? Object.entries(WEBV) : [];
@@ -366,17 +371,68 @@ function hello() {
 const todayLong = () => longDate(new Date());
 // цветные аватарки: у каждого человека свой цвет (по буквам), во всех разделах одинаковый
 const AVA_HUES = [217, 262, 330, 14, 152, 188, 38, 292, 352, 199, 100, 245];
+// фото сотрудника из «Моего профиля» (profile.go); адрес меняется вместе с фото
+const photoOf = id => { const u = id && S.meta && (S.meta.users || []).find(x => x.id === +id); return u && u.photo ? `/api/users/${u.id}/photo?v=${u.photo}` : ''; };
 function paintAvatars(root) {
   const els = root.matches && root.matches('.av,.ava,.fe-ava') ? [root] : [];
   els.push(...root.querySelectorAll('.av,.ava,.fe-ava'));
   for (const el of els) {
+    const ph = photoOf(el.dataset.uid || el.dataset.prof); // аватарка с data-uid (или профиль в Ленте) — фото вместо букв
+    if (ph) { if (el.dataset.ph !== ph) { el.dataset.ph = ph; el.classList.remove('hue'); el.classList.add('pic'); el.style.backgroundImage = `url("${ph}")`; } continue; }
     if (el.dataset.h || el.classList.contains('ev') || el.querySelector('svg,img')) continue;
     const s = (el.dataset.name || el.textContent || '').trim(); if (!s) continue;
     let h = 7; for (const ch of s) h = (h * 31 + ch.codePointAt(0)) >>> 0;
     el.dataset.h = 1; el.classList.add('hue'); el.style.setProperty('--ah', AVA_HUES[h % AVA_HUES.length]);
   }
 }
-new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) paintAvatars(n); }).observe(document.documentElement, { childList: true, subtree: true });
+// крупные цифры (суммы в плитках и «Сводке») сами уменьшаются, если не влезают в рамку: 65 000 000 ₸ на планшете и телефоне тоже
+const FIT_SEL = '.tile b, .rp-big';
+function fitNums(root) {
+  const els = root.matches && root.matches(FIT_SEL) ? [root] : [];
+  els.push(...(root.querySelectorAll ? root : document).querySelectorAll(FIT_SEL));
+  for (const el of els) {
+    if (el.dataset.fs0 == null) el.dataset.fs0 = el.style.fontSize || '';
+    el.style.fontSize = el.dataset.fs0;
+    if (!el.clientWidth) continue; // ещё не видно (скрытая вкладка, окно не открыто)
+    let fs = parseFloat(getComputedStyle(el).fontSize), n = 0;
+    while (el.scrollWidth > el.clientWidth + 1 && fs > 12 && n++ < 30) { fs -= 1; el.style.fontSize = fs + 'px'; }
+  }
+}
+let fitQ = null;
+const fitSoon = root => { if (fitQ) { fitQ.add(root); return; } fitQ = new Set([root]); requestAnimationFrame(() => { const q = fitQ; fitQ = null; for (const r of q) if (r.isConnected) fitNums(r); }); };
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { paintAvatars(n); if (n.matches(FIT_SEL) || n.querySelector(FIT_SEL)) fitSoon(n); } }).observe(document.documentElement, { childList: true, subtree: true });
+// Ctrl+V с фото (скопированным снимком экрана или картинкой): кладём его в ближайшую кнопку «Фото / файл»
+// того же блока — Лента, Сообщения, чеки, фото вузов и т. д. Если рядом несколько мест загрузки
+// (документы студента), не угадываем, а просим нажать нужное.
+const acceptOK = (inp, f) => {
+  const acc = (inp.accept || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  if (!acc.length) return true;
+  const ext = '.' + (f.name.split('.').pop() || '').toLowerCase(), mt = (f.type || '').toLowerCase();
+  return acc.some(a => a === ext || a === mt || (a.endsWith('/*') && mt.startsWith(a.slice(0, -1))) || (a === '.jpg' && mt === 'image/jpeg'));
+};
+document.addEventListener('paste', e => {
+  const files = [...((e.clipboardData && e.clipboardData.files) || [])];
+  if (!files.length) return;
+  const n = new Date(), p2 = x => String(x).padStart(2, '0');
+  const stamp = `${n.getFullYear()}${p2(n.getMonth() + 1)}${p2(n.getDate())}-${p2(n.getHours())}${p2(n.getMinutes())}${p2(n.getSeconds())}`;
+  const fs = files.map((f, i) => /^image\.\w+$/i.test(f.name) || !f.name ? new File([f], `фото-${stamp}${i ? '-' + i : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }) : f);
+  const stop = '.modal,.panel,.fe-post,form,#main';
+  let box = e.target instanceof Element ? e.target : null;
+  if (!box || box === document.body) box = document.querySelector('.modal') || document.getElementById('main');
+  for (; box && box !== document.documentElement; box = box.parentElement) {
+    const ins = [...box.querySelectorAll('input[type=file]')].filter(i => !i.disabled && fs.every(f => acceptOK(i, f)));
+    if (ins.length > 1) { e.preventDefault(); toast('Куда вставить фото? Нажми на нужное поле загрузки и выбери файл', true); return; }
+    if (ins.length === 1) {
+      e.preventDefault();
+      const dt = new DataTransfer(); (ins[0].multiple ? fs : fs.slice(0, 1)).forEach(f => dt.items.add(f));
+      ins[0].files = dt.files; ins[0].dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    if (box.matches(stop)) return; // дальше этого блока не ищем: фото не уйдёт в чужое место
+  }
+});
+let fitT = 0;
+addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(() => fitNums(document), 150); });
 const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k] || ''}"/></svg>`;
 // красные счётчики в меню: разделы сами обновляют своё число, когда загружают данные
 S.badges = {};
@@ -422,7 +478,7 @@ function render() {
       ${isDir && S.meta.update && !as ? `<button class="btn p updpill" id="updPill" title="Вышла новая версия ${esc(S.meta.update)}">Обновить<span class="lbl"> до ${esc(S.meta.update)}</span></button>` : ''}
       ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">' + ic('bug') + '<span class="lbl"> Ошибка</span></button>'}
       <span style="position:relative">${themeButton()}</span>
-      <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
+      <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av" data-uid="${S.me.id}">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
     ${festHero()}<div class="gtabs" id="gtabs" hidden></div>
     <main class="main enter" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
@@ -433,7 +489,7 @@ function render() {
   bindSearchBox();
   drawLive();
   const back = run(async () => { const r = await api('POST', '/api/login-as/back'); S.me = null; S.view = r.back ? 'users' : ''; boot(); });
-  $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], [T('Язык') + ': ' + LANGS.find(x => x[0] === LANG)[1], langDialog], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [['Мой профиль', () => { S.view = 'profile'; render(); }], ...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], [T('Язык') + ': ' + LANGS.find(x => x[0] === LANG)[1], langDialog], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#asBack')) $('#asBack').onclick = back;
   if ($('#liveBtn')) $('#liveBtn').onclick = () => { S.view = 'mytime'; render(); };
   if ($('#endBtn')) $('#endBtn').onclick = endWorkDialog;
@@ -1241,7 +1297,7 @@ function drawCard() {
     : `<div class="panel grid2">${[['phone', 'Телефон студента', s.phone], ['mother_phone', 'Мама', s.mother_name + (s.mother_phone ? ', ' + s.mother_phone : '')], ['father_phone', 'Отец', s.father_name + (s.father_phone ? ', ' + s.father_phone : '')], ['university', 'Вуз (пожелание)', s.university], ['wish', 'Пожелание', s.wish], ['manager', 'Продажник', s.manager]].filter(([k]) => (d.fields || []).includes(k)).map(([, a, b]) => `<div><span class="sub">${a}</span><br>${esc(b || '—')}</div>`).join('') || '<p class="sub">Данные студента тебе не видны</p>'}</div>`]);
   if (hasInv && !(asOwner && stage === 1)) tabs.push(['inv', 'Приглашение', invView(s)]);
   tabs.push(['docs', 'Документы', `<div class="panel">${docBlock(d, allKeys, false) || '<p class="sub">Документов пока нет</p>'}</div>`]);
-  tabs.push(['notes', `Комментарии${d.comments.length ? ` <span class="tn">${d.comments.length}</span>` : ''}`, `<form id="cmF" style="margin:6px 0 12px"><textarea name="t" placeholder="Что сделано по студенту, что дальше: увидят коллеги"></textarea><button class="btn" style="margin-top:6px">Отправить</button></form>
+  tabs.push(['notes', `Комментарии${d.comments.length ? ` <span class="tn">${d.comments.length}</span>` : ''}`, `${d.view_only ? '' : `<form id="cmF" style="margin:6px 0 12px"><textarea name="t" placeholder="Что сделано по студенту, что дальше: увидят коллеги"></textarea><button class="btn" style="margin-top:6px">Отправить</button></form>`}
     ${d.comments.map(c => `<div class="cm"><span class="sub">${esc(c.who)} · ${fdt(c.at)}</span><p>${esc(c.text)}</p></div>`).join('') || '<p class="sub">Пока нет комментариев</p>'}`]);
   if (isDir && d.deals) tabs.push(['money', `Договор и оплаты${d.deals.length ? ` <span class="tn">${d.deals.length}</span>` : ''}`, `<div class="panel"><div class="row"><b>Сделки клиента</b><button class="btn sm" id="dNew" style="margin-left:auto">+ Сделка</button></div>
     ${d.deals.length ? `<table style="margin-top:8px"><tr><th>Дата</th><th>Программа</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th></tr>
@@ -1257,7 +1313,7 @@ function drawCard() {
   const path = isDir && !s.archived ? `<b>Путь студента</b><div class="path">${S.meta.stages.map((t, i) => `<div class="${i < stage ? 'd' : i === stage ? 'c' : 'f'}"><span>${i < stage ? '✓ ' : ''}${esc(t)}</span><span>${i === stage ? since(s.days) : ''}</span></div>`).join('')}</div>` : '';
   const html = `<div class="ctb" id="ctb"><div class="t"><span class="ico"></span>Карточка студента — ${esc(s.name)}</div><button id="closeCard" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></div>
     <div class="cbody"><div class="info"><h1>${esc(s.name)}</h1>
-      <div class="row" style="margin-top:6px">${s.archived ? '<span class="tag">в архиве</span>' : ''}${!s.archived && (isDir || s.owner_id === me.id) ? `<span class="tag">${isDir ? 'на этапе' : 'у тебя'} ${since(s.days)}</span>` : ''}${s.owner_id === me.id || isDir ? dlTag(s) : ''}${s.ret_pending ? '<span class="tag warn">ждёт ответа на возврат</span>' : ''}</div>
+      <div class="row" style="margin-top:6px">${d.view_only ? '<span class="tag">только смотреть</span>' : ''}${s.archived ? '<span class="tag">в архиве</span>' : ''}${!s.archived && (isDir || s.owner_id === me.id) ? `<span class="tag">${isDir ? 'на этапе' : 'у тебя'} ${since(s.days)}</span>` : ''}${s.owner_id === me.id || isDir ? dlTag(s) : ''}${s.ret_pending ? '<span class="tag warn">ждёт ответа на возврат</span>' : ''}</div>
       <dl>${info.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${path}</div>
     <div class="cright"><div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="pane">${tabs.map(([k, , body]) => `<div class="tp" data-tp="${k}" ${S.tab === k ? '' : 'hidden'}>${body}</div>`).join('')}</div></div></div>`;
@@ -1380,21 +1436,23 @@ async function saveInv(dr, quiet) {
 
 // ---------- директор: студенты ----------
 async function viewAll() {
-  const list = await api('GET', '/api/students');
+  const isDir = fullRole(S.me.role);
+  const list = await api('GET', isDir ? '/api/students' : '/api/students?scope=all'); // сотруднику — по разрешению директора, только смотреть
   const draw = () => {
     let L = applyFilters(list);
     if (S.ownerFlt) L = L.filter(s => String(s.owner_id) === S.ownerFlt);
     L.sort((a, b) => urgency(a) - urgency(b) || b.id - a.id);
     const users = S.meta.users.filter(u => !fullRole(u.role));
     $('#main').innerHTML = `<div class="bar"><div><h1>Цепочка: у кого сейчас каждый студент</h1><p class="sub">${L.length} студентов · ${L.filter(fltFn.bad).length} с просроченным сроком</p></div>
-      <div class="row"><button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button><select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
-      <p class="sub" style="margin:-4px 0 10px">${matchMedia('(pointer:coarse)').matches ? 'Нажми на карточку, чтобы открыть её и перевести на другой этап.' : 'Нажми на карточку, чтобы открыть, или перетащи её мышкой на другой этап.'}</p>
-      <div class="kb">${S.meta.stages.map((t, i) => { const C = L.filter(s => s.stage === i); return `<div class="col" data-col="${i}"><h3><span>${t}<small>${users.some(u => u.role === S.meta.stageRole[i] && u.active) ? '' : '<span style="color:var(--bad)">нет сотрудника на этой должности</span>'}</small></span><span>${C.length}</span></h3>
+      <div class="row">${isDir ? '<button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button>' : ''}<select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
+      <p class="sub" style="margin:-4px 0 10px">${!isDir ? 'Нажми на карточку, чтобы посмотреть. Здесь можно только смотреть — своих студентов меняй в «Мои студенты».' : matchMedia('(pointer:coarse)').matches ? 'Нажми на карточку, чтобы открыть её и перевести на другой этап.' : 'Нажми на карточку, чтобы открыть, или перетащи её мышкой на другой этап.'}</p>
+      <div class="kb">${S.meta.stages.map((t, i) => { const C = L.filter(s => s.stage === i); return `<div class="col" data-col="${i}"><h3><span>${t}<small>${!isDir || users.some(u => u.role === S.meta.stageRole[i] && u.active) ? '' : '<span style="color:var(--bad)">нет сотрудника на этой должности</span>'}</small></span><span>${C.length}</span></h3>
         ${C.map(s => studentCard(s, { owner: true, stageText: `${i === 4 ? 'учится' : 'на этапе'} ${since(s.days)}` })).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`;
     bindFilters(draw); bindOpen();
+    $('#ownF').onchange = e => { S.ownerFlt = e.target.value; draw(); };
+    if (!isDir) return;
     $('#addSt').onclick = () => addStudentForm();
     $('#impBtn').onclick = () => importDialog();
-    $('#ownF').onchange = e => { S.ownerFlt = e.target.value; draw(); };
     // перетаскивание карточки на другой этап (с подтверждением)
     $$('.kb .card[data-open]').forEach(c => {
       c.draggable = true;
@@ -1999,7 +2057,7 @@ async function viewAdvances() {
       <td>${e.blocked ? `<span class="tag bad">закрыт</span>${e.reason ? `<br><span class="sub">${esc(e.reason)}</span>` : ''}` : '<span class="tag ok">можно</span>'}</td>
       <td class="n"><button class="btn sm" data-avb="${e.id}" data-on="${e.blocked ? 0 : 1}">${e.blocked ? 'Открыть' : 'Закрыть аванс'}</button></td></tr>`).join('') || '<tr><td colspan="6" class="sub">Сотрудников нет</td></tr>'}</table></div>`;
   $('#main').innerHTML = `<div class="bar"><div><h1>Аванс сотрудников</h1></div>
-    <div class="row"><button class="btn" id="avImp">Перенести из Бугмашины</button></div></div>
+    </div>
     <div class="tiles">${tile(n('pending') ? 'warn' : '', 'Ждут решения', money(t.pending), `${n('pending')} ${plural(n('pending'), 'заявка', 'заявки', 'заявок')}`)}
       ${tile('', 'Одобрено, не выплачено', money(t.approved), `${n('approved')} ${plural(n('approved'), 'заявка', 'заявки', 'заявок')}`)}
       ${tile('ok', `Выплачено за неделю ${weekLabel(d.week)}`, money(t.paid_week), `${n('paid_week')} ${plural(n('paid_week'), 'выплата', 'выплаты', 'выплат')}`)}
@@ -2007,7 +2065,7 @@ async function viewAdvances() {
     <div class="tabs" style="margin:12px 0 0;padding:0"><button data-avt="req" class="${F.tab === 'req' ? 'on' : ''}">Заявки</button><button data-avt="rules" class="${F.tab === 'rules' ? 'on' : ''}">Правила и сотрудники</button></div>
     ${F.tab === 'req' ? req : rules}`;
   $$('[data-avt]').forEach(b => b.onclick = () => { F.tab = b.dataset.avt; viewAdvances(); });
-  $('#avImp').onclick = importAdvancesDialog;
+  if ($('#avImp')) $('#avImp').onclick = importAdvancesDialog;
   const fl = $('#avFl');
   if (fl) {
     $$('select', fl).forEach(s => s.onchange = () => { F[s.name] = s.value; viewAdvances(); });
@@ -2162,9 +2220,9 @@ async function viewUsers() {
     <div class="bar"><div><h1>Сотрудники</h1></div><div class="row"><button class="btn" id="uBm">Учётки из Бугмашины</button><button class="btn p" id="uNew">+ Добавить сотрудника</button></div></div>
     ${list.length > 8 ? '<input type="search" id="uQ" class="uq" placeholder="Найти сотрудника: имя или логин">' : ''}
     <div class="ulist">${uGroups.map(([t, us]) => `<h3 class="ugrp">${esc(t)} <span class="sub">${us.length}</span></h3>${us.map(u => `<button class="urow" data-uc="${u.id}" data-uq="${esc((u.name + ' ' + u.login).toLowerCase())}">
-        <span class="ava">${esc(initials(u.name))}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span></span>
+        <span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span></span>
         <span class="usal">${fullRole(u.role) ? '' : `${money(u.salary)}${u.bonus ? `<span class="sub">+ премия ${money(u.bonus)}</span>` : ''}`}</span>
-        ${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
+        ${u.see_all ? '<span class="tag">видит всех</span>' : ''}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
   // «Войти как сотрудник»: без пароля; сотруднику приходит сообщение, вход пишется в журнал
   const asU = u => { modal(`<h2>Войти как ${esc(u.name)}?</h2>
     <p>Ты увидишь программу так, как видит её сотрудник. Пароль не нужен и нигде не показывается.</p>
@@ -2179,14 +2237,19 @@ async function viewUsers() {
     <label class="f">Должность${roleSel(u.role || 'docs')}</label>
     <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f">Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
     ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f">Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label>`}
+    <label class="chk" data-seeall><input type="checkbox" name="see_all" ${u.see_all ? 'checked' : ''}> Видит всех студентов (только смотреть: карточки и документы; менять может только своих)</label>
     <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
-  const read = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value });
+  const read = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.see_all.checked });
+  // галочка «Видит всех» нужна только сотрудникам: директор и так видит всё
+  const seeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => { $('[data-seeall]', f).hidden = fullRole(f.role.value); }; f.role.addEventListener('change', upd); upd(); };
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };
   $('#uBm').onclick = run(bmUsersDialog);
   $('#uNew').onclick = () => modal('<h2>Новый сотрудник</h2>' + form(), (el, close) => {
+    seeAllShow(el);
     $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...read(e.target), password: e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
   });
   const editU = u => { modal('<h2>Изменить сотрудника</h2>' + form(u), (el, close) => {
+    seeAllShow(el);
     $('#uf', el).onsubmit = run(async e => { e.preventDefault(); const o = read(e.target); if (u.id !== S.me.id) o.active = e.target.active.checked; else if (o.role === u.role) delete o.role;
       if (u.id === S.me.id && o.role && !confirm(`Сменить себе должность на «${S.meta.roles[o.role]}»?${o.role === 'admin' ? ' Учётки директора после этого сможет менять только директор.' : ''}`)) return;
       await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await refresh('Сохранено'); });
@@ -2219,8 +2282,8 @@ async function viewUsers() {
       ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Войти как этот сотрудник', '', asU]] : []),
       ...(!fullRole(u.role) ? [['Новый чат ChatGPT', '', gptU]] : []),
       ...(u.role === 'director' || u.id === S.me.id ? [] : [['Удалить учётку', 'bad', delU]])];
-    modal(`<div class="ucard-h"><span class="ava big">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>
-      <div class="rp-rows" style="margin:12px 0">${[['Логин', esc(u.login)], ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ['Премия в месяц', money(u.bonus)]]),
+    modal(`<div class="ucard-h"><span class="ava big" data-uid="${u.id}">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>
+      <div class="rp-rows" style="margin:12px 0">${[['Логин', esc(u.login)], ...(u.email ? [['Почта', esc(u.email)]] : []), ...(u.phone ? [['Телефон', esc(u.phone)]] : []), ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ['Премия в месяц', money(u.bonus)]]),
         ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>']].map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
       ${locked(u) ? '<p class="sub">Эту учётку меняет только директор.</p>' : ''}
       <div class="ucard-acts">${acts.map(([t, c], i) => `<button class="btn ${c}" data-ua="${i}">${t}</button>`).join('')}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
@@ -2245,6 +2308,44 @@ function updatePanel(u) {
     ${u.check_error ? `<div class="banner warn" style="margin-top:10px">Не получилось проверить: ${esc(u.check_error)}</div>` : ''}
     <label class="chk upd-auto"><input type="checkbox" id="updAuto" ${u.auto ? 'checked' : ''}> Обновлять само каждую ночь в 00:00</label>
     ${u.done ? `<p class="sub" style="margin:6px 0 0">Последнее: ${esc(u.done)}</p>` : ''}</div>`;
+}
+
+// ---------- «Мой профиль»: фото, почта, телефон (profile.go) ----------
+// фото: середина снимка квадратом 256×256 JPEG — маленькое, быстро грузится на всех аватарках
+async function photoSquare(file) {
+  const img = await createImageBitmap(file);
+  const n = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 256);
+  x.drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, 256, 256);
+  return c.toDataURL('image/jpeg', 0.88);
+}
+async function viewProfile() {
+  const p = await api('GET', '/api/me/profile');
+  const meta = async msg => { S.meta = await api('GET', '/api/meta'); if (msg) toast(msg); render(); };
+  $('#main').innerHTML = `<h1>Мой профиль</h1>
+    <div class="panel prof"><div class="prof-h"><span class="ava prof-ava" data-uid="${p.id}">${esc(initials(p.name))}</span>
+      <div class="prof-who"><h2>${esc(p.name)}</h2><p class="sub">${esc(S.meta.roles[p.role] || p.role)} · логин ${esc(p.login)}</p>
+        <div class="row"><label class="btn upl">${ic('image')} ${p.photo ? 'Поменять фото' : 'Поставить фото'}<input type="file" id="prPhoto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label>${p.photo ? '<button class="btn" id="prDel">Убрать фото</button>' : ''}</div></div></div>
+      <form id="prF" class="prof-f">
+        <label class="f">Почта<input name="email" type="email" maxlength="100" value="${esc(p.email)}" placeholder="name@gmail.com" autocomplete="email"></label>
+        <label class="f">Телефон<input name="phone" type="tel" maxlength="25" value="${esc(p.phone)}" placeholder="+7 701 123 45 67" autocomplete="tel"></label>
+        <p class="sub">Почту и телефон видишь ты и директор. Фото видят все коллеги. Можно вставить снимок через Ctrl+V.</p>
+        <div class="row"><button class="btn p">Сохранить</button></div></form></div>
+    <div class="panel"><h3>Язык</h3>${langButtons()}</div>
+    <div class="panel"><h3>Вход</h3><div class="row"><button class="btn" id="prPass">Сменить пароль</button>${fullRole(S.me.role) && !S.me.as_by ? '<button class="btn" id="prLogin">Сменить логин</button>' : ''}</div></div>`;
+  $('#prPhoto').onchange = run(async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) throw new Error('Это не фото. Подойдёт JPG или PNG');
+    await api('POST', '/api/me/photo', { image: await photoSquare(f) }); await meta('Фото поставлено');
+  });
+  if ($('#prDel')) $('#prDel').onclick = run(async () => { await api('DELETE', '/api/me/photo'); await meta('Фото убрано'); });
+  $('#prF').onsubmit = run(async e => {
+    e.preventDefault(); const fd = new FormData(e.target);
+    await api('POST', '/api/me/profile', { email: fd.get('email'), phone: fd.get('phone') }); toast('Сохранено');
+  });
+  $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
+  $('#prPass').onclick = changePassword;
+  if ($('#prLogin')) $('#prLogin').onclick = changeLogin;
 }
 
 // выбор языка: русский, қазақша, English, 中文 (web/i18n.js); хранится на этом компьютере
@@ -2346,16 +2447,18 @@ const methodName = m => (PAY_METHODS.find(([k]) => k === m) || [, m || ''])[1];
 const PROGRAMS = ['1', '4+1', '4+6', '6+6', 'Бакалавриат'];
 const SALES_SHOW = [['main', 'Обычные'], ['archive', 'Старые 4+6 и 6+6'], ['refunds', 'Возвраты'], ['all', 'Все вместе']];
 const debtText = deals => { if (!deals || !deals.length) return ''; const n = deals.reduce((a, x) => a + x.left, 0); return n ? money(n) : 'нет'; };
+// одно и то же ФИО (без учёта регистра и лишних пробелов): клиент в договоре — это и есть студент
+const sameName = (a, b) => String(a || '').trim().replace(/\s+/g, ' ').toLowerCase() === String(b || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const dealName = d =>esc(d.client || 'без клиента') + (d.contract_no ? ` <span class="sub">№${esc(d.contract_no)}</span>` : '');
 
 async function viewSales() {
   const F = salesF();
   if (F.mode === 'register') { F.mode = 'main'; ctrState().tab = 'reg'; S.view = 'contracts'; return render(); } // реестр переехал в «Договоры»
   const head = `<div class="bar"><div><h1>Продажи</h1></div>
-    <div class="row"><button class="btn" id="slImp">Перенести из Бугмашины</button><button class="btn p" id="slAdd">+ Сделка</button></div></div>`;
+    <div class="row"><button class="btn p" id="slAdd">+ Сделка</button></div></div>`;
   const bindHead = () => {
     $('#slAdd').onclick = () => newDealDialog();
-    $('#slImp').onclick = () => importDealsDialog();
+    if ($('#slImp')) $('#slImp').onclick = () => importDealsDialog();
   };
   if (F.mode === 'due') return salesDue(head, bindHead);
   if (F.mode === 'register') return salesRegister(head, bindHead);
@@ -2388,12 +2491,12 @@ async function viewSales() {
         <p class="sub" style="flex-basis:100%;margin:0">«Обычные» — без старых 4+6 и 6+6 и без договоров, расторгнутых возвратом: их видно в «Какие сделки».</p>
       </div></form>
     <div class="tiles">${tiles}</div>${archTbl}
-    <div class="tablewrap"><table><tr><th>Дата</th><th>Клиент</th><th>Студент</th><th>Программа</th><th>Продажник</th><th class="n">Сумма договора</th><th class="n">Заплатил</th><th class="n">Должен</th><th>Оплата</th></tr>
+    <div class="tablewrap"><table><tr><th>Дата</th><th>Студент</th><th>Программа</th><th>Продажник</th><th class="n">Сумма договора</th><th class="n">Заплатил</th><th class="n">Должен</th><th>Оплата</th></tr>
     ${d.deals.map(x => `<tr data-deal="${x.id}" style="cursor:pointer"><td>${fd(x.date) || '—'}</td>
-      <td><b>${dealName(x)}</b>${x.no_commission ? ' <span class="tag">без комиссии</span>' : ''}${x.flags.length ? ` <span class="tag warn" title="${esc(x.flags.join('; '))}">проверьте данные</span>` : ''}${x.legacy_guess ? ' <span class="tag warn" title="Старая запись Бугмашины без списка оплат">старая запись</span>' : ''}</td>
-      <td>${x.student_id ? `<a href="#" data-open="${x.student_id}">${esc(x.student)}</a>${x.student_archived ? ' <span class="tag">архив</span>' : ''}` : `<button class="btn sm" data-mkstu="${x.id}" title="Завести студента на «Сбор документов»">Завести студента</button>`}</td>
+      <td><b>${dealName(x)}</b>${x.no_commission ? ' <span class="tag">без комиссии</span>' : ''}${x.flags.length ? ` <span class="tag warn" title="${esc(x.flags.join('; '))}">проверьте данные</span>` : ''}${x.legacy_guess ? ' <span class="tag warn" title="Старая запись Бугмашины без списка оплат">старая запись</span>' : ''}
+      <div style="margin-top:4px">${x.student_id ? `<a href="#" class="btn sm" data-open="${x.student_id}">${sameName(x.student, x.client) ? 'Карточка студента' : esc(x.student)}</a>${x.student_archived ? ' <span class="tag">архив</span>' : ''}` : `<button class="btn sm" data-mkstu="${x.id}" title="Завести студента на «Сбор документов»">Завести студента</button>`}</div></td>
       <td>${esc(x.program || '—')}</td><td>${esc(x.manager || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
-      <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}${x.amount > 0 && x.paid > 0 && x.paid < x.amount ? `<br><span class="sub">${Math.round(x.paid * 100 / x.amount)}%</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="9" class="sub">${d.counts.all ? 'Ничего не найдено. Измени фильтр или выбери «все месяцы».' : 'Сделок пока нет. Нажми «+ Сделка» или «Перенести из Бугмашины».'}</td></tr>`}</table></div>`;
+      <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}${x.amount > 0 && x.paid > 0 && x.paid < x.amount ? `<br><span class="sub">${Math.round(x.paid * 100 / x.amount)}%</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="8" class="sub">${d.counts.all ? 'Ничего не найдено. Измени фильтр или выбери «все месяцы».' : 'Сделок пока нет. Нажми «+ Сделка» или «Перенести из Бугмашины».'}</td></tr>`}</table></div>`;
   bindHead();
   const apply = () => { const f = new FormData($('#slF')); ['q', 'status', 'manager', 'commission', 'link'].forEach(k => F[k] = f.get(k) || ''); viewSales(); };
   $('#slMode').onchange = e => { F.mode = e.target.value; F.status = ''; viewSales(); };
@@ -2420,10 +2523,10 @@ async function salesDue(head, bindHead) {
   $('#main').innerHTML = head + `<p class="sub">Кто и когда должен заплатить по графику оплат. Когда клиент платит, программа сама закрывает самый ранний платёж.</p>
     <div class="tiles"><div class="tile ${late.length ? 'bad' : 'ok'}"><span class="sub">Не заплатили вовремя</span><b>${late.length}</b><span class="sub">${money(late.reduce((a, r) => a + r.remaining, 0))}</span></div>
       <div class="tile"><span class="sub">Ждём оплат всего</span><b>${rows.length}</b><span class="sub">${money(rows.reduce((a, r) => a + r.remaining, 0))}</span></div></div>
-    <div class="tablewrap"><table><tr><th>Когда заплатить</th><th>Клиент</th><th>Студент</th><th>Программа</th><th class="n">Сколько по графику</th><th class="n">Ещё не заплатил</th><th>Заметка</th></tr>
+    <div class="tablewrap"><table><tr><th>Когда заплатить</th><th>Студент</th><th>Программа</th><th class="n">Сколько по графику</th><th class="n">Ещё не заплатил</th><th>Заметка</th></tr>
     ${rows.map(r => `<tr data-deal="${r.deal_id}" class="${r.overdue_days ? 'badrow' : ''}" style="cursor:pointer"><td>${fd(r.due)}${r.overdue_days ? `<br><span class="tag bad">просрочка ${days(r.overdue_days)}</span>` : ''}</td>
-      <td><b>${esc(r.client)}</b>${r.contract_no ? ` <span class="sub">№${esc(r.contract_no)}</span>` : ''}</td><td>${esc(r.student || '—')}</td><td>${esc(r.program || '—')}</td>
-      <td class="n">${money(r.amount)}</td><td class="n">${money(r.remaining)}</td><td>${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="sub">Нет ожидаемых оплат. График добавляется в окне сделки.</td></tr>'}</table></div>`;
+      <td><b>${esc(r.client || r.student || '—')}</b>${r.contract_no ? ` <span class="sub">№${esc(r.contract_no)}</span>` : ''}${r.student && !sameName(r.student, r.client) ? `<br><span class="sub">${esc(r.student)}</span>` : ''}</td><td>${esc(r.program || '—')}</td>
+      <td class="n">${money(r.amount)}</td><td class="n">${money(r.remaining)}</td><td>${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Нет ожидаемых оплат. График добавляется в окне сделки.</td></tr>'}</table></div>`;
   bindHead();
   $$('[data-deal]').forEach(r => r.onclick = () => dealDialog(+r.dataset.deal, viewSales));
 }
@@ -2634,7 +2737,7 @@ async function viewExpenses() {
   const groups = d.by_group.map(g => `<div class="exg" data-grp="${esc(g.group)}" title="Показать только «${esc(g.group)}»"><span>${esc(g.group)}</span><span class="exbar"><i style="width:${Math.max(g.pct, 1)}%"></i></span><b>${money(g.sum)}</b><span class="sub">${g.pct}%</span></div>`).join('');
   const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
   $('#main').innerHTML = `<div class="bar"><div><h1>Расходы</h1></div>
-    <div class="row"><button class="btn" id="exImp">Перенести из Бугмашины</button><a class="btn" href="/api/expenses?${qs}&csv=1" download>Скачать для Excel</a><button class="btn p" id="exAdd">+ Расход</button></div></div>
+    <div class="row"><a class="btn" href="/api/expenses?${qs}&csv=1" download>Скачать для Excel</a><button class="btn p" id="exAdd">+ Расход</button></div></div>
     <div class="tabs" style="margin-bottom:12px;padding:0">${EXP_TABS.map(([k, t]) => `<button data-em="${k}" class="${F.mode === k && !F.nodate ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${F.mode === 'month' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><button class="btn" id="exPrev" aria-label="Прошлый месяц" style="font-size:18px;line-height:1;padding:5px 13px">‹</button><input type="month" id="exMonth" value="${esc(F.month)}" style="width:170px"><button class="btn" id="exNext" style="font-size:18px;line-height:1;padding:5px 13px" aria-label="Следующий месяц">›</button></div>` : ''}
     ${F.mode === 'range' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><label class="row sub" style="gap:4px">с <input type="date" id="exFrom" value="${esc(F.from)}"></label><label class="row sub" style="gap:4px">по <input type="date" id="exTo" value="${esc(F.to)}"></label></div>` : ''}
@@ -2678,7 +2781,7 @@ async function viewExpenses() {
   if ($('#exGrpAll')) $('#exGrpAll').onclick = () => go({ group: '' });
   if ($('#exReset')) $('#exReset').onclick = () => go({ q: '', group: '', dept: '', min: '', max: '', nodate: '' });
   $('#exAdd').onclick = () => expenseDialog(null, d);
-  $('#exImp').onclick = () => importExpensesDialog();
+  if ($('#exImp')) $('#exImp').onclick = () => importExpensesDialog();
   $$('[data-exp]').forEach(r => r.onclick = () => expenseDialog(d.rows.find(x => x.id === +r.dataset.exp), d));
 }
 
@@ -2795,7 +2898,7 @@ async function viewAdmissions() {
         <td>${r.kind === 'student' ? `<div class="row" style="gap:6px">${docBar(r)}</div>` : ''}</td><td>${esc(r.owner || '—')}</td><td class="n ${r.stale ? 'warnt' : ''}">${r.days}</td></tr>`).join('') || '<tr><td colspan="8" class="sub">Ничего не найдено</td></tr>'}</table></div>`;
     const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
     $('#main').innerHTML = `<div class="bar"><div><h1>Поступление</h1><p class="sub">Кто куда поступает и что делать дальше</p></div>
-      <div class="row"><button class="btn" id="adImp">Перенести из Бугмашины</button><div class="seg"><button class="btn ${F.view === 'board' ? 'p' : ''}" data-av="board">Доска</button><button class="btn ${F.view === 'table' ? 'p' : ''}" data-av="table">Таблица</button></div></div></div>
+      <div class="row"><div class="seg"><button class="btn ${F.view === 'board' ? 'p' : ''}" data-av="board">Доска</button><button class="btn ${F.view === 'table' ? 'p' : ''}" data-av="table">Таблица</button></div></div></div>
       <div class="tiles">${kt('Всего студентов', k.total)}${kt('В процессе', k.active)}${kt('Зачислены', k.enrolled, 'ok', '', 'Дошли до приглашения и дальше')}${kt('Вылетели', k.departed, 'ok')}
         ${kt('Конверсия', k.rate + '%', '', '', 'Зачислены среди всех, кто начал (не в «Подготовке»)')}${kt('Отказы', k.refused, k.refused ? 'bad' : '')}${kt('Застряли', k.stale, k.stale ? 'warn' : '', 'stale', `На одном этапе больше ${d.stale_days} дней`)}${kt('Просрочен шаг', k.overdue, k.overdue ? 'bad' : '', 'overdue', 'Срок этапа прошёл')}</div>
       <div class="admsteps">${steps.map(s => `<button class="tile ${F.step === s.key ? 'on' : ''}" data-astep="${s.key}" style="border-color:${ADM_COLOR[s.key]}"><span class="sub">${esc(s.label)}</span><b>${d.counts[s.key] || 0}</b></button>`).join('')}</div>
@@ -2815,7 +2918,7 @@ async function viewAdmissions() {
     $$('[data-auni]').forEach(b => b.onclick = () => { F.uni = F.uni === b.dataset.auni ? '' : b.dataset.auni; draw(); });
     if ($('#adStepX')) $('#adStepX').onclick = () => { F.step = ''; draw(); };
     $('#adF').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); ['q', 'uni', 'intake', 'country'].forEach(k => F[k] = f.get(k) || ''); draw(); };
-    $('#adImp').onclick = () => importAdmissionsDialog();
+    if ($('#adImp')) $('#adImp').onclick = () => importAdmissionsDialog();
     $$('[data-ar]').forEach(c => c.onclick = e => {
       if (e.target.closest('button')) return;
       const [kind, id] = c.dataset.ar.split(':');
@@ -2866,7 +2969,7 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb,
+const VIEWS = { profile: viewProfile, mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();

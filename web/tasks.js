@@ -69,7 +69,7 @@ span.fe-ava{cursor:default}
 .fe-bub p{margin:2px 0 0}
 .fe-new{max-width:760px;border-radius:16px}
 .fe-newrow{display:flex;gap:10px;align-items:flex-start}
-.fe-newrow textarea{flex:1;min-height:56px;border:0;background:var(--pan);border-radius:14px;padding:10px 14px;resize:vertical}
+.fe-newrow textarea{flex:1;min-height:56px;border:1px solid var(--fld);background:var(--pan);border-radius:14px;padding:10px 14px;resize:vertical}
 .fe-newbar{margin-top:10px;align-items:center}
 @media (max-width:600px){.fe-act span{display:none}.fe-act{padding:9px 6px}}
 .fe-head .t{flex:1;min-width:0}
@@ -119,7 +119,7 @@ span.fe-ava{cursor:default}
 .ms-day{align-self:center;font-size:12px;color:var(--mut);padding:4px 0}
 .ms-form{border-top:1px solid var(--line);padding:8px}
 .ms-form .row{align-items:flex-end;flex-wrap:nowrap}
-.ms-form textarea{resize:none;height:46px;min-height:46px;flex:1;border:0;background:var(--pan);border-radius:22px;padding:12px 16px}
+.ms-form textarea{resize:none;height:46px;min-height:46px;flex:1;border:1px solid var(--fld);background:var(--pan);border-radius:22px;padding:12px 16px}
 .ms-form .row{align-items:center;gap:8px}
 .ms-ic{width:44px;height:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;font-size:20px;background:var(--pan);cursor:pointer}
 .ms-ic:hover{background:var(--line)}
@@ -651,14 +651,14 @@ const FE = { kind: 'all', rows: [], pinned: [], more: false, users: [], files: [
 // реакции на записи (как в feed.go: feedReactions); у каждого одна, повторное нажатие убирает
 const FE_REACTS = ['❤️', '😂', '😮', '😢', '🔥', '👏']; // 👍 и 👎 — отдельные кнопки под записью
 const feUser = id => FE.users.find(u => u.id === id);
-const feAva = (name, id, cls = '') => id ? `<button class="fe-ava ${cls}" data-prof="${id}" title="Профиль: ${esc(name)}">${esc(initials(name))}</button>` : `<span class="fe-ava ${cls}">${esc(initials(name))}</span>`;
+const feAva = (name, id, cls = '') => id ? `<button class="fe-ava ${cls}" data-prof="${id}" title="Профиль: ${esc(name)}">${esc(initials(name))}</button>` : `<span class="fe-ava ${cls}"${name === S.me.name ? ` data-uid="${S.me.id}"` : ''}>${esc(initials(name))}</span>`; // своя аватарка — с фото из профиля
 const feWho = (name, id) => id ? `<a href="#" class="fe-name" data-prof="${id}">${esc(name)}</a>` : `<b>${esc(name)}</b>`;
 const feRole = id => { const u = id && feUser(id); return u && S.meta.roles[u.role] ? S.meta.roles[u.role] : ''; };
 // профиль коллеги: имя, должность, написать, дать задачу
 function feProfile(id) {
   const u = feUser(id); if (!u) return;
   const nm = u.name || u.label;
-  modal(`<div class="ucard-h"><span class="ava big">${esc(initials(nm))}</span><div><h2 style="margin:0">${esc(nm)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || '')}</p></div></div>
+  modal(`<div class="ucard-h"><span class="ava big" data-uid="${id}">${esc(initials(nm))}</span><div><h2 style="margin:0">${esc(nm)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || '')}</p></div></div>
     <div class="ucard-acts" style="margin-top:16px">${u.me ? '<p class="sub">Это ты.</p>' : '<button class="btn p" id="pfMsg">Написать сообщение</button><button class="btn" id="pfTask">Дать задачу</button>'}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
     if ($('#pfMsg', el)) $('#pfMsg', el).onclick = () => { close(); msOpen(u.id); };
     if ($('#pfTask', el)) $('#pfTask', el).onclick = run(async () => { close(); await tkForm({ assignee: u.id, after: () => toast('Задача отправлена') }); });
@@ -855,7 +855,7 @@ function msSide() {
   const q = MS.q.trim().toLowerCase();
   const cs = L.contacts.filter(c => !q || (c.label + ' ' + (c.name || '')).toLowerCase().includes(q))
     .sort((a, b) => (b.unread > 0) - (a.unread > 0) || (b.last_at || '').localeCompare(a.last_at || '') || a.label.localeCompare(b.label, 'ru'));
-  const it = (key, av, title, sub, unread) => `<button class="ms-it ${String(MS.sel) === String(key) ? 'on' : ''}" data-sel="${esc(key)}"><span class="av">${av}</span><span class="t"><b class="${unread ? 'u' : ''}">${title}</b><span>${sub || '&nbsp;'}</span></span>${unread ? `<span class="cnt">${unread}</span>` : ''}</button>`;
+  const it = (key, av, title, sub, unread) => `<button class="ms-it ${String(MS.sel) === String(key) ? 'on' : ''}" data-sel="${esc(key)}"><span class="av"${/^\d+$/.test(String(key)) ? ` data-uid="${key}"` : ''}>${av}</span><span class="t"><b class="${unread ? 'u' : ''}">${title}</b><span>${sub || '&nbsp;'}</span></span>${unread ? `<span class="cnt">${unread}</span>` : ''}</button>`;
   el.innerHTML = it('all', ic('comment'), 'Общий чат', esc(L.all.last_text || 'Пишут все сотрудники'), L.all.unread)
     + `<div class="ms-sec">Сотрудники</div>`
     + (cs.map(c => it(c.id, esc(initials(c.label)), esc(c.label) + (c.name && c.label.indexOf(c.name) < 0 ? ` <span class="sub">${esc(c.name)}</span>` : ''), esc(c.last_text), c.unread)).join('') || '<p class="sub" style="padding:8px 12px">Никого не найдено</p>')
