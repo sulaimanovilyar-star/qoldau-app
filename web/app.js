@@ -109,7 +109,11 @@ function setTheme(t) {
 }
 function bindThemeButton() {
   const b = $('#themeBtn');
-  if (b) b.onclick = () => { const cur = getTheme(); menu(b, THEMES.map(([k, t]) => [(k === cur ? '✓ ' : '') + t, () => setTheme(k)])); };
+  if (b) b.onclick = () => {
+    const cur = getTheme();
+    const fest = festDay() ? [[(festOn() ? '✓ ' : '') + 'Праздничное: 16 Желтоқсан', () => setFestOff(festOn())]] : []; // fest.js
+    menu(b, [...THEMES.map(([k, t]) => [(k === cur ? '✓ ' : '') + t, () => setTheme(k)]), ...fest]);
+  };
 }
 applyTheme(getTheme());
 
@@ -140,7 +144,7 @@ function renderLogin(msg) {
   S.me = null; webProfile(); // вышел — его WhatsApp и браузер закрываются
   document.body.classList.remove('webv');
   $('#app').innerHTML = `<div class="login"><form id="lf">
-    <img class="login-logo" src="${LOGO}" alt="Qoldau Study"><div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
+    <img class="login-logo" src="${LOGO}" alt="Qoldau Study">${typeof festLogin === "function" ? festLogin() : ""}<div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
     <label class="f">Логин<input type="text" name="login" autocomplete="username" autofocus required></label>
     <label class="f">Пароль<input type="password" name="password" autocomplete="current-password" required></label>
     <div class="${/закончил|Хорошего/.test(msg || '') ? 'okmsg' : 'err'}">${esc(msg || '')}</div>
@@ -356,9 +360,9 @@ function render() {
     <header class="top"><div class="crumb">${esc(title)}</div>${searchBox()}
     <div class="who">${isDir ? '' : `<button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить работу</button>`}`}
       ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам">🐞 Ошибка</button>'}
-      <span style="position:relative">${themeButton()}</span>
+      ${festBadge()}<span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn"><span class="av">${esc(initials(S.me.name))}</span>${esc(S.me.name)} ▾</button></span></div></header>
-    <div class="gtabs" id="gtabs" hidden></div>
+    ${festHero()}<div class="gtabs" id="gtabs" hidden></div>
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindThemeButton();

@@ -321,3 +321,39 @@ table.plain{background:none}table.plain td{padding:5px 0;border-bottom:1px dashe
 tr.total td{background:var(--pan);border-top:2px solid var(--line);font-weight:600}
 .badt{color:var(--bad)}
 .menu.emo{display:flex;gap:2px;min-width:0;padding:4px}.menu.emo button{width:auto;font-size:21px;line-height:1;padding:6px 7px}
+
+/* ---------- 16 Желтоқсан: праздничное оформление (fest.js), 15–17 декабря ---------- */
+:root.fest{color-scheme:dark;--bg:#081329;--win:#0E1D3A;--pan:#0A1832;--inp:#132748;--ink:#F3F6FB;--mut:#A8B6CD;--line:#24395E;--acc:#0B8DB5;--acct:#4CC9EC;--acch:#0FA3CF;--acc2:#11304E;--ok:#10B981;--okb:#062A1F;--warn:#F59E0B;--warnb:#2A1D05;--bad:#EF4444;--badb:#2A0F12;--okt:#04130D;--gold:#E5B64B}
+html.fest body{background:radial-gradient(1100px 520px at 75% -12%,#123266 0%,transparent 70%) fixed,var(--bg)}
+.fest .side{background:linear-gradient(180deg,#0B1A37,#081329);border-right-color:rgba(229,182,75,.28)}
+.fest .bico{box-shadow:0 0 0 2px var(--gold),0 0 14px rgba(229,182,75,.45)}
+.fest .snav button.on{background:linear-gradient(90deg,rgba(229,182,75,.18),rgba(229,182,75,.03));color:#F4D27A;box-shadow:inset 3px 0 var(--gold)}
+.fest .nhead{color:#C9A54E}
+.fest .top{background:linear-gradient(90deg,#0B1A37,#0E2347);border-bottom-color:rgba(229,182,75,.4)}
+.fest .top::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px;background:var(--fest-band) repeat-x left/12px 6px;opacity:.4;pointer-events:none}
+.fest h1{color:#F4D27A}
+.fest .tile{position:relative;border-color:#34496F;background:linear-gradient(180deg,#112449,#0D1C39);box-shadow:inset 0 1px 0 rgba(229,182,75,.3)}
+.fest .tile::after{content:"";position:absolute;right:6px;bottom:6px;width:20px;height:20px;background:var(--fest-orn) no-repeat center/contain;opacity:.45;pointer-events:none}
+.fest .panel{border-color:#2C4268;box-shadow:inset 0 2px 0 rgba(229,182,75,.2)}
+.festbadge{display:flex;align-items:center;gap:6px;padding:3px 8px 3px 4px;border:1px solid rgba(229,182,75,.55);border-radius:10px;background:linear-gradient(90deg,rgba(229,182,75,.14),rgba(0,175,202,.14));color:#F4D27A;line-height:1;white-space:nowrap}
+.festbadge b{font-size:23px;font-weight:800;color:#F4C430}
+.fb-t{display:flex;flex-direction:column;gap:3px}.fb-t i{font-style:normal;font-weight:700;font-size:12px;letter-spacing:.06em}.fb-t small{font-size:9px;letter-spacing:.08em;color:#BFD3E8}
+.fb-flag{display:block;width:40px;height:20px;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.festwrap{width:100%;max-width:1600px;margin:0 auto;padding:18px 20px 0}
+/* фото ночной Астаны с Байтереком справа (web/fest/CREDITS.txt), слева — тёмно-синий под текст */
+.festhero{position:relative;overflow:hidden;min-height:190px;display:flex;align-items:center;padding:26px 28px;border:1px solid rgba(229,182,75,.55);border-radius:14px;
+  background:linear-gradient(90deg,#0A1A3A 0,#0A1A3A calc(100% - 780px),rgba(10,26,58,.75) calc(100% - 660px),rgba(10,26,58,.1) calc(100% - 440px),rgba(10,26,58,0) calc(100% - 330px),rgba(10,26,58,.92) calc(100% - 150px)),url(fest/astana-night.jpg) right 150px top 36%/auto 240% no-repeat,#0A1A3A}
+.festhero::before,.festhero::after{content:"";position:absolute;left:0;right:0;height:10px;background:var(--fest-band) repeat-x left/20px 10px;opacity:.4;pointer-events:none}
+.festhero::before{top:3px}.festhero::after{bottom:3px;transform:scaleY(-1)}
+.fh-text{position:relative;z-index:2;max-width:min(60%,720px)}
+.fh-text h2{margin:0 0 8px;font-size:26px;line-height:1.25;font-weight:800;color:#BDEBFA;text-shadow:0 2px 10px rgba(0,0,0,.5)}
+.fh-text h2 .g{color:#F4C430}
+.fh-orn{display:inline-block;width:40px;height:20px;margin-right:10px;vertical-align:-2px;background:var(--fest-band) repeat-x center/20px 10px}
+.fh-text p{margin:0;color:#D6E3F2;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.fh-text .fh-date{margin-top:6px;color:#A8B6CD;font-size:13px}
+.fh-flag{position:absolute;right:18px;top:18px;width:104px;height:52px;border-radius:3px;transform:rotate(-3deg);box-shadow:0 4px 14px rgba(0,0,0,.55),0 0 0 1px rgba(229,182,75,.6)}
+.fh-credit{position:absolute;right:10px;bottom:12px;font-size:10px;color:rgba(255,255,255,.7);text-shadow:0 1px 3px #000}
+.festlogin{display:flex;align-items:center;justify-content:center;gap:8px;margin:-4px 0 10px;text-align:center;color:#F4D27A;font-size:14px}.festlogin img{width:36px;height:18px;border-radius:2px;flex:none}.festlogin b{color:#F4C430}
+@media (max-width:1350px){.fb-t small{display:none}}
+@media (max-width:1150px){.fb-t{display:none}}
+@media (max-width:900px){.festwrap{padding:12px 12px 0}.festhero{background:linear-gradient(90deg,rgba(10,26,58,.92),rgba(10,26,58,.7)),url(fest/astana-night.jpg) right 36%/cover no-repeat,#0A1A3A}.fh-text{max-width:100%}.fh-text h2{font-size:20px}.fh-flag{display:none}}

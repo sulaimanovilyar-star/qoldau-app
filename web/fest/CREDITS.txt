@@ -1,0 +1,10 @@
+Картинки праздничного оформления «16 Желтоқсан» (web/fest.js). Все взяты с Wikimedia Commons, свободные лицензии.
+
+astana-night.jpg — «Night at Esil District, Astana (P1190721).jpg», ночная Астана и Байтерек.
+  Автор: Matti Blume. Лицензия: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+  Источник: https://commons.wikimedia.org/wiki/File:Night_at_Esil_District,_Astana_(P1190721).jpg
+  Уменьшенная копия 1280×960, без других изменений.
+
+flag-kz.svg — «Flag of Kazakhstan.svg», Государственный флаг Республики Казахстан.
+  Автор: Shaken Niyazbekov. Общественное достояние (Public domain).
+  Источник: https://commons.wikimedia.org/wiki/File:Flag_of_Kazakhstan.svg
