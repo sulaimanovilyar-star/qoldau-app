@@ -94,18 +94,19 @@ func TestSessionTokenHashed(t *testing.T) {
 
 // Смена своего пароля закрывает вход на других устройствах; неверный старый пароль 5 раз — пауза.
 func TestPasswordChangeEndsOtherSessions(t *testing.T) {
-	dir, emp := setupTeam(t)
+	// свой пароль меняют директор и администратор (сотрудникам пароль ставит администратор — TestOnlyAdminSetsStaffPasswords)
+	dir, _ := setupTeam(t)
 	phone := newClient(t, dir.srv)
-	phone.ok("POST", "/api/login", map[string]string{"login": "udocs", "password": "passdocs"})
-	emp["docs"].ok("POST", "/api/password", map[string]string{"old": "passdocs", "new": "Novyi-parol-7"})
+	phone.ok("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"})
+	dir.ok("POST", "/api/password", map[string]string{"old": "Dir-test-2026x", "new": "Novyi-parol-7"})
 	if code, _, _ := phone.do("GET", "/api/meta", nil); code != 401 {
 		t.Fatalf("вход на другом устройстве остался после смены пароля: %d", code)
 	}
-	emp["docs"].ok("GET", "/api/meta", nil)
+	dir.ok("GET", "/api/meta", nil)
 	for i := 0; i < 5; i++ {
-		emp["docs"].no("POST", "/api/password", map[string]string{"old": "ne-tot", "new": "Esche-odin-8"})
+		dir.no("POST", "/api/password", map[string]string{"old": "ne-tot", "new": "Esche-odin-8"})
 	}
-	if e := emp["docs"].no("POST", "/api/password", map[string]string{"old": "Novyi-parol-7", "new": "Esche-odin-8"}); !strings.Contains(e, "Попробуй через") {
+	if e := dir.no("POST", "/api/password", map[string]string{"old": "Novyi-parol-7", "new": "Esche-odin-8"}); !strings.Contains(e, "Попробуй через") {
 		t.Fatalf("подбор старого пароля не остановлен: %q", e)
 	}
 }

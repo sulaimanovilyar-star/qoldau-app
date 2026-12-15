@@ -112,7 +112,7 @@ func TestDirectorChangeLogin(t *testing.T) {
 	// сотрудник свой логин не меняет
 	var aid int64
 	db.QueryRow(`SELECT id FROM users WHERE login='aigerim'`).Scan(&aid)
-	db.Exec(`UPDATE users SET role='docs', active=1 WHERE id=?`, aid)
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", aid), map[string]any{"role": "docs", "active": true, "password": "pass1234"}) // пароль ставит директор (администратора нет)
 	emp := newClient(t, srv)
 	emp.ok("POST", "/api/login", map[string]string{"login": "aigerim", "password": "pass1234"})
 	emp.no("POST", "/api/login-name", map[string]string{"login": "aigerim2", "password": "pass1234"})

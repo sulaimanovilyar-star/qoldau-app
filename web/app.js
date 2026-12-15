@@ -198,19 +198,16 @@ function renderNewPass(u) {
 function renderRegister() {
   $('#app').innerHTML = `<div class="login"><form id="rf">
     <div class="logo">Заявка на учётку</div>
-    <p class="sub">Заполни заявку: ФИО, логин и пароль. Должность и зарплату назначит директор. Войти получится, когда он одобрит заявку.</p>
+    <p class="sub">Заполни заявку: ФИО и логин. Должность, зарплату и пароль для входа назначит администратор: он скажет тебе пароль, когда одобрит заявку.</p>
     <label class="f">Фамилия, имя и отчество полностью, как в удостоверении<input type="text" name="name" required autofocus placeholder="Например: Серікова Айгерім Нұрланқызы"></label>
     <label class="f">Логин (латинские буквы и цифры, например aigerim)<input type="text" name="login" required autocomplete="username"></label>
-    <label class="f">Пароль (не короче 8 символов)<input type="password" name="p1" required minlength="8" autocomplete="new-password"></label>
-    <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="8" autocomplete="new-password"></label>
     <div class="err"></div><button class="btn p">Отправить заявку</button><button type="button" class="btn" id="toLogin">Назад ко входу</button></form></div>`;
   $('#toLogin').onclick = () => renderLogin();
   $('#rf').onsubmit = once(async e => {
     const f = new FormData(e.target);
-    if (f.get('p1') !== f.get('p2')) { $('.err').textContent = 'Пароли не совпадают'; return; }
     try {
-      await api('POST', '/api/register', { name: f.get('name'), login: f.get('login'), password: f.get('p1') });
-      $('#app').innerHTML = `<div class="login"><form><div class="logo">Заявка отправлена</div><p>Заявка ушла директору. Он назначит тебе должность и зарплату. Когда он одобрит заявку, войди с логином <b>${esc(String(f.get('login')).trim().toLowerCase())}</b> и своим паролем.</p><button type="button" class="btn p" id="toLogin">Ко входу</button></form></div>`;
+      await api('POST', '/api/register', { name: f.get('name'), login: f.get('login') });
+      $('#app').innerHTML = `<div class="login"><form><div class="logo">Заявка отправлена</div><p>Заявка ушла администратору. Он назначит тебе должность и зарплату, а когда одобрит заявку, скажет тебе пароль. Логин для входа: <b>${esc(String(f.get('login')).trim().toLowerCase())}</b>.</p><button type="button" class="btn p" id="toLogin">Ко входу</button></form></div>`;
       $('#toLogin').onclick = () => renderLogin();
     } catch (er) { const x = $('.err'); if (x) x.textContent = er.message; }
   });
@@ -552,7 +549,7 @@ function render() {
   bindSearchBox();
   drawLive();
   const back = run(async () => { const r = await api('POST', '/api/login-as/back'); S.me = null; S.view = r.back ? 'users' : ''; boot(); });
-  $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [['Мой профиль', () => { S.view = 'profile'; render(); }], ...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], [T('Язык') + ': ' + LANGS.find(x => x[0] === LANG)[1], langDialog], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [['Мой профиль', () => { S.view = 'profile'; render(); }], ...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ...(fullRole(S.me.role) ? [['Сменить пароль', changePassword]] : []), [T('Язык') + ': ' + LANGS.find(x => x[0] === LANG)[1], langDialog], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#asBack')) $('#asBack').onclick = back;
   if ($('#liveBtn')) $('#liveBtn').onclick = () => { S.view = 'mytime'; render(); };
   if ($('#endBtn')) $('#endBtn').onclick = endWorkDialog;
@@ -2283,7 +2280,7 @@ async function viewUsers() {
   const uGroups = [['Руководство', list.filter(u => u.active && fullRole(u.role)).sort(byName)],
     ...order.filter(r => !fullRole(r)).map(r => [S.meta.roles[r], list.filter(u => u.active && u.role === r).sort(byName)]),
     ['Отключены (уволены)', list.filter(u => !u.active).sort(byName)]].filter(([, us]) => us.length);
-  $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам заполнил заявку на странице входа: ФИО, логин и пароль. Проверь, что это ваш сотрудник, выбери должность, впиши оклад и премию и нажми «Одобрить». Чужую заявку — «Отказать».</p>
+  $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам заполнил заявку на странице входа: ФИО и логин. Пароль для входа ставит администратор при одобрении. Проверь, что это ваш сотрудник, выбери должность, впиши оклад и премию и нажми «Одобрить». Чужую заявку — «Отказать».</p>
       ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-end"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b><br><span class="sub">логин ${esc(u.login)} · заявка ${fdt(u.created_at)}</span></span>
         <label class="f" style="width:220px">Должность<select data-prole="${u.id}"><option value="">— выбери —</option>${roles.filter(([k]) => !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
         <label class="f" style="width:120px">Оклад, ₸<input type="number" min="0" step="1000" data-psal="${u.id}" value="280000"></label>
@@ -2294,7 +2291,7 @@ async function viewUsers() {
     <div class="ulist">${uGroups.map(([t, us]) => `<h3 class="ugrp">${esc(t)} <span class="sub">${us.length}</span></h3>${us.map(u => `<button class="urow" data-uc="${u.id}" data-uq="${esc((u.name + ' ' + u.login).toLowerCase())}">
         <span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span></span>
         <span class="usal">${fullRole(u.role) ? '' : `${money(u.salary)}${u.bonus ? `<span class="sub">+ премия ${money(u.bonus)}</span>` : ''}`}</span>
-        ${u.see_all ? '<span class="tag">видит всех</span>' : ''}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
+        ${u.active && !u.has_pass && !fullRole(u.role) ? `<span class="tag warn" title="${esc(T('Пароль сотруднику ставит администратор'))}">${T('нет пароля')}</span>` : ''}${u.see_all ? '<span class="tag">видит всех</span>' : ''}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
   // «Войти как сотрудник»: без пароля; сотруднику приходит сообщение, вход пишется в журнал
   const asU = u => { modal(`<h2>Войти как ${esc(u.name)}?</h2>
     <p>Ты увидишь программу так, как видит её сотрудник. Пароль не нужен и нигде не показывается.</p>
@@ -2308,17 +2305,22 @@ async function viewUsers() {
     <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
     <label class="f">Должность${roleSel(u.role || 'docs')}</label>
     <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f">Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
-    ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f">Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label>`}
+    ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f" data-pw>Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label><p class="sub" data-nopw hidden>Пароль сотруднику поставит администратор.</p>`}
     <label class="chk" data-seeall><input type="checkbox" name="see_all" ${u.see_all ? 'checked' : ''}> Видит всех студентов (только смотреть: карточки и документы; менять может только своих)</label>
     <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
   const read = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.see_all.checked });
   // галочка «Видит всех» нужна только сотрудникам: директор и так видит всё
-  const seeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => { $('[data-seeall]', f).hidden = fullRole(f.role.value); }; f.role.addEventListener('change', upd); upd(); };
+  const seeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => {
+    $('[data-seeall]', f).hidden = fullRole(f.role.value);
+    // пароль сотруднику ставит только администратор (директор — если администратора нет): S.meta.pass_edit
+    const pw = $('[data-pw]', f), need = S.meta.pass_edit || fullRole(f.role.value);
+    if (pw) { pw.hidden = !need; $('input', pw).required = need; $('[data-nopw]', f).hidden = need; }
+  }; f.role.addEventListener('change', upd); upd(); };
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };
   $('#uBm').onclick = run(bmUsersDialog);
   $('#uNew').onclick = () => modal('<h2>Новый сотрудник</h2>' + form(), (el, close) => {
     seeAllShow(el);
-    $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...read(e.target), password: e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
+    $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...read(e.target), password: $('[data-pw]', e.target).hidden ? '' : e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
   });
   const editU = u => { modal('<h2>Изменить сотрудника</h2>' + form(u), (el, close) => {
     seeAllShow(el);
@@ -2326,7 +2328,7 @@ async function viewUsers() {
       if (u.id === S.me.id && o.role && !confirm(`Сменить себе должность на «${S.meta.roles[o.role]}»?${o.role === 'admin' ? ' Учётки директора после этого сможет менять только директор.' : ''}`)) return;
       await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await refresh('Сохранено'); });
   }); };
-  const passU = u => { modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. Скажи пароль сотруднику лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).</p>
+  const passU = u => { modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. ${fullRole(u.role) ? 'Скажи пароль лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).' : 'Скажи пароль сотруднику лично. Сам он пароль не меняет: если забудет — поставь новый здесь.'}</p>
     <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="8" value="${genPass()}"></label><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
     $('#pf', el).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/users/' + u.id, { password: e.target.p.value }); close(); toast('Пароль задан'); viewUsers(); });
   }); };
@@ -2334,8 +2336,18 @@ async function viewUsers() {
     const role = $(`[data-prole="${b.dataset.pok}"]`).value;
     if (!role) throw new Error('Сначала выбери должность');
     const salary = Math.max(0, +$(`[data-psal="${b.dataset.pok}"]`).value || 0), bonus = Math.max(0, +$(`[data-pbon="${b.dataset.pok}"]`).value || 0);
-    await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus });
-    await refresh('Заявка одобрена, сотрудник может войти');
+    const u = pend.find(x => x.id === +b.dataset.pok);
+    if (!S.meta.pass_edit) { // пароль поставит администратор
+      await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus });
+      await refresh(T('Заявка одобрена. Пароль сотруднику поставит администратор'));
+      return;
+    }
+    const password = genPass();
+    await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus, password });
+    await refresh(T('Заявка одобрена'));
+    modal(`<h2>${T('Пароль для входа')}</h2><p>${T('Скажи сотруднику лично, сам он пароль не меняет.')}</p>
+      <div class="rp-rows" style="margin:12px 0"><div class="rp-r"><span>${T('Сотрудник')}</span><b>${esc(u ? u.name : '')}</b></div><div class="rp-r"><span>${T('Логин')}</span><b>${esc(u ? u.login : '')}</b></div><div class="rp-r"><span>${T('Пароль')}</span><b style="font-family:monospace;font-size:17px">${esc(password)}</b></div></div>
+      <div class="row"><button class="btn" data-close>${T('Готово')}</button></div>`);
   }));
   $$('[data-pdel]').forEach(b => b.onclick = run(async () => { const u = pend.find(x => x.id === +b.dataset.pdel); if (!confirm(`Отказать в заявке: ${u ? u.name : ''}? Войти по ней будет нельзя.`)) return; await api('DELETE', '/api/users/' + b.dataset.pdel); await refresh('В заявке отказано'); }));
   const delU = u => { modal(`<h2>Удалить учётку: ${esc(u.name)}?</h2>
@@ -2352,7 +2364,7 @@ async function viewUsers() {
   const scrU = run(async u => { await scrOpen(u.id, u.name); });
   // карточка сотрудника: всё, что с ним можно сделать, крупными кнопками
   const cardU = u => {
-    const acts = locked(u) ? [] : [['Изменить: имя, должность, оклад', 'p', editU], ['Новый пароль', '', passU],
+    const acts = locked(u) ? [] : [['Изменить: имя, должность, оклад', 'p', editU], ...(fullRole(u.role) || S.meta.pass_edit ? [['Новый пароль', '', passU]] : []),
       ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Экран сотрудника: смотреть и управлять', 'p', scrU]] : []),
       ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Войти как этот сотрудник', '', asU]] : []),
       ...(!fullRole(u.role) ? [['Новый чат ChatGPT', '', gptU]] : []),
@@ -2407,7 +2419,7 @@ async function viewProfile() {
         <p class="sub">Почту и телефон видишь ты и директор. Фото видят все коллеги. Можно вставить снимок через Ctrl+V.</p>
         <div class="row"><button class="btn p">Сохранить</button></div></form></div>
     <div class="panel"><h3>Язык</h3>${langButtons()}</div>
-    <div class="panel"><h3>Вход</h3><div class="row"><button class="btn" id="prPass">Сменить пароль</button>${fullRole(S.me.role) && !S.me.as_by ? '<button class="btn" id="prLogin">Сменить логин</button>' : ''}</div></div>`;
+    <div class="panel"><h3>Вход</h3><div class="row">${fullRole(S.me.role) ? '<button class="btn" id="prPass">Сменить пароль</button>' : '<span class="sub">Пароль тебе ставит администратор. Забыл пароль или нужен другой — скажи ему.</span>'}${fullRole(S.me.role) && !S.me.as_by ? '<button class="btn" id="prLogin">Сменить логин</button>' : ''}</div></div>`;
   $('#prPhoto').onchange = run(async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) throw new Error('Это не фото. Подойдёт JPG или PNG');
@@ -2419,7 +2431,7 @@ async function viewProfile() {
     await api('POST', '/api/me/profile', { email: fd.get('email'), phone: fd.get('phone') }); toast('Сохранено');
   });
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
-  $('#prPass').onclick = changePassword;
+  if ($('#prPass')) $('#prPass').onclick = changePassword;
   if ($('#prLogin')) $('#prLogin').onclick = changeLogin;
 }
 

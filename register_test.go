@@ -23,7 +23,7 @@ func TestRegisterApproveWithPay(t *testing.T) {
 	}
 	c := newClient(t, srv)
 	c.no("POST", "/api/login", map[string]string{"login": "team0", "password": "passteam1"}) // пока не одобрена
-	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["team0"]), map[string]any{"role": "marketing", "active": true, "salary": 250000, "bonus": 50000})
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["team0"]), map[string]any{"role": "marketing", "active": true, "salary": 250000, "bonus": 50000, "password": "passteam1"})
 	c.ok("POST", "/api/login", map[string]string{"login": "team0", "password": "passteam1"})
 	for _, x := range dir.list("/api/users") {
 		u := x.(map[string]any)

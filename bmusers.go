@@ -4,8 +4,8 @@ package main
 //
 // Сотрудники Бугмашины уже лежат в Qoldau карточками «Зарплаты продаж» (sp_staff с ext_id, перенос
 // salespay_import.go). У кого карточка без учётки, директор одним окном:
-//   - создаёт учётку: логин по имени, временный пароль придумывает программа, должность и оклад — из Бугмашины;
-//     при первом входе сотрудник сам ставит свой пароль (users.must_change), временный перестаёт работать;
+//   - создаёт учётку: логин по имени, пароль придумывает программа, должность и оклад — из Бугмашины;
+//     сотрудник свой пароль не меняет: этот пароль и есть его пароль, его знает администратор (passEditor);
 //   - или привязывает карточку к учётке, которую сотрудник уже завёл сам (ФИО в Qoldau написано иначе,
 //     поэтому привязка не сработала сама: «Тестовой» и «Тестов»). Тогда его старые сделки видны в «Моих продажах».
 // Пароли видны директору один раз, в ответе на создание: в базе хранится только их хэш.
@@ -288,7 +288,9 @@ func createBmUser(it bmUserIn, name string, me *User) (bmCreated, string) {
 		db.Exec(`DELETE FROM users WHERE id=?`, id)
 		return bmCreated{}, m
 	}
-	db.Exec(`UPDATE users SET must_change=1 WHERE id=?`, id)
+	if fullRole(it.Role) { // сотрудник свой пароль не меняет: временный пароль и есть его пароль (знает администратор)
+		db.Exec(`UPDATE users SET must_change=1 WHERE id=?`, id)
+	}
 	assignOrphans(id, it.Role, me.ID)
 	if _, err := db.Exec(`UPDATE sp_staff SET user_id=?, updated_at=? WHERE id=? AND user_id IS NULL`, id, nowS(), it.StaffID); err != nil {
 		return bmCreated{}, err.Error()

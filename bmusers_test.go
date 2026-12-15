@@ -55,7 +55,7 @@ func TestBmUsers(t *testing.T) {
 			oid = num(u["id"])
 		}
 	}
-	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", oid), map[string]any{"role": "sales", "active": true})
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", oid), map[string]any{"role": "sales", "active": true, "password": "erlan-pass1"})
 	erlan := newClient(t, dir.srv)
 	erlan.ok("POST", "/api/login", map[string]string{"login": "erlan", "password": "erlan-pass1"})
 	if l := erlan.ok("GET", "/api/my/sales", nil)["deals"].([]any); len(l) != 0 {
@@ -106,7 +106,7 @@ func TestBmUsers(t *testing.T) {
 		t.Fatalf("повтор: %v", r2)
 	}
 
-	// вход по временному паролю: сначала свой пароль, остальное закрыто
+	// вход по паролю от программы: сразу работает, а сменить его сам сотрудник не может (пароли знает администратор)
 	c := created[0].(map[string]any)
 	temp := c["password"].(string)
 	if len(temp) != 8 {
@@ -114,15 +114,13 @@ func TestBmUsers(t *testing.T) {
 	}
 	ak := newClient(t, dir.srv)
 	ak.ok("POST", "/api/login", map[string]string{"login": "asel.probaev", "password": temp})
-	if st := ak.ok("GET", "/api/state", nil)["user"].(map[string]any); st["must_change"] != true || st["role"] != "marketing" {
+	if st := ak.ok("GET", "/api/state", nil)["user"].(map[string]any); st["must_change"] == true || st["role"] != "marketing" {
 		t.Fatalf("state: %v", st)
 	}
-	ak.no("GET", "/api/meta", nil)
-	ak.no("GET", "/api/feed", nil)
-	ak.no("POST", "/api/password", map[string]string{"old": temp, "new": temp})
-	ak.ok("POST", "/api/password", map[string]string{"old": temp, "new": "asel-own-7"})
 	ak.ok("GET", "/api/meta", nil)
+	ak.ok("GET", "/api/feed", nil)
+	ak.no("POST", "/api/password", map[string]string{"old": temp, "new": "asel-own-7"})
 	again := newClient(t, dir.srv)
-	again.no("POST", "/api/login", map[string]string{"login": "asel.probaev", "password": temp})
-	again.ok("POST", "/api/login", map[string]string{"login": "asel.probaev", "password": "asel-own-7"})
+	again.ok("POST", "/api/login", map[string]string{"login": "asel.probaev", "password": temp})
+	again.no("POST", "/api/login", map[string]string{"login": "asel.probaev", "password": "asel-own-7"})
 }

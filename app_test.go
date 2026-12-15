@@ -157,9 +157,8 @@ func TestFullChain(t *testing.T) {
 		}
 		emp[roles[i]] = c
 	}
-	anon.no("POST", "/api/register", map[string]string{"name": "X", "login": "bota", "password": "123456"})      // занят / короткое имя
-	anon.no("POST", "/api/register", map[string]string{"name": "Чужой", "login": "a b", "password": "123456"})   // пробел
-	anon.no("POST", "/api/register", map[string]string{"name": "Чужой", "login": "stranger", "password": "123"}) // короткий пароль
+	anon.no("POST", "/api/register", map[string]string{"name": "X", "login": "bota", "password": "123456"})    // занят / короткое имя
+	anon.no("POST", "/api/register", map[string]string{"name": "Чужой", "login": "a b", "password": "123456"}) // пробел
 	anon.ok("POST", "/api/register", map[string]string{"name": "Чужой", "login": "stranger", "password": "Chuzhoi-2026"})
 
 	users := dir.list("/api/users")
@@ -171,7 +170,8 @@ func TestFullChain(t *testing.T) {
 	// подтверждение без должности не проходит
 	dir.no("PATCH", fmt.Sprintf("/api/users/%d", ids["bota"]), map[string]any{"active": true})
 	for i, l := range logins {
-		dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids[l]), map[string]any{"role": roles[i], "active": true})
+		// пароль для входа ставит при одобрении директор (администратора нет) — пароль из заявки не нужен
+		dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids[l]), map[string]any{"role": roles[i], "active": true, "password": "pass" + l})
 		emp[roles[i]].ok("POST", "/api/login", map[string]string{"login": strings.ToUpper(l), "password": "pass" + l})
 	}
 	// чужую заявку удаляем; учётку директора удалить нельзя (удаление сотрудника — TestDirectorDeletesAccount)
@@ -518,7 +518,7 @@ func TestReassign(t *testing.T) {
 			vid = int64(u["id"].(float64))
 		}
 	}
-	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", vid), map[string]any{"role": "visa", "active": true})
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", vid), map[string]any{"role": "visa", "active": true, "password": "Viza-pass-111"})
 	v.ok("POST", "/api/login", map[string]string{"login": "visa1", "password": "Viza-pass-111"})
 	if len(v.list("/api/students")) != 1 {
 		t.Fatal("новый визовый сотрудник должен получить студента без ответственного")

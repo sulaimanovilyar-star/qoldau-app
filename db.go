@@ -699,6 +699,8 @@ func migrate() error {
 		}
 	}
 	// уведомления «зашёл в твою учётку», записанные до 1.19.2 как обычные сообщения, — служебные
+	// сотрудники свой пароль не меняют (пароли ставит администратор): «смени временный пароль» — только у директоров
+	db.Exec(`UPDATE users SET must_change=0 WHERE must_change=1 AND role NOT IN ('director','admin')`)
 	db.Exec(`UPDATE messages SET sys=1 WHERE sys=0 AND room='dm' AND body LIKE '% зашёл в твою учётку Qoldau в %, чтобы посмотреть или помочь с работой. Это записано в журнал.'`)
 	var n int
 	db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n)

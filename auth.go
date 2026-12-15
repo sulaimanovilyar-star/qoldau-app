@@ -78,8 +78,8 @@ func loadUser(id int64) (*User, error) {
 	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all FROM users WHERE id=?`, id).
 		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll)
 	u.Active = active == 1
-	u.MustChange = must == 1
-	u.SeeAll = seeAll == 1 && !fullRole(u.Role) // директору и так видно всё
+	u.MustChange = must == 1 && fullRole(u.Role) // сотрудник свой пароль не меняет (passEditor)
+	u.SeeAll = seeAll == 1 && !fullRole(u.Role)  // директору и так видно всё
 	u.HasPass = pass != ""
 	if err == nil {
 		u.Label = userLabel(&u.ID)
@@ -316,8 +316,9 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 	var active, failed int
 	// логины хранятся маленькими буквами: «Slnot» и «slnot» — один и тот же логин
 	err := db.QueryRow(`SELECT id,pass,active,failed,locked_until,role FROM users WHERE login=?`, strings.ToLower(strings.TrimSpace(in.Login))).Scan(&id, &pass, &active, &failed, &locked, &role)
-	if err == nil && role == "pending" && pass != "" && bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) == nil {
-		fail(w, 400, "Учётка ещё не подтверждена. Попроси директора подтвердить её в разделе «Сотрудники».")
+	if err == nil && role == "pending" {
+		ipLogins.fail(ip) // попытка всё равно считается: подбирать логины этим нельзя
+		fail(w, 400, "Учётка ещё не подтверждена. Когда администратор её подтвердит, он скажет тебе пароль для входа.")
 		return
 	}
 	if err != nil || active != 1 || pass == "" || role == "pending" {
@@ -398,17 +399,14 @@ func hRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Логин: от 3 до 30 латинских букв или цифр, без пробелов. Например: aigerim")
 		return
 	}
-	if m := passwordProblem(in.Password, login); m != "" {
-		fail(w, 400, m)
-		return
-	}
 	var pending int
 	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='pending'`).Scan(&pending)
 	if pending >= 60 {
 		fail(w, 400, "Слишком много неподтверждённых заявок. Попроси директора разобрать их.")
 		return
 	}
-	if _, err := db.Exec(`INSERT INTO users(login,name,role,pass,active,created_at) VALUES(?,?,'pending',?,0,?)`, login, name, hashPass(in.Password), nowS()); err != nil {
+	// пароля в заявке нет: пароль для входа ставит администратор, когда одобряет заявку (passEditor)
+	if _, err := db.Exec(`INSERT INTO users(login,name,role,pass,active,created_at) VALUES(?,?,'pending','',0,?)`, login, name, nowS()); err != nil {
 		fail(w, 400, "Такой логин уже занят, придумай другой")
 		return
 	}
@@ -438,6 +436,10 @@ func hLogout(w http.ResponseWriter, r *http.Request) {
 func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.AsBy != 0 {
 		fail(w, 403, "Пароль сотрудника меняется в разделе «Сотрудники» → «Пароль», а не из его учётки")
+		return
+	}
+	if !fullRole(u.Role) {
+		fail(w, 403, "Пароль тебе ставит администратор. Забыл пароль или нужен другой — скажи ему")
 		return
 	}
 	var in struct{ Old, New string }
@@ -524,7 +526,7 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{
 		"stages": StageNames, "stageRole": StageRole, "roles": RoleNames, "cols": StageCols,
 		"slots": Slots, "checks": Checks, "away": AwayKinds, "violations": ViolationNames,
-		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "ny": setting("ny_decor"), "ny_photo": setting("ny_photo"), "ny_edit": nyEditor(u), "adv_pending": advPending, "update": upd,
+		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "ny": setting("ny_decor"), "ny_photo": setting("ny_photo"), "ny_edit": nyEditor(u), "pass_edit": passEditor(u), "adv_pending": advPending, "update": upd,
 		"work":   map[string]string{"start": setting("work_start"), "end": setting("work_end"), "lunch_start": setting("lunch_start"), "lunch_end": setting("lunch_end"), "late_after": setting("late_after")},
 		"limits": map[string]int{"wc": settingInt("limit_wc"), "brk": settingInt("limit_brk"), "dl_docs": settingInt("dl_docs"), "dl_visa": settingInt("dl_visa"), "dl_travel": settingInt("dl_travel")},
 	})
@@ -586,8 +588,13 @@ func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неизвестная должность")
 		return
 	}
-	if in.Password == nil || *in.Password == "" {
+	needPass := fullRole(*in.Role) || passEditor(u) // сотруднику без пароля: его поставит администратор
+	if needPass && (in.Password == nil || *in.Password == "") {
 		fail(w, 400, "Задай пароль")
+		return
+	}
+	if !needPass && in.Password != nil && *in.Password != "" {
+		fail(w, 403, "Пароль сотруднику ставит администратор")
 		return
 	}
 	if fullRole(*in.Role) && u.Role != "director" {
@@ -666,6 +673,16 @@ func applyUser(id int64, in *userIn, me *User) string {
 	if deleted == 1 {
 		return "Учётка удалена: её нельзя изменить. Заведи новую"
 	}
+	// пароль сотруднику ставит только администратор (passEditor): сам сотрудник свой пароль не меняет
+	if in.Password != nil && *in.Password != "" {
+		tr := oldRole
+		if in.Role != nil {
+			tr = *in.Role
+		}
+		if !fullRole(tr) && !passEditor(me) {
+			return "Пароль сотруднику ставит администратор"
+		}
+	}
 	// Учётки директора и администраторов (кроме своей) меняет только директор: администратор не может
 	// сменить директору пароль, роль или выключить его, и не может сделать себя или другого директором.
 	if me.Role != "director" {
@@ -713,6 +730,7 @@ func applyUser(id int64, in *userIn, me *User) string {
 		if cur == "pending" {
 			// подтверждение заявки: должность назначена — учётка включается
 			db.Exec(`UPDATE users SET active=1 WHERE id=?`, id)
+			db.Exec(`UPDATE users SET pass='' WHERE id=?`, id) // пароль для входа — от администратора (ниже или потом «Новый пароль»)
 		}
 		if id == me.ID && *in.Role != me.Role {
 			// директор может стать администратором, только если в программе есть другой директор
@@ -801,4 +819,22 @@ func securityAlert(uid int64, ip, login string) {
 	body := fmt.Sprintf("⚠️ Защита Qoldau: к учётке «%s» 5 раз подряд ввели неверный пароль (компьютер %s, %s). Вход в неё закрыт на 15 минут. "+
 		"Если это не сам сотрудник ошибся — спросите его и посмотрите «Журнал».", trunc(login, 40), ip, now().Format("15:04"))
 	db.Exec(`INSERT INTO messages(room,sender_id,recipient_id,body,important,created_at,sys) VALUES('dm',?,?,?,1,?,1)`, uid, to, body, nowS())
+}
+
+// passEditor: кто ставит и сбрасывает пароли сотрудникам. Сами сотрудники свой пароль не меняют,
+// поэтому администратор всегда знает их пароли (в базе всё равно хранится только отпечаток bcrypt).
+// Администратор; директор — только если в программе нет работающего администратора.
+func passEditor(u *User) bool {
+	if u == nil || u.AsBy != 0 {
+		return false
+	}
+	if u.Role == "admin" {
+		return true
+	}
+	if u.Role != "director" {
+		return false
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='admin' AND active=1 AND deleted=0 AND pass<>''`).Scan(&n)
+	return n == 0
 }
