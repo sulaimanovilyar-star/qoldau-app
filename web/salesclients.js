@@ -43,8 +43,8 @@ function clientDialog(c) {
   };
   const filesBlock = isNew ? '<p class="sub">Сначала нажми «Сохранить», потом прикрепи договор и чеки.</p>' : `
     <div class="grid2" style="margin-top:6px">
-      <div><b>Договор</b>${fileList('contract')}<label class="btn" style="margin-top:6px">📎 Прикрепить договор<input type="file" data-up="contract" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden></label></div>
-      <div><b>Чеки</b>${fileList('receipt')}<label class="btn" style="margin-top:6px">📎 Прикрепить чек<input type="file" data-up="receipt" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden></label></div>
+      <div><b>Договор</b>${fileList('contract')}<label class="btn" style="margin-top:6px">${ic('clip')} Прикрепить договор<input type="file" data-up="contract" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden></label></div>
+      <div><b>Чеки</b>${fileList('receipt')}<label class="btn" style="margin-top:6px">${ic('clip')} Прикрепить чек<input type="file" data-up="receipt" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple hidden></label></div>
     </div><p class="sub" id="clProg"></p>`;
   modal(`<h2 style="margin-bottom:4px">${isNew ? 'Новый клиент' : esc(c.form.name)}</h2>
     ${sent ? `<div class="row" style="margin-bottom:10px"><span class="tag">${esc(c.stage || '—')}</span><span class="sub">отправлен в сбор документов ${fd(c.sent_at.slice(0, 10))}</span></div>` : ''}
@@ -96,7 +96,7 @@ async function dealReceiptsBind(el, dealID, canAdd) {
   const rec = await api('GET', `/api/deals/${dealID}/receipts`).catch(() => ({}));
   $$('[data-prc]', el).forEach(td => {
     const pid = td.dataset.prc, l = rec[pid] || [];
-    td.innerHTML = tkFiles(l) + (canAdd ? '<label class="btn" title="Прикрепить фото чека">📎 Чек<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden></label>' : (l.length ? '' : '<span class="sub">—</span>'));
+    td.innerHTML = tkFiles(l) + (canAdd ? '<label class="btn" title="Прикрепить фото чека">' + ic('clip') + ' Чек<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden></label>' : (l.length ? '' : '<span class="sub">—</span>'));
     tkBindFiles(td);
     const inp = $('input[type=file]', td);
     if (inp) inp.onchange = run(async () => {

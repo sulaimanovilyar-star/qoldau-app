@@ -18,7 +18,7 @@ async function viewSalesTeam() {
   const nArch = d.clients.filter(c => (F.showHidden || !c.hidden) && c.archived).length;
   const clients = d.clients.filter(c => (F.showHidden || !c.hidden) && (F.showArch || !c.archived)); // архив (teamclients.go) — по галочке
   const pay = (s, k) => s.pay ? money(s.pay[k] || 0) : '—';
-  $('#main').innerHTML = `<div class="bar"><div><h1>Отдел продаж</h1><p class="sub">${esc(d.dept)} · ${all ? 'все месяцы' : monthLabel(d.month)}. Продажника в сделке можно сменить в окне сделки. Суммы и оплаты исправляет директор.</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Отдел продаж</h1><p class="sub">${esc(d.dept)} · ${all ? 'все месяцы' : monthLabel(d.month)}</p></div>
     <div class="row"><input type="month" id="tmM" value="${esc(F.month || thisMonth())}" style="width:170px" ${all ? 'disabled' : ''}><label class="row sub" style="gap:4px"><input type="checkbox" id="tmAll" ${all ? 'checked' : ''}> все месяцы</label></div></div>
     ${ns && ns.total ? nsHTML(ns) : ''}
     <div class="tiles">${spTile('', 'Сделок', sum('deals'))}${spTile('', 'Сумма договоров', money(sum('amount')))}${spTile('ok', 'Оплачено', money(sum('paid')))}${spTile(sum('left') ? 'warn' : '', 'Долг клиентов', money(sum('left')))}${spTile(sum('overdue') ? 'bad' : '', 'Сделок с просрочкой', sum('overdue'))}</div>

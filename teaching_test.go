@@ -458,3 +458,43 @@ func (c *client) importMany(path string, files map[string]string, commit bool) (
 	json.NewDecoder(res.Body).Decode(&m)
 	return res.StatusCode, m
 }
+
+// Журнал учителя: директор выбирает учителя и видит его учеников, отметки по дням и посещаемость;
+// учитель видит только свой журнал, другие сотрудники — ничего.
+func TestTeachingJournal(t *testing.T) {
+	dir, emp, t1, t2, t1id, t2id := teachTeam(t)
+	m, pm := teachPrevMonth()
+	g := idOf(dir.ok("POST", "/api/teaching/groups", map[string]any{"name": "HSK1 вечер", "teacher_id": t1id, "schedule": "Пн/Ср/Пт 18:00"}))
+	a := idOf(dir.ok("POST", "/api/teaching/students", map[string]any{"name": "Асель", "teacher_id": t1id, "group_id": g}))
+	b := idOf(dir.ok("POST", "/api/teaching/students", map[string]any{"name": "Болат", "teacher_id": t1id}))
+	c := idOf(dir.ok("POST", "/api/teaching/students", map[string]any{"name": "Чужой", "teacher_id": t2id}))
+	t1.ok("POST", "/api/teaching/marks", map[string]any{"student_id": a, "day": pm(1), "status": "present", "score": 9})
+	t1.ok("POST", "/api/teaching/marks", map[string]any{"student_id": a, "day": pm(3), "status": "absent"})
+	t1.ok("POST", "/api/teaching/marks", map[string]any{"student_id": b, "day": pm(3), "status": "late"})
+	t2.ok("POST", "/api/teaching/marks", map[string]any{"student_id": c, "day": pm(2), "status": "present"})
+
+	j := dir.ok("GET", fmt.Sprintf("/api/teaching/journal?teacher=%d&month=%s", t1id, m), nil)
+	if j["name"] != "Гульнар Тестова" || len(j["teachers"].([]any)) != 2 || len(j["groups"].([]any)) != 1 {
+		t.Fatalf("журнал учителя: %v", j)
+	}
+	if d := j["days"].([]any); len(d) != 2 || d[0] != pm(1) || d[1] != pm(3) {
+		t.Fatalf("дни уроков: %v", d)
+	}
+	st := map[string]map[string]any{}
+	for _, x := range j["students"].([]any) {
+		st[x.(map[string]any)["name"].(string)] = x.(map[string]any)
+	}
+	if len(st) != 2 || st["Асель"]["att"].(float64) != 50 || st["Асель"]["group"] != "HSK1 вечер" || st["Болат"]["att"].(float64) != 100 {
+		t.Fatalf("ученики в журнале: %v", st)
+	}
+	mk := j["marks"].(map[string]any)[fmt.Sprint(a)].(map[string]any)[pm(1)].(map[string]any)
+	if mk["status"] != "present" || mk["score"].(float64) != 9 {
+		t.Fatalf("отметка: %v", mk)
+	}
+	// учитель видит только свой журнал, даже если просит чужой
+	j2 := t2.ok("GET", fmt.Sprintf("/api/teaching/journal?teacher=%d&month=%s", t1id, m), nil)
+	if l := j2["students"].([]any); len(l) != 1 || l[0].(map[string]any)["name"] != "Чужой" || len(j2["teachers"].([]any)) != 0 {
+		t.Fatalf("учитель увидел чужой журнал: %v", j2)
+	}
+	emp["docs"].no("GET", "/api/teaching/journal?month="+m, nil)
+}

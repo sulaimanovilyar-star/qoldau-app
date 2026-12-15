@@ -202,7 +202,7 @@ const (
 )
 
 var PayStatusNames = map[string]string{
-	PayUnpaid: "Не оплачено", PayPrepaid: "Предоплата", PayPartial: "Пол транша", PayAlmost: "Почти закрыт",
+	PayUnpaid: "Не платил", PayPrepaid: "Предоплата", PayPartial: "Оплачено частично", PayAlmost: "Почти оплачено",
 	PayPaid: "Оплачено полностью", PayOver: "Переплата", PayRefund: "Возврат",
 }
 

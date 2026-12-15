@@ -4,12 +4,12 @@
 // посмотреть пакеты для поступления и журнал. Скачать нельзя — только просмотр с водяным знаком
 // (скачивание и архив ZIP — только у директора).
 
-const DL_TAB = [['docs', 'Все документы'], ['packs', 'Пакеты по студентам'], ['log', 'Журнал']];
+const DL_TAB = [['studs', 'Студенты'], ['docs', 'Все документы'], ['packs', 'Пакеты по студентам'], ['log', 'Журнал']];
 const DL_STATUS_CLS = { '': '', review: 'warn', accepted: 'ok', needs_fix: 'bad', rejected: 'bad' };
 const DL_EXP = { soon: ['warn', 'истекает'], expired: ['bad', 'просрочен'], ok: ['ok', 'действует'] };
 
 function dlState() {
-  return S.dl || (S.dl = { tab: 'docs', q: '', slot: '', group: '', status: '', exp: '', owner: '', all: '', dup: '', offset: 0, pack: '', flag: '', pq: '', archive: '', logOff: 0 });
+  return S.dl || (S.dl = { tab: 'studs', sq: '', sflag: '', q: '', slot: '', group: '', status: '', exp: '', owner: '', all: '', dup: '', offset: 0, pack: '', flag: '', pq: '', archive: '', logOff: 0 });
 }
 const dlStatusTag = (d, meta) => `<span class="tag ${DL_STATUS_CLS[d.status] || ''}">${esc((meta.statuses.find(x => x.key === d.status) || {}).title || d.status)}</span>`;
 const dlExpTag = d => d.exp && DL_EXP[d.exp] ? `<span class="tag ${DL_EXP[d.exp][0]}">${DL_EXP[d.exp][1]}</span>` : '';
@@ -17,12 +17,13 @@ const dlExpTag = d => d.exp && DL_EXP[d.exp] ? `<span class="tag ${DL_EXP[d.exp]
 async function viewDocLib() {
   const F = dlState();
   const isDir = fullRole(S.me.role);
-  $('#main').innerHTML = `<div class="bar"><div><h1>Документы</h1><p class="sub">${isDir ? 'Все документы студентов: проверка, сроки, пакеты для поступления, журнал.' : 'Документы твоих студентов: проверка, сроки, пакеты. Только просмотр, скачать нельзя.'}</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Документы</h1></div>
     <div class="row">${isDir ? '<button class="btn" id="dlImp">Перенести из Бугмашины</button>' : ''}</div></div>
     <div class="tabs" style="margin-bottom:12px;padding:0">${DL_TAB.map(([k, t]) => `<button data-dlt="${k}" class="${F.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="dlBody"><p class="sub">Загрузка…</p></div>`;
   $$('[data-dlt]').forEach(b => b.onclick = () => { F.tab = b.dataset.dlt; viewDocLib(); });
   if ($('#dlImp')) $('#dlImp').onclick = () => dlImportDialog();
+  if (F.tab === 'studs') return dlStuds();
   if (F.tab === 'packs') return dlPacks();
   if (F.tab === 'log') return dlLog();
   return dlDocs();
@@ -148,6 +149,59 @@ async function dlDocDialog(id) {
         $('#dlDelOk', el2).onclick = run(async () => { await api('DELETE', '/api/doclib/' + id); close2(); close(); toast('Документ удалён'); refresh(); });
       });
     }
+  });
+}
+
+// ---------- студенты: список, нажал — вся информация и все документы студента ----------
+async function dlStuds() {
+  const F = dlState();
+  const qs = new URLSearchParams(Object.entries({ flag: F.sflag, q: F.sq }).filter(([, v]) => v));
+  const d = await api('GET', '/api/doclib/packs?' + qs);
+  if (S.view !== 'doclib' || F.tab !== 'studs' || !$('#dlBody')) return;
+  const c = d.counts;
+  const chip = (k, t) => `<button class="chip ${F.sflag === k ? 'on' : ''}" data-dsf="${k}">${t} <span class="tj-n">${k ? c[k] : c.all}</span></button>`;
+  $('#dlBody').innerHTML = `<div class="dls-top"><input type="search" id="dsQ" value="${esc(F.sq)}" placeholder="Найти студента по имени">
+      <div class="chips">${chip('', 'Все')}${chip('incomplete', 'Не все документы')}${chip('fix', 'Нужно исправить')}${chip('expired', 'Просрочено')}${chip('ready', 'Всё готово')}</div></div>
+
+    <div class="dls">${d.rows.map(r => {
+      const pct = r.need ? Math.round(r.have / r.need * 100) : 100;
+      const cls = r.ready ? 'ok' : r.fix || r.expired ? 'bad' : r.have < r.need ? 'warn' : 'ok';
+      return `<button class="dls-row" data-dls="${r.id}"><span class="ava">${esc(initials(r.name))}</span>
+        <span class="t"><b>${esc(r.name)}</b><span class="sub">${esc([r.stage, r.owner && r.owner !== r.stage ? r.owner : ''].filter(Boolean).join(' · '))}</span></span>
+        <span class="dls-p"><span class="dls-bar"><i class="${cls}" style="width:${pct}%"></i></span><span class="sub">${r.ready ? 'все документы приняты' : `документов ${r.have} из ${r.need}`}</span></span>
+        <span class="dls-t">${r.fix ? `<span class="tag bad">исправить: ${r.fix}</span>` : ''}${r.expired ? `<span class="tag bad">просрочено: ${r.expired}</span>` : ''}${r.soon ? `<span class="tag warn">истекает: ${r.soon}</span>` : ''}${r.ready ? '<span class="tag ok">готово</span>' : ''}</span>
+        <span class="chev">›</span></button>`;
+    }).join('') || '<div class="panel sub">Студентов не найдено.</div>'}</div>`;
+  let tm;
+  $('#dsQ').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { F.sq = e.target.value.trim(); dlStuds().then(() => { const q = $('#dsQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }); }, 400); };
+  $$('[data-dsf]').forEach(b => b.onclick = () => { F.sflag = b.dataset.dsf; dlStuds(); });
+  $$('[data-dls]').forEach(b => b.onclick = run(() => dlStudent(+b.dataset.dls, d.rows.find(r => r.id === +b.dataset.dls))));
+}
+
+async function dlStudent(id, row = {}) {
+  const isDir = fullRole(S.me.role);
+  const d = await api('GET', '/api/students/' + id), s = d.student;
+  const kv = (k, v) => v && v !== 'не назначен' ? `<div><span class="sub">${k}</span><b>${esc(v)}</b></div>` : '';
+  const who = (n, p) => [n, p].filter(Boolean).join(', ');
+  const keys = S.meta.slots.map(x => x.key).filter(k => d.docs.some(x => x.slot === k) || (slot(k).stage === 0 && (!slot(k).cond || s[slot(k).cond])))
+    .sort((a, b) => d.docs.some(x => x.slot === b) - d.docs.some(x => x.slot === a)); // сначала то, что уже загружено;
+  const have = keys.filter(k => d.docs.some(x => x.slot === k)).length;
+  const tile = k => {
+    const sl = slot(k), last = d.docs.find(x => x.slot === k);
+    if (!last) return `<div class="dsd no"><span class="fi">—</span><b>${esc(sl.title)}</b><span class="sub">${sl.required && (!sl.cond || s[sl.cond]) ? 'ещё не загрузили' : 'необязательно'}</span></div>`;
+    const ext = (last.name.split('.').pop() || '').slice(0, 4).toUpperCase();
+    return `<button class="dsd" data-dsv="${last.id}" title="Открыть: ${esc(last.name)}"><span class="fi">${esc(ext || 'ФАЙЛ')}</span><b>${esc(sl.title)}</b><span class="sub">${fd(last.at)}${last.version > 1 ? ' · версия ' + last.version : ''}</span></button>`;
+  };
+  modal(`<div class="ucard-h"><span class="ava big">${esc(initials(s.name))}</span><div style="flex:1;min-width:0"><h2 style="margin:0">${esc(s.name)}</h2><p class="sub" style="margin:2px 0 0">${esc([row.stage, d.owner_name].filter(Boolean).join(' · '))}</p></div><button class="btn" data-close>✕</button></div>
+    <h3 style="margin:16px 0 8px">Информация</h3>
+    <div class="dsi">${kv('Телефон', s.phone)}${kv('Мама', who(s.mother_name, s.mother_phone))}${kv('Папа', who(s.father_name, s.father_phone))}${kv('Вуз', s.university)}${kv('Город', s.city)}${kv('Программа', s.program)}${kv('Набор', s.intake)}${kv('Пожелания', s.wish)}${kv('Ведёт', d.owner_name)}${kv('Собирает документы', d.collector_name)}${kv('Группа', d.group)}${kv('Дедлайн', s.deadline ? fd(s.deadline) : '')}</div>
+    <h3 style="margin:18px 0 8px">Документы · ${have} из ${keys.length}</h3>
+    <div class="dsds">${keys.map(tile).join('') || '<p class="sub">Документов пока нет.</p>'}</div>
+
+    <div class="row" style="margin-top:14px"><button class="btn p" id="dsCard">Открыть карточку студента</button>${isDir ? `<a class="btn" href="/api/students/${id}/docs.zip">Скачать все документы (ZIP)</a>` : ''}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    el.classList.add('twide');
+    $$('[data-dsv]', el).forEach(b => b.onclick = () => { const keep = S.card; S.card = d; try { viewDoc(+b.dataset.dsv); } finally { S.card = keep; } });
+    $('#dsCard', el).onclick = () => { close(); openStudent(id); };
   });
 }
 

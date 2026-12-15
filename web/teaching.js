@@ -38,12 +38,32 @@ th[data-tsort]{cursor:pointer;user-select:none}
 #tBody td:nth-child(2){min-width:170px}
 .trep{border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:10px 12px;margin-bottom:8px}
 .trep b{display:block;font-size:12px;color:var(--mut);font-weight:600;margin-top:4px}
-.trep p{margin:0;white-space:pre-wrap}`;
+.trep p{margin:0;white-space:pre-wrap}
+.tj-pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tj-n{background:var(--pan);color:var(--mut);border-radius:999px;padding:0 7px;font-size:12px;font-weight:700}
+.chip.on .tj-n{background:rgba(255,255,255,.25);color:#fff}
+.tj-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.tj-mon{gap:8px;align-items:center}
+.tj-mon b{min-width:120px;text-align:center}
+.tj-groups{display:flex;gap:10px;flex-wrap:wrap}
+.tj-gc{all:unset;box-sizing:border-box;display:grid;gap:3px;min-width:200px;padding:12px 14px;border-radius:14px;background:var(--win);box-shadow:var(--sh);cursor:pointer}
+.tj-gc:hover{background:var(--pan)}
+.tj-grid table{width:auto;min-width:100%}
+.tj-grid th.tj-d{text-align:center;min-width:30px;padding:6px 2px;font-size:12px}
+.tj-grid th.tj-d .sub{font-size:10px;font-weight:400}
+.tj-c{text-align:center;padding:4px 2px}
+.tj-st{min-width:170px;white-space:nowrap}
+.tj-g td{background:var(--pan);font-weight:700;font-size:13px;color:var(--mut)}
+.tj-m{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;font-size:12px;font-weight:700;color:#fff;background:var(--mut);cursor:default}
+.tj-m.present{background:var(--ok)}.tj-m.late{background:var(--warn)}.tj-m.excused{background:var(--acc)}.tj-m.absent{background:var(--bad)}
+.tj-m.oth{opacity:.45}
+.tj-leg{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:13px}
+.tj-leg>span{display:inline-flex;gap:6px;align-items:center}`;
   document.head.appendChild(st);
 })();
 
 function tState() {
-  return S.teach || (S.teach = { month: thisMonth(), all: false, date: today(), tab: 'list', q: '', teacher: '', group: '', program: '', level: '', status: 'active', sort: 'name', dir: 1, sel: new Set(), crMonth: '' });
+  return S.teach || (S.teach = { month: thisMonth(), all: false, date: today(), tab: 'journal', q: '', teacher: '', group: '', program: '', level: '', status: 'active', sort: 'name', dir: 1, sel: new Set(), crMonth: '', jt: 0, jMonth: '' });
 }
 const tPeriod = F => F.all ? 'all' : F.month;
 const tOpt = (v, cur, label = v) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(label)}</option>`;
@@ -79,7 +99,7 @@ function tDraw() {
   const per = F.all ? 'за всё время' : 'за ' + monthLabel(F.month);
   const tile = (cls, name, v, sub, flt) => `<div class="tile ${cls}" ${flt ? `data-tflt="${flt}" style="cursor:pointer" title="Показать этих учеников"` : ''}><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
   const myCred = d.credits[String(S.me.id)] || 0;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Обучение</h1><p class="sub">${isDir ? 'Языковая школа: ученики 4+1, учителя, посещаемость, оценки и отчёты.' : 'Твои ученики: отметки уроков, оценки, домашние задания и отчёты родителям.'}</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Обучение</h1></div>
     <div class="row">${isDir ? `<button class="btn" id="tImp">Перенести из Бугмашины</button><a class="btn" href="/api/teaching/export?period=${tPeriod(F)}" download>Скачать для Excel</a>` : ''}
       <button class="btn" id="tNewG">+ Группа</button><button class="btn p" id="tNew">+ Ученик</button></div></div>
     <div class="row" style="margin:0 0 12px;align-items:flex-end;gap:14px">
@@ -97,7 +117,7 @@ function tDraw() {
       ${tile('', 'Ср. оценка', t.avg_score == null ? '—' : t.avg_score, `ДЗ выполнено: ${tPct(t.hw)}`)}
       ${tile(t.ending ? 'warn' : '', 'Заканчивают ≤ 30 дней', t.ending, '', 'ending')}
     </div>
-    <div class="tabs" style="margin:4px 0 12px;padding:0"><button data-ttab="list" class="${F.tab === 'list' ? 'on' : ''}">Ученики</button><button data-ttab="groups" class="${F.tab === 'groups' ? 'on' : ''}">Группы и уроки</button>${isDir ? `<button data-ttab="teachers" class="${F.tab === 'teachers' ? 'on' : ''}">Учителя и уроки-кредиты</button>` : ''}</div>
+    <div class="tabs" style="margin:4px 0 12px;padding:0"><button data-ttab="journal" class="${F.tab === 'journal' ? 'on' : ''}">${isDir ? 'Журнал учителя' : 'Мой журнал'}</button><button data-ttab="list" class="${F.tab === 'list' ? 'on' : ''}">Ученики</button><button data-ttab="groups" class="${F.tab === 'groups' ? 'on' : ''}">Группы и уроки</button>${isDir ? `<button data-ttab="teachers" class="${F.tab === 'teachers' ? 'on' : ''}">Учителя и уроки-кредиты</button>` : ''}</div>
     <div id="tBody"></div>`;
   $('#tMonth').onchange = e => { if (e.target.value) { F.month = e.target.value; F.crMonth = ''; tReload(); } };
   $('#tAll').onchange = e => { F.all = e.target.checked; tReload(); };
@@ -107,7 +127,8 @@ function tDraw() {
   if ($('#tImp')) $('#tImp').onclick = tImportDialog;
   $$('[data-ttab]').forEach(b => b.onclick = () => { F.tab = b.dataset.ttab; tDraw(); });
   $$('[data-tflt]').forEach(b => b.onclick = () => { F.tab = 'list'; F.status = b.dataset.tflt; F.teacher = ''; F.group = ''; tDraw(); });
-  if (F.tab === 'groups') tDrawGroups();
+  if (F.tab === 'journal') tDrawJournal();
+  else if (F.tab === 'groups') tDrawGroups();
   else if (F.tab === 'teachers' && isDir) tDrawTeachers();
   else tDrawList();
 }
@@ -147,7 +168,7 @@ function tQuick(s) {
   return `<div class="tq" data-sid="${s.id}">${T_ST.map(([k, l, t]) => `<button class="${m && m.status === k ? 'on ' + k : ''}" data-tst="${k}" title="${t}">${l}</button>`).join('')}
     <input type="number" min="1" max="10" placeholder="балл" data-tsc value="${m && m.score != null ? m.score : ''}" ${dis} title="Оценка от 1 до 10">
     <select data-thw ${dis} title="Домашнее задание"><option value="">ДЗ —</option><option value="1" ${m && m.homework === true ? 'selected' : ''}>сделал</option><option value="0" ${m && m.homework === false ? 'selected' : ''}>не сделал</option></select>
-    <button data-tnote ${dis} class="${info ? 'has' : ''}" title="${esc(info || 'Тема урока и комментарий')}">✎</button>${m ? '<button data-tclr title="Снять отметку">✕</button>' : ''}</div>`;
+    <button data-tnote ${dis} class="${info ? 'has' : ''}" title="${esc(info || 'Тема урока и комментарий')}">${ic('edit')}</button>${m ? '<button data-tclr title="Снять отметку">✕</button>' : ''}</div>`;
 }
 
 function tDrawList() {
@@ -185,7 +206,7 @@ function tDrawList() {
       <button class="btn sm p" id="tBP">Отметить «Был» на ${fd(d.date)}</button><button class="btn sm" id="tBR">Отметить за период…</button>
       ${isDir ? `<select id="tBT" style="width:190px"><option value="">— учитель —</option>${tOpt('0', '', 'снять учителя')}${d.teachers.map(t => tOpt(t.id, '', t.name)).join('')}</select><button class="btn sm" id="tBA">Назначить</button>` : ''}
       <button class="btn sm" id="tBX">${anyArch ? 'Вернуть из архива' : 'В архив'}</button><button class="btn sm" id="tB0">Снять выбор</button></div>` : ''}
-    <p class="sub" style="margin:0 0 8px">Отметка урока: выбери дату сверху, нажми <b>П</b> (был), <b>О</b> (опоздал), <b>У</b> (уважительная причина) или <b>Н</b> (не был), затем поставь оценку и ДЗ. ✎ — тема урока и комментарий.</p>
+    <p class="sub" style="margin:0 0 8px">Отметка урока: выбери дату сверху, нажми <b>П</b> (был), <b>О</b> (опоздал), <b>У</b> (уважительная причина) или <b>Н</b> (не был), затем поставь оценку и ДЗ. Карандаш — тема урока и комментарий.</p>
     <div class="tablewrap"><table><tr><th><input type="checkbox" id="tSelAll" ${L.length && sel.length === L.length ? 'checked' : ''} title="Выбрать всех"></th>${th('name', 'Ученик')}${isDir ? th('teacher', 'Учитель') : ''}<th>Группа</th>${th('lessons', 'План месяца')}${th('end', 'Сроки')}<th>Отметка на ${fd(d.date)}</th>${th('att', 'Посещ.', 'n')}${th('avg', 'Ср.', 'n')}${th('hw', 'ДЗ', 'n')}${th('risk', 'Состояние')}</tr>
     ${L.map(row).join('') || `<tr><td colspan="11" class="sub">${d.students.length ? 'Под фильтр никто не подходит' : isDir ? 'Учеников пока нет. Ученики из сделок 4+1 появляются сами; можно добавить вручную или перенести из Бугмашины.' : 'У тебя пока нет учеников. Их назначает директор, или добавь ученика сам.'}</td></tr>`}</table></div>`;
   const re = () => tDrawList();
@@ -431,6 +452,64 @@ async function tGroupCard(g) {
     el.classList.add('twide');
     $$('[data-gs]', el).forEach(a => a.onclick = e => { e.preventDefault(); close(); tCard(+a.dataset.gs); });
   });
+}
+
+// ---------- журнал учителя: выбрал учителя — видишь его учеников, группы, время и отметки за месяц ----------
+
+async function tDrawJournal() {
+  const F = tState(), d = S.teachData, isDir = d.is_dir;
+  if (!F.jMonth) F.jMonth = thisMonth();
+  if (isDir && !d.teachers.some(t => t.id === F.jt)) F.jt = d.teachers.length ? d.teachers[0].id : 0;
+  const j = await api('GET', `/api/teaching/journal?teacher=${F.jt || 0}&month=${F.jMonth}`);
+  if (S.view !== 'teaching' || F.tab !== 'journal' || !$('#tBody')) return;
+  const cnt = id => d.students.filter(s => !s.archived && s.teacher_id === id).length;
+  const pick = isDir ? `<div class="tj-pick"><span class="sub">Выбери учителя:</span><div class="chips">${d.teachers.map(t => `<button class="chip ${t.id === F.jt ? 'on' : ''}" data-jt="${t.id}"><span class="ava sm">${esc(initials(t.name))}</span>${esc(t.name)} <span class="tj-n">${cnt(t.id)}</span></button>`).join('')
+    || '<span class="sub">Учителей пока нет. Заведи сотрудника с должностью «Учитель» в разделе «Сотрудники».</span>'}</div></div>` : '';
+  if (!j.teacher) { $('#tBody').innerHTML = pick; tJournalBind(); return; }
+  const studs = j.students, days = j.days, marked = studs.filter(s => s.total);
+  const avg = marked.length ? Math.round(marked.reduce((a, s) => a + s.att, 0) / marked.length) : null;
+  const wd = s => T_WD[(new Date(s + 'T00:00:00').getDay() + 6) % 7];
+  const L = { present: 'П', late: 'О', excused: 'У', absent: 'Н' };
+  const cell = (s, day) => {
+    const m = (j.marks[s.id] || {})[day];
+    if (!m) return '<td class="tj-c"></td>';
+    const t = [j.mark_names[m.status], m.score != null ? 'оценка ' + m.score : '', m.topic, m.other ? 'урок вёл другой учитель' : ''].filter(Boolean).join(' · ');
+    return `<td class="tj-c"><span class="tj-m ${m.status} ${m.other ? 'oth' : ''}" title="${esc(fd(day) + ': ' + t)}">${L[m.status] || '?'}</span></td>`;
+  };
+  // ученики по группам: сначала группы учителя, потом остальные
+  const sec = [];
+  for (const s of studs) { const k = s.group || 'Без группы'; let x = sec.find(y => y.k === k); if (!x) sec.push(x = { k, l: [] }); x.l.push(s); }
+  const row = s => `<tr><td class="tj-st"><a href="#" data-js="${s.id}">${esc(s.name)}</a>${s.moved ? ' <span class="tag" title="Сейчас занимается у другого учителя">перешёл</span>' : ''}${s.level ? `<div class="sub">${esc(s.level)}</div>` : ''}</td>
+    ${days.map(day => cell(s, day)).join('')}
+    <td class="n">${s.present + s.late}</td><td class="n">${s.absent ? `<b style="color:var(--bad)">${s.absent}</b>` : 0}</td>
+    <td class="n">${s.total ? `<span class="tag ${s.att >= 85 ? 'ok' : s.att >= 70 ? 'warn' : 'bad'}">${s.att}%</span>` : '<span class="sub">нет отметок</span>'}</td></tr>`;
+  const grid = studs.length ? `<div class="tablewrap tj-grid"><table><tr><th>Ученик</th>${days.map(day => `<th class="tj-d" title="${esc(fd(day))}">${+day.slice(8)}<div class="sub">${wd(day)}</div></th>`).join('')}<th class="n">Был</th><th class="n">Пропустил</th><th class="n">Посещаемость</th></tr>
+    ${sec.map(x => (sec.length > 1 || x.k !== 'Без группы' ? `<tr class="tj-g"><td colspan="${days.length + 4}">${esc(x.k)}</td></tr>` : '') + x.l.map(row).join('')).join('')}</table></div>
+    ${days.length ? '' : '<p class="sub">В этом месяце уроки ещё не отмечали.</p>'}
+    <div class="tj-leg"><span><span class="tj-m present">П</span> был</span><span><span class="tj-m late">О</span> опоздал</span><span><span class="tj-m excused">У</span> уважительная причина</span><span><span class="tj-m absent">Н</span> не был</span></div>`
+    : `<div class="panel sub">У ${isDir ? 'этого учителя' : 'тебя'} пока нет учеников.</div>`;
+  $('#tBody').innerHTML = `${pick}
+    <div class="panel tj-head"><span class="ava big">${esc(initials(j.name || S.me.name))}</span><div style="flex:1;min-width:0"><h2 style="margin:0">${esc(j.name || S.me.name)}</h2><span class="sub">Учитель</span></div>
+      <div class="row tj-mon"><button class="btn" id="tjPrev" title="Прошлый месяц">‹</button><b>${esc(monthLabel(F.jMonth))}</b><button class="btn" id="tjNext" title="Следующий месяц" ${F.jMonth >= thisMonth() ? 'disabled' : ''}>›</button></div></div>
+    <div class="tiles">
+      <div class="tile"><span class="sub">Учеников</span><b>${studs.filter(s => !s.moved).length}</b></div>
+      <div class="tile"><span class="sub">Дней с уроками</span><b>${days.length}</b><span class="sub">за ${esc(monthLabel(F.jMonth))}</span></div>
+      <div class="tile ok"><span class="sub">Уроков в зачёт</span><b>${j.credits}</b><span class="sub">для бонуса учителю</span></div>
+      <div class="tile ${avg == null ? '' : avg >= 85 ? 'ok' : avg >= 70 ? 'warn' : 'bad'}"><span class="sub">Посещаемость</span><b>${avg == null ? '—' : avg + '%'}</b><span class="sub">в среднем по ученикам</span></div>
+    </div>
+    <h3 style="margin:14px 0 8px">Группы и время занятий</h3>
+    <div class="tj-groups">${j.groups.map(g => `<button class="tj-gc" data-jg="${g.id}"><b>${esc(g.name)}</b><span>${ic('clock')} ${esc(g.schedule || 'время не указано')}</span><span class="sub">${esc([g.level, tStudents(g.count)].filter(Boolean).join(' · '))}</span></button>`).join('')
+      || `<p class="sub" style="margin:0">Групп нет. ${isDir ? 'Группу и время занятий задают во вкладке «Группы и уроки».' : 'Создай группу во вкладке «Группы и уроки».'}</p>`}</div>
+    <h3 style="margin:18px 0 8px">Журнал за ${esc(monthLabel(F.jMonth))}</h3>
+    ${grid}`;
+  tJournalBind();
+  $('#tjPrev').onclick = () => { F.jMonth = tAddMonths(F.jMonth + '-01', -1).slice(0, 7); tDrawJournal(); };
+  $('#tjNext').onclick = () => { F.jMonth = tAddMonths(F.jMonth + '-01', 1).slice(0, 7); tDrawJournal(); };
+  $$('[data-js]').forEach(a => a.onclick = run(async e => { e.preventDefault(); await tCard(+a.dataset.js); }));
+  $$('[data-jg]').forEach(b => b.onclick = run(() => tGroupCard(d.groups.find(g => g.id === +b.dataset.jg) || j.groups.find(g => g.id === +b.dataset.jg))));
+}
+function tJournalBind() {
+  $$('[data-jt]').forEach(b => b.onclick = () => { tState().jt = +b.dataset.jt; tDrawJournal(); });
 }
 
 // ---------- учителя и уроки-кредиты (директор) ----------

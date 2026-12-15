@@ -774,6 +774,9 @@ func presenceOn(day string) []map[string]any {
 		m := map[string]any{"id": x.id, "name": x.name, "label": lbl[x.id], "role": x.role, "came": "", "left": "", "status": "absent", "status_text": "не пришёл"}
 		wd, ok := getWorkday(x.id, day)
 		m["live"] = liveStatus(x.id, day, wd, ok)
+		if p := computePayMonth(x.id, day[:7]); p != nil { // штрафы за месяц этого дня (страница «Рабочее время»)
+			m["fines_month"], m["fine_counts"] = p.Fines, p.Counts
+		}
 		if ok {
 			m["came"], m["left"] = wd.Came, wd.Left
 			m["late"] = isWeekday(day) && parseTS(wd.Came).After(hm(day, setting("late_after")).Add(59*time.Second))
@@ -797,6 +800,8 @@ func presenceOn(day string) []map[string]any {
 					m["status"], m["status_text"] = "away", fmt.Sprintf("%s, %d мин", strings.ToLower(AwayKinds[kind]), mins)
 				} else if now().Sub(parseTS(wd.Ping)) > 10*time.Minute {
 					m["status"], m["status_text"] = "idle", "программа закрыта с "+parseTS(wd.Ping).Format("15:04")
+					m["idle_min"] = int(now().Sub(parseTS(wd.Ping)).Minutes()) // сейчас нет на месте: программа закрыта
+					m["idle_from"] = wd.Ping
 				} else {
 					m["status"], m["status_text"] = "here", "на месте"
 				}
@@ -837,6 +842,7 @@ func backgroundLoop() {
 		cleanSessions()
 		maybeBackup()
 		maybeCheckUpdate()
+		maybeAutoUpdate()
 		time.Sleep(5 * time.Minute)
 	}
 }

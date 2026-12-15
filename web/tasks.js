@@ -43,11 +43,35 @@
 .tk-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .tk-tabs button{border:1px solid var(--line);background:var(--win);border-radius:8px;padding:7px 14px;cursor:pointer}
 .tk-tabs button.on{background:var(--acc2);border-color:var(--acc);color:var(--acct);font-weight:600}
-.fe-post{border:1px solid var(--line);background:var(--win);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}
-.fe-post.imp{border-left:4px solid var(--bad)}
-.fe-post.pin{box-shadow:inset 0 3px var(--acc)}
-.fe-post.ev{background:var(--pan)}
+.fe-post{background:var(--win);border-radius:16px;padding:14px 16px 10px;margin-bottom:14px;box-shadow:var(--sh);max-width:760px}
+.fe-post.imp{box-shadow:inset 4px 0 0 var(--bad),var(--sh)}
+.fe-post.pin{box-shadow:inset 0 3px 0 var(--acc),var(--sh)}
+.fe-post.ev{background:var(--pan);box-shadow:none;padding-bottom:12px}
 .fe-head{display:flex;gap:10px;align-items:center}
+.fe-ava{width:42px;height:42px;flex:none;border:0;padding:0;border-radius:50%;background:var(--acc2);color:var(--acct);display:grid;place-items:center;font:700 15px/1 inherit;cursor:pointer}
+span.fe-ava{cursor:default}
+.fe-ava.sm{width:32px;height:32px;font-size:12px}
+.fe-ava.ev{background:var(--line);color:var(--mut)}
+.fe-name{color:var(--ink);font-weight:700;text-decoration:none}
+.fe-name:hover{text-decoration:underline}
+.fe-act{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;border:0;background:none;border-radius:10px;padding:8px 10px;color:var(--mut);font:600 13.5px/1 inherit;cursor:pointer;white-space:nowrap}
+.fe-act:hover{background:var(--pan);color:var(--ink)}
+.fe-act.on{color:var(--acc);background:var(--acc2)}
+.fe-head .fe-act{flex:none;font-size:18px;padding:6px 10px}
+.fe-acts{display:flex;gap:4px;margin-top:6px;padding-top:4px;border-top:1px solid var(--line)}
+.fe-acts .fe-act:last-child{flex:none}
+.fe-sum{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;color:var(--mut);font-size:13px}
+.fe-emo1{border:0;background:var(--pan);border-radius:999px;padding:2px 9px;cursor:pointer;font-size:13px}
+.fe-emo1.on{background:var(--acc2);color:var(--acct)}
+.fe-cms{margin-top:6px}
+.fe-cmb{flex:1;min-width:0}
+.fe-bub{display:inline-block;max-width:100%;background:var(--pan);border-radius:14px;padding:7px 12px}
+.fe-bub p{margin:2px 0 0}
+.fe-new{max-width:760px;border-radius:16px}
+.fe-newrow{display:flex;gap:10px;align-items:flex-start}
+.fe-newrow textarea{flex:1;min-height:56px;border:0;background:var(--pan);border-radius:14px;padding:10px 14px;resize:vertical}
+.fe-newbar{margin-top:10px;align-items:center}
+@media (max-width:600px){.fe-act span{display:none}.fe-act{padding:9px 6px}}
 .fe-head .t{flex:1;min-width:0}
 .fe-body{white-space:pre-wrap;word-wrap:break-word;margin-top:8px}
 .fe-ment{color:var(--acct);font-weight:600}
@@ -59,11 +83,11 @@
 .fe-like.on{color:var(--acct);border-color:var(--acc);background:var(--accb,var(--pan));font-weight:700}
 .fe-imgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .fe-imgs img{max-width:min(100%,420px);max-height:360px;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;object-fit:cover;background:var(--pan)}
-.fe-cm{padding:6px 0 6px 10px;border-left:2px solid var(--line);margin-top:6px}
-.fe-cm.reply{margin-left:22px}
+.fe-cm{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
+.fe-cm.reply{margin-left:40px}
 .fe-cm p{margin:2px 0 0;white-space:pre-wrap;word-wrap:break-word}
-.fe-cf{display:flex;gap:6px;margin-top:8px}
-.fe-cf input{flex:1}
+.fe-cf{display:flex;gap:8px;margin-top:10px;align-items:center}
+.fe-cf input{flex:1;border:0;background:var(--pan);border-radius:999px;padding:9px 14px}
 .fe-ack{margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--warnb);font-size:13px}
 .fe-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .fe-chip{border:1px solid var(--line);border-radius:12px;padding:2px 8px;font-size:12px;background:var(--pan)}
@@ -83,8 +107,8 @@
 .ms-head{display:flex;gap:8px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
 .ms-head .t{flex:1;min-width:0;font-weight:600}
 .ms-msgs{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
-.ms-b{max-width:74%;padding:7px 11px;border-radius:12px;background:var(--win);border:1px solid var(--line);word-wrap:break-word;align-self:flex-start;position:relative}
-.ms-b.me{align-self:flex-end;background:var(--acc2);border-color:transparent}
+.ms-b{max-width:74%;padding:8px 12px;border-radius:16px 16px 16px 4px;background:var(--win);box-shadow:var(--sh);word-wrap:break-word;align-self:flex-start;position:relative}
+.ms-b.me{align-self:flex-end;background:var(--acc2);border-radius:16px 16px 4px 16px;box-shadow:none}
 .ms-b.imp{border-color:var(--bad);background:var(--badb)}
 .ms-b.del{font-style:italic;color:var(--mut)}
 .ms-b .who{font-size:12px;font-weight:600;color:var(--acct);margin-bottom:2px}
@@ -95,7 +119,27 @@
 .ms-day{align-self:center;font-size:12px;color:var(--mut);padding:4px 0}
 .ms-form{border-top:1px solid var(--line);padding:8px}
 .ms-form .row{align-items:flex-end;flex-wrap:nowrap}
-.ms-form textarea{resize:none;height:58px;flex:1}
+.ms-form textarea{resize:none;height:46px;min-height:46px;flex:1;border:0;background:var(--pan);border-radius:22px;padding:12px 16px}
+.ms-form .row{align-items:center;gap:8px}
+.ms-ic{width:44px;height:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;font-size:20px;background:var(--pan);cursor:pointer}
+.ms-ic:hover{background:var(--line)}
+.ms-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.ms-chips:empty{display:none}
+.ms-thumb{position:relative;width:84px;height:84px;border-radius:12px;overflow:hidden;background:var(--pan)}
+.ms-thumb img{width:100%;height:100%;object-fit:cover}
+.ms-thumb i{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff;font-style:normal;font-weight:700}
+.ms-thumb button{position:absolute;top:4px;right:4px;width:22px;height:22px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:12px;line-height:1}
+.ms-rec{display:flex;gap:10px;align-items:center;padding:6px 4px}
+.ms-rec[hidden],#msRow[hidden]{display:none}
+.ms-rec .sub{flex:1}
+.ms-recdot{width:12px;height:12px;border-radius:50%;background:var(--bad);animation:livepulse 1.2s ease-in-out infinite}
+.ms-imgs{display:grid;gap:4px;margin:2px 0 4px;max-width:340px}
+.ms-imgs.many{grid-template-columns:1fr 1fr}
+.ms-imgs img{width:100%;max-height:340px;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--pan)}
+.ms-imgs.many img{height:150px}
+.ms-vid{width:100%;max-width:340px;max-height:300px;border-radius:10px;background:#000;margin:2px 0 4px}
+.ms-voice{display:flex;align-items:center;gap:6px;margin:2px 0}
+.ms-voice audio{height:36px;max-width:260px}
 .ms-empty{flex:1;display:grid;place-items:center;color:var(--mut)}
 @media (max-width:900px){.ms{grid-template-columns:1fr;height:auto}.ms-side{max-height:260px}.ms-msgs{min-height:320px}}
 `;
@@ -115,23 +159,23 @@ const tkAgo = s => {
 // «осталось 3 дня» / «просрочено 2 часа»
 function tkSpan(ms) {
   const min = Math.max(1, Math.round(ms / 60000));
-  if (min < 60) return `${min} мин`;
+  if (min < 60) return T(`${min} мин`);
   const h = Math.round(min / 60);
-  if (h < 48) return `${h} ${plural(h, 'час', 'часа', 'часов')}`;
+  if (h < 48) return T(`${h} ${plural(h, 'час', 'часа', 'часов')}`);
   const d = Math.round(h / 24);
-  return `${d} ${plural(d, 'день', 'дня', 'дней')}`;
+  return T(`${d} ${plural(d, 'день', 'дня', 'дней')}`);
 }
 function tkDue(t) {
   if (!t.due) return 'без срока';
   const at = `${fd(t.due)} ${t.due.slice(11, 16)}`;
   if (!t.open) return 'срок ' + at;
   const diff = new Date(t.due.replace(' ', 'T')) - Date.now();
-  return diff < 0 ? `просрочено ${tkSpan(-diff)} (срок ${at})` : `срок ${at}, осталось ${tkSpan(diff)}`;
+  return diff < 0 ? `${T('просрочено')} ${tkSpan(-diff)} (${T('срок')} ${at})` : `${T('срок')} ${at}, ${T('осталось')} ${tkSpan(diff)}`;
 }
 const TK_ALLOWED = /\.(pdf|jpe?g|png|webp|gif|mp4|mov|webm)$/i;
 const TK_MAX = 100 * 1024 * 1024;
 const tkSize = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ';
-const tkFileIcon = k => k === 'image' ? '🖼' : k === 'video' ? '🎬' : '📄';
+const tkFileIcon = k => ic(k === 'image' ? 'image' : k === 'video' ? 'video' : 'file');
 const tkFiles = files => files && files.length ? `<div class="fe-files">${files.map(f => `<button class="fe-file" data-file='${esc(JSON.stringify(f))}' title="Открыть в программе">${tkFileIcon(f.kind)} ${esc(f.name)} <span class="sub">${tkSize(f.size)}</span></button>`).join('')}</div>` : '';
 function tkBindFiles(root) { $$('[data-file]', root).forEach(b => b.onclick = e => { e.preventDefault(); tkViewFile(JSON.parse(b.dataset.file)); }); }
 
@@ -418,7 +462,7 @@ async function viewTasks() {
   const showPerson = TK.box !== 'mine';
   const people = [...new Map(d.rows.filter(t => t.assignee_id).map(t => [t.assignee_id, t.assignee])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
   const users = d.users || [];
-  $('#main').innerHTML = `<div class="bar"><div><h1>Задачи</h1><p class="sub">Кто кому что поручил и до какого срока. Нажми на задачу, чтобы открыть её.</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Задачи</h1></div>
     ${isDir ? '<div class="row"><button class="btn" id="tkImp">Перенос из Бугмашины</button></div>' : ''}</div>
     <form class="tkq" id="tkQuick" autocomplete="off">
       <input type="text" name="title" required maxlength="300" placeholder="Новая задача: что нужно сделать?">
@@ -605,7 +649,21 @@ function commsImportDialog() {
 // ---------- Лента ----------
 const FE = { kind: 'all', rows: [], pinned: [], more: false, users: [], files: [], ment: [], reply: {} };
 // реакции на записи (как в feed.go: feedReactions); у каждого одна, повторное нажатие убирает
-const FE_REACTS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏'];
+const FE_REACTS = ['❤️', '😂', '😮', '😢', '🔥', '👏']; // 👍 и 👎 — отдельные кнопки под записью
+const feUser = id => FE.users.find(u => u.id === id);
+const feAva = (name, id, cls = '') => id ? `<button class="fe-ava ${cls}" data-prof="${id}" title="Профиль: ${esc(name)}">${esc(initials(name))}</button>` : `<span class="fe-ava ${cls}">${esc(initials(name))}</span>`;
+const feWho = (name, id) => id ? `<a href="#" class="fe-name" data-prof="${id}">${esc(name)}</a>` : `<b>${esc(name)}</b>`;
+const feRole = id => { const u = id && feUser(id); return u && S.meta.roles[u.role] ? S.meta.roles[u.role] : ''; };
+// профиль коллеги: имя, должность, написать, дать задачу
+function feProfile(id) {
+  const u = feUser(id); if (!u) return;
+  const nm = u.name || u.label;
+  modal(`<div class="ucard-h"><span class="ava big">${esc(initials(nm))}</span><div><h2 style="margin:0">${esc(nm)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || '')}</p></div></div>
+    <div class="ucard-acts" style="margin-top:16px">${u.me ? '<p class="sub">Это ты.</p>' : '<button class="btn p" id="pfMsg">Написать сообщение</button><button class="btn" id="pfTask">Дать задачу</button>'}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    if ($('#pfMsg', el)) $('#pfMsg', el).onclick = () => { close(); msOpen(u.id); };
+    if ($('#pfTask', el)) $('#pfTask', el).onclick = run(async () => { close(); await tkForm({ assignee: u.id, after: () => toast('Задача отправлена') }); });
+  });
+}
 // фото в записи видны сразу (с водяным знаком для сотрудников), остальные файлы — кнопками
 const feMedia = files => { const im = (files || []).filter(f => f.kind === 'image'); return (im.length ? `<div class="fe-imgs">${im.map(f => `<img src="/api/attachments/${f.id}" alt="${esc(f.name)}" loading="lazy" data-file='${esc(JSON.stringify(f))}'>`).join('')}</div>` : '') + tkFiles((files || []).filter(f => f.kind !== 'image')); };
 
@@ -621,34 +679,43 @@ function feText(body, mentions) {
 function fePostHTML(p) {
   const isDir = tkIsDir();
   if (p.kind === 'event') {
-    return `<div class="fe-post ev" data-post="${p.id}"><div class="fe-head"><span class="av" style="background:var(--mut)">Q</span><div class="t"><b>Событие</b> <span class="sub">· ${tkAgo(p.created_at)}</span></div>
-      ${p.can_delete ? '<button class="btn sm bad" data-pa="del">Удалить</button>' : ''}</div>
+    return `<div class="fe-post ev" data-post="${p.id}"><div class="fe-head"><span class="fe-ava ev">Q</span><div class="t"><b>Событие в программе</b><div class="sub">${tkAgo(p.created_at)}</div></div>
+      ${p.can_delete ? '<button class="fe-act" data-pa="del" title="Удалить">✕</button>' : ''}</div>
       <div class="fe-body">${p.student ? `Студент: ${p.can_open ? `<a href="#" data-open="${p.student_id}"><b>${esc(p.student)}</b></a>` : `<b>${esc(p.student)}</b>`}. ` : ''}${esc(p.body)}</div></div>`;
   }
   const top = p.comments.filter(c => !c.parent_id || !p.comments.some(x => x.id === c.parent_id));
   const rootOf = c => { let x = c; for (let i = 0; i < 20 && x.parent_id; i++) { const n = p.comments.find(y => y.id === x.parent_id); if (!n) break; x = n; } return x.id; };
-  const cm = c => `<div class="fe-cm ${c.parent_id ? 'reply' : ''}"><span class="sub"><b>${esc(c.author)}</b> · ${tkAgo(c.created_at)}</span>
-    <p>${feText(c.body, c.mentions)}</p><span class="sub"><a href="#" data-reply="${c.id}" data-rname="${esc(c.author)}">Ответить</a>${c.can_delete ? ` · <a href="#" data-cdel="${c.id}">Удалить</a>` : ''}</span></div>`;
+  const cm = c => `<div class="fe-cm ${c.parent_id ? 'reply' : ''}">${feAva(c.author, c.author_id, 'sm')}<div class="fe-cmb"><div class="fe-bub">${feWho(c.author, c.author_id)}<p>${feText(c.body, c.mentions)}</p></div>
+    <span class="sub">${tkAgo(c.created_at)} · <a href="#" data-reply="${c.id}" data-rname="${esc(c.author)}">Ответить</a>${c.can_delete ? ` · <a href="#" data-cdel="${c.id}">Удалить</a>` : ''}</span></div></div>`;
   const comments = top.map(c => cm(c) + p.comments.filter(r => r.id !== c.id && rootOf(r) === c.id).map(cm).join('')).join('');
   const reply = FE.reply[p.id];
+  const rc = e => (p.reactions || []).find(r => r.emoji === e) || { count: 0, by: [] };
+  const like = rc('👍'), dis = rc('👎'), others = (p.reactions || []).filter(r => r.emoji !== '👍' && r.emoji !== '👎');
+  const role = feRole(p.author_id);
   return `<div class="fe-post ${p.important ? 'imp' : ''} ${p.pinned ? 'pin' : ''}" data-post="${p.id}">
-    <div class="fe-head"><span class="av">${esc(initials(p.author))}</span><div class="t"><b>${esc(p.author)}</b>
-      ${p.pinned ? ' <span class="tag acc">закреплено</span>' : ''}${p.important ? ' <span class="tag bad">важное объявление</span>' : ''}${p.imported ? ' <span class="tag">из Бугмашины</span>' : ''}
-      <div class="sub">${tkAgo(p.created_at)}</div></div></div>
+    <div class="fe-head">${feAva(p.author, p.author_id)}<div class="t">${feWho(p.author, p.author_id)}
+      ${p.pinned ? ' <span class="tag acc">' + ic('pin') + ' закреплено</span>' : ''}${p.important ? ' <span class="tag bad">важное</span>' : ''}${p.imported ? ' <span class="tag">из Бугмашины</span>' : ''}
+      <div class="sub">${role ? esc(role) + ' · ' : ''}${tkAgo(p.created_at)}</div></div>
+      ${isDir || p.can_delete ? '<button class="fe-act" data-pa="more" title="Ещё" aria-label="Ещё">⋯</button>' : ''}</div>
     ${p.body ? `<div class="fe-body">${feText(p.body, p.mentions)}</div>` : ''}
     ${p.repost ? `<div class="fe-quote"><span class="sub">${p.repost.author ? `<b>${esc(p.repost.author)}</b> · ${tkAgo(p.repost.created_at)}` : ''}</span><div class="fe-body" style="margin-top:2px">${feText(p.repost.body, p.repost.mentions)}</div>${tkFiles(p.repost.files)}</div>` : ''}
     ${feMedia(p.files)}
     ${p.mentions.length ? `<div class="sub" style="margin-top:6px">Отмечены: ${p.mentions.map(m => esc(m.label)).join(', ')}</div>` : ''}
-    ${p.important ? (p.ack_yes ? `<div class="fe-ack">Ознакомились (${p.ack_yes.length}): ${esc(p.ack_yes.join(', ') || '—')}<br><b>Ещё нет (${p.ack_no.length}):</b> ${esc(p.ack_no.join(', ') || 'все ознакомились')}</div>`
-      : p.author_id === S.me.id ? '' : p.acked ? '<div class="fe-ack" style="background:var(--okb)">✓ Ты ознакомился</div>' : '<div class="fe-ack">Директор просит подтвердить, что ты прочитал. <button class="btn sm p" data-pa="ack">Ознакомлен</button></div>') : ''}
-    <div class="fe-bar">${(p.reactions || []).map(r => `<button class="btn sm fe-like ${p.my_reaction === r.emoji ? 'on' : ''}" data-react="${esc(r.emoji)}" title="${esc(r.by.join(', '))}">${esc(r.emoji)} ${r.count}</button>`).join('')}
-      <span style="position:relative"><button class="btn sm" data-pa="react" title="Поставить реакцию">${p.my_reaction ? 'Другая реакция' : '☺ Реакция'}</button></span>
-      ${!p.limited ? '<button class="btn sm" data-pa="share">Поделиться</button>' : ''}
-      ${isDir ? `<button class="btn sm" data-pa="pin">${p.pinned ? 'Открепить' : 'Закрепить'}</button><button class="btn sm" data-pa="imp">${p.important ? 'Снять «важное»' : 'Сделать важным'}</button>` : ''}
-      ${p.can_delete ? '<button class="btn sm bad" data-pa="del" style="margin-left:auto">Удалить</button>' : ''}</div>
-    ${comments ? `<div style="margin-top:6px">${comments}</div>` : ''}
-    <form class="fe-cf" data-cf="${p.id}"><input type="text" name="t" maxlength="3000" placeholder="${reply ? 'Ответ для ' + esc(reply.name) : 'Написать комментарий'}">${reply ? '<button type="button" class="btn sm" data-noreply>✕</button>' : ''}<button class="btn sm">Отправить</button></form></div>`;
+    ${p.important ? (p.ack_yes ? `<div class="fe-ack">Прочитали (${p.ack_yes.length}): ${esc(p.ack_yes.join(', ') || '—')}<br><b>Ещё не прочитали (${p.ack_no.length}):</b> ${esc(p.ack_no.join(', ') || 'все прочитали')}</div>`
+      : p.author_id === S.me.id ? '' : p.acked ? '<div class="fe-ack" style="background:var(--okb)">✓ Ты прочитал</div>' : '<div class="fe-ack">Директор просит подтвердить, что ты прочитал. <button class="btn sm p" data-pa="ack">Я прочитал</button></div>') : ''}
+    ${like.count || dis.count || others.length || p.comments.length ? `<div class="fe-sum">${like.count ? `<span class="fe-n" title="${esc(like.by.join(', '))}">${ic('like')} ${like.count}</span>` : ''}${dis.count ? `<span class="fe-n" title="${esc(dis.by.join(', '))}">${ic('dislike')} ${dis.count}</span>` : ''}
+      ${others.map(r => `<button class="fe-emo1 ${p.my_reaction === r.emoji ? 'on' : ''}" data-react="${esc(r.emoji)}" title="${esc(r.by.join(', '))}">${esc(r.emoji)} ${r.count}</button>`).join('')}
+      ${p.comments.length ? `<span style="margin-left:auto">${p.comments.length} ${plural(p.comments.length, 'комментарий', 'комментария', 'комментариев')}</span>` : ''}</div>` : ''}
+    <div class="fe-acts">
+      <button class="fe-act ${p.my_reaction === '👍' ? 'on' : ''}" data-react="👍">${ic('like')} <span>Нравится</span></button>
+      <button class="fe-act ${p.my_reaction === '👎' ? 'on' : ''}" data-react="👎">${ic('dislike')} <span>Не нравится</span></button>
+      <button class="fe-act" data-pa="cm">${ic('comment')} <span>Комментировать</span></button>
+      ${!p.limited ? `<button class="fe-act" data-pa="share">${ic('share')} <span>Поделиться</span></button>` : ''}
+      <button class="fe-act" data-pa="react" title="Другие реакции" aria-label="Другие реакции">${ic('smile')}</button></div>
+    ${comments ? `<div class="fe-cms">${comments}</div>` : ''}
+    <form class="fe-cf" data-cf="${p.id}">${feAva(S.me.name, 0, 'sm')}<input type="text" name="t" maxlength="3000" placeholder="${reply ? 'Ответ для ' + esc(reply.name) : 'Напиши комментарий…'}">${reply ? '<button type="button" class="btn sm" data-noreply title="Не отвечать">✕</button>' : ''}<button class="btn sm p">Отправить</button></form></div>`;
 }
+
 
 async function feLoad(more) {
   const last = FE.rows[FE.rows.length - 1];
@@ -664,14 +731,14 @@ async function viewFeed() {
   if (S.view !== 'feed') return;
   setBadge('feed', 0);
   const kinds = [['all', 'Всё'], ['important', 'Объявления'], ['post', 'Записи'], ['event', 'События'], ['mine', 'Мои и где меня отметили']];
-  $('#main').innerHTML = `<div class="bar"><div><h1>Лента</h1><p class="sub">Главная страница Qoldau: объявления директора, новости, фото и файлы коллег, события по твоим студентам. Новые записи сверху. Видна только внутри Qoldau.</p></div></div>
-    <div class="panel"><textarea id="feBody" maxlength="5000" placeholder="${isDir ? 'Объявление для сотрудников, новость, поздравление…' : 'Новость, вопрос коллегам, полезная информация…'}"></textarea>
-      <div class="row" style="margin-top:8px">
-        <label class="btn sm upl">📎 Файл<input type="file" id="feFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>
-        <select id="feMent" style="width:auto"><option value="">Отметить коллегу…</option>${FE.users.filter(u => !u.me).map(u => `<option value="${u.id}">${esc(u.label)}</option>`).join('')}</select>
-        ${isDir ? '<label class="chk" style="border:0;padding:0"><input type="checkbox" id="feImp"> Важное (сотрудники подтверждают «Ознакомлен»)</label><label class="chk" style="border:0;padding:0"><input type="checkbox" id="fePin"> Закрепить сверху</label>' : ''}
-        <button class="btn p" id="feSend" style="margin-left:auto">Опубликовать</button></div>
-      <div class="fe-chips" id="feChips"></div></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>${esc(hello())}!</h1><p class="sub">${todayLong()}</p></div></div>
+    <div class="panel fe-new"><div class="fe-newrow">${feAva(S.me.name, 0)}<textarea id="feBody" maxlength="5000" placeholder="${isDir ? 'Что нового? Объявление, новость, поздравление…' : (firstName(S.me.name) ? `${T('Что нового')}, ${esc(firstName(S.me.name))}?` : 'Что нового?')}"></textarea></div>
+      <div class="fe-chips" id="feChips"></div>
+      <div class="row fe-newbar">
+        <label class="btn sm upl">${ic('image')} Фото или файл<input type="file" id="feFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>
+        <select id="feMent" style="width:auto"><option value="">@ Отметить коллегу</option>${FE.users.filter(u => !u.me).map(u => `<option value="${u.id}">${esc(u.label)}</option>`).join('')}</select>
+        ${isDir ? '<label class="chk" style="border:0;padding:0"><input type="checkbox" id="feImp"> Важное: все должны отметить «Я прочитал»</label><label class="chk" style="border:0;padding:0"><input type="checkbox" id="fePin"> Закрепить сверху</label>' : ''}
+        <button class="btn p" id="feSend" style="margin-left:auto">Опубликовать</button></div></div>
     <div class="filters" style="margin-bottom:10px">${kinds.map(([k, t]) => `<button data-kind="${k}" class="${FE.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="feList"></div>`;
   feChips();
@@ -701,6 +768,7 @@ async function viewFeed() {
 function feAddFiles(list, redraw, target = FE.files) {
   for (const file of list) {
     const item = { name: file.name, p: 0 };
+    if (/^image\/(jpeg|png|webp|gif)$/.test(file.type)) item.url = URL.createObjectURL(file); // превью фото до отправки
     target.push(item);
     tkUpload(file, p => { item.p = p; redraw(); })
       .then(d => { item.id = d.id; redraw(); })
@@ -710,7 +778,7 @@ function feAddFiles(list, redraw, target = FE.files) {
 }
 function feChips() {
   const el = $('#feChips'); if (!el) return;
-  el.innerHTML = FE.files.map((f, i) => `<span class="fe-chip">📎 ${esc(f.name)}${f.id ? '' : ` · ${f.p}%`}<button data-fx="${i}" title="Убрать">✕</button></span>`).join('')
+  el.innerHTML = FE.files.map((f, i) => f.url ? `<span class="ms-thumb"><img src="${f.url}" alt="">${f.id ? '' : `<i>${f.p}%</i>`}<button data-fx="${i}" title="Убрать">✕</button></span>` : `<span class="fe-chip">${ic('clip')} ${esc(f.name)}${f.id ? '' : ` · ${f.p}%`}<button data-fx="${i}" title="Убрать">✕</button></span>`).join('')
     + FE.ment.map((m, i) => `<span class="fe-chip">@${esc(m.label)}<button data-mx="${i}" title="Убрать">✕</button></span>`).join('');
   $$('[data-fx]', el).forEach(b => b.onclick = () => { FE.files.splice(+b.dataset.fx, 1); feChips(); });
   $$('[data-mx]', el).forEach(b => b.onclick = () => { FE.ment.splice(+b.dataset.mx, 1); feChips(); });
@@ -722,6 +790,8 @@ function feDraw() {
   el.innerHTML = all.map(fePostHTML).join('') + (FE.more ? '<button class="btn" id="feMore">Показать ещё</button>' : '') + (all.length ? '' : '<div class="panel sub">Здесь пока пусто.</div>');
   tkBindFiles(el);
   bindOpen(el);
+  $$('[data-prof]', el).forEach(b => b.onclick = e => { e.preventDefault(); feProfile(+b.dataset.prof); });
+  const isDir = tkIsDir();
   const refresh = async () => { const y = window.scrollY; await feLoad(false); feDraw(); window.scrollTo(0, y); };
   if ($('#feMore')) $('#feMore').onclick = run(async () => { await feLoad(true); feDraw(); });
   $$('[data-post]', el).forEach(pe => {
@@ -729,6 +799,9 @@ function feDraw() {
     $$('[data-pa]', pe).forEach(b => b.onclick = run(async () => {
       const a = b.dataset.pa;
       if (a === 'react') return menu(b, FE_REACTS.map(r => [r, run(async () => { await api('POST', `/api/feed/${id}/like`, { emoji: r }); refresh(); })]), { cls: 'emo' });
+      if (a === 'cm') { const inp = $(`[data-cf="${id}"] input`, pe); if (inp) inp.focus(); return; }
+      if (a === 'more') return menu(b, [...(isDir ? [[p.pinned ? 'Открепить' : 'Закрепить сверху', () => b.dispatchEvent(new CustomEvent('fe', { detail: 'pin' }))], [p.important ? 'Снять «важное»' : 'Сделать важным', () => b.dispatchEvent(new CustomEvent('fe', { detail: 'imp' }))]] : []),
+        ...(p.can_delete ? [['Удалить запись', () => b.dispatchEvent(new CustomEvent('fe', { detail: 'del' }))]] : [])]);
       if (a === 'ack') { await api('POST', `/api/feed/${id}/ack`); toast('Спасибо, отмечено'); return refresh(); }
       if (a === 'pin') { await api('POST', `/api/feed/${id}/pin`, { pinned: !p.pinned }); return refresh(); }
       if (a === 'imp') { await api('POST', `/api/feed/${id}/pin`, { important: !p.important }); return refresh(); }
@@ -738,6 +811,7 @@ function feDraw() {
         <div class="row" style="margin-top:10px"><button class="btn p" id="y">Поделиться</button><button class="btn" data-close>Отмена</button></div>`,
         (m, close) => { $('#y', m).onclick = run(async () => { await api('POST', '/api/feed', { body: $('#shT', m).value, repost_of: id }); close(); toast('Опубликовано'); viewFeed(); }); });
     }));
+    $$('[data-pa="more"]', pe).forEach(b => b.addEventListener('fe', e => { b.dataset.pa = e.detail; b.click(); b.dataset.pa = 'more'; }));
     $$('[data-react]', pe).forEach(b => b.onclick = run(async () => { await api('POST', `/api/feed/${id}/like`, { emoji: b.dataset.react }); refresh(); }));
     $$('[data-reply]', pe).forEach(a => a.onclick = e => { e.preventDefault(); FE.reply[id] = { id: +a.dataset.reply, name: a.dataset.rname }; feDraw(); const inp = $(`[data-cf="${id}"] input`); if (inp) inp.focus(); });
     $$('[data-cdel]', pe).forEach(a => a.onclick = run(async e => { e.preventDefault(); await api('DELETE', '/api/feed/comments/' + a.dataset.cdel); refresh(); }));
@@ -766,11 +840,11 @@ async function viewMessages() {
   MS.list = await api('GET', '/api/chats');
   if (S.view !== 'messages') return;
   const isDir = tkIsDir();
-  $('#main').innerHTML = `<div class="bar"><div><h1>Сообщения</h1><p class="sub">Общий чат для всех и личная переписка. Всё остаётся внутри Qoldau.${isDir ? ' Ты видишь и переписку сотрудников (только читаешь, это пишется в журнал).' : ''}</p></div>
-    <button class="btn sm" id="msMute">${tkMuted() ? '🔕 Звук выключен' : '🔔 Звук включён'}</button></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Сообщения</h1><p class="sub">${isDir ? ' Ты видишь и переписку сотрудников (только читаешь, это пишется в журнал).' : ''}</p></div>
+    <button class="btn sm" id="msMute">${tkMuted() ? ic('belloff') + ' Звук выключен' : ic('bell') + ' Звук включён'}</button></div>
     <div class="ms"><div class="ms-side"><div class="srch"><input type="search" id="msQ" placeholder="Найти сотрудника" value="${esc(MS.q)}"></div><div id="msSide"></div></div>
       <div class="ms-main" id="msMain"></div></div>`;
-  $('#msMute').onclick = () => { try { localStorage.setItem('qoldau-mute', tkMuted() ? '0' : '1'); } catch (e) { } $('#msMute').textContent = tkMuted() ? '🔕 Звук выключен' : '🔔 Звук включён'; };
+  $('#msMute').onclick = () => { try { localStorage.setItem('qoldau-mute', tkMuted() ? '0' : '1'); } catch (e) { } $('#msMute').innerHTML = tkMuted() ? ic('belloff') + ' Звук выключен' : ic('bell') + ' Звук включён'; };
   $('#msQ').oninput = e => { MS.q = e.target.value; msSide(); };
   msSide();
   await msChat(true);
@@ -782,10 +856,10 @@ function msSide() {
   const cs = L.contacts.filter(c => !q || (c.label + ' ' + (c.name || '')).toLowerCase().includes(q))
     .sort((a, b) => (b.unread > 0) - (a.unread > 0) || (b.last_at || '').localeCompare(a.last_at || '') || a.label.localeCompare(b.label, 'ru'));
   const it = (key, av, title, sub, unread) => `<button class="ms-it ${String(MS.sel) === String(key) ? 'on' : ''}" data-sel="${esc(key)}"><span class="av">${av}</span><span class="t"><b class="${unread ? 'u' : ''}">${title}</b><span>${sub || '&nbsp;'}</span></span>${unread ? `<span class="cnt">${unread}</span>` : ''}</button>`;
-  el.innerHTML = it('all', '💬', 'Общий чат', esc(L.all.last_text || 'Пишут все сотрудники'), L.all.unread)
+  el.innerHTML = it('all', ic('comment'), 'Общий чат', esc(L.all.last_text || 'Пишут все сотрудники'), L.all.unread)
     + `<div class="ms-sec">Сотрудники</div>`
     + (cs.map(c => it(c.id, esc(initials(c.label)), esc(c.label) + (c.name && c.label.indexOf(c.name) < 0 ? ` <span class="sub">${esc(c.name)}</span>` : ''), esc(c.last_text), c.unread)).join('') || '<p class="sub" style="padding:8px 12px">Никого не найдено</p>')
-    + (L.pairs && L.pairs.length ? `<div class="ms-sec">Переписки сотрудников</div>` + L.pairs.map(p => it('pair:' + p.a + '|' + p.b, '👁', esc(p.a_label) + ' ↔ ' + esc(p.b_label), `${p.count} ${plural(p.count, 'сообщение', 'сообщения', 'сообщений')} · ${tkAgo(p.last_at)}`, 0)).join('') : '');
+    + (L.pairs && L.pairs.length ? `<div class="ms-sec">Переписки сотрудников</div>` + L.pairs.map(p => it('pair:' + p.a + '|' + p.b, ic('eye'), esc(p.a_label) + ' ↔ ' + esc(p.b_label), `${p.count} ${plural(p.count, 'сообщение', 'сообщения', 'сообщений')} · ${tkAgo(p.last_at)}`, 0)).join('') : '');
   $$('[data-sel]', el).forEach(b => b.onclick = run(async () => {
     const v = b.dataset.sel;
     MS.sel = /^\d+$/.test(v) ? +v : v; MS.files = []; MS.imp = false;
@@ -806,6 +880,7 @@ function msURL(before) {
 
 async function msChat(first) {
   const main = $('#msMain'); if (!main) return;
+  if (first && MS.rec) msVoiceStop(false); // открыл другой чат — запись не отправляем
   const L = MS.list, isDir = tkIsDir();
   const pair = String(MS.sel).startsWith('pair:');
   let title = 'Общий чат', sub = 'Видят и пишут все сотрудники, директор и администратор';
@@ -818,9 +893,13 @@ async function msChat(first) {
   if (first) {
     main.innerHTML = `<div class="ms-head"><div class="t">${esc(title)}<div class="sub" style="font-weight:400">${esc(sub)}</div></div></div>
       <div class="ms-msgs" id="msMsgs"><p class="sub">Загрузка…</p></div>
-      ${pair ? '' : `<div class="ms-form"><div class="fe-chips" id="msChips"></div><div class="row">
-        <label class="btn upl" title="PDF, фото или видео">📎<input type="file" id="msFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>
-        <textarea id="msText" maxlength="5000" placeholder="Сообщение… (Enter — отправить, Shift+Enter — новая строка)"></textarea>
+      ${pair ? '' : `<div class="ms-form"><div class="ms-chips" id="msChips"></div>
+        <div class="ms-rec" id="msRecBar" hidden><span class="ms-recdot"></span><b id="msRecT">0:00</b><span class="sub">Идёт запись голосового…</span>
+          <button class="btn" id="msRecX">Отмена</button><button class="btn p" id="msRecGo">Отправить голосовое</button></div>
+        <div class="row" id="msRow">
+        <label class="btn ic upl ms-ic" title="Фото, видео или PDF">${ic('clip')}<input type="file" id="msFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>
+        <textarea id="msText" maxlength="5000" placeholder="Напиши сообщение…"></textarea>
+        ${msCanVoice() ? '<button class="btn ic ms-ic" id="msMic" title="Записать голосовое сообщение" aria-label="Записать голосовое">' + ic('mic') + '</button>' : ''}
         <div style="display:grid;gap:4px">${isDir && MS.sel !== 'all' ? `<label class="sub" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="msImp" ${MS.imp ? 'checked' : ''}> Важное</label>` : ''}<button class="btn p" id="msSend">Отправить</button></div></div></div>`}`;
     if (!pair) {
       const send = run(async () => {
@@ -831,13 +910,16 @@ async function msChat(first) {
         $('#msSend').disabled = true;
         try { await api('POST', url, { body, files: MS.files.map(f => f.id), important: !!($('#msImp') || {}).checked }); }
         finally { if ($('#msSend')) $('#msSend').disabled = false; }
-        $('#msText').value = ''; MS.files = []; MS.imp = false; if ($('#msImp')) $('#msImp').checked = false;
+        $('#msText').value = ''; MS.files.forEach(f => f.url && URL.revokeObjectURL(f.url)); MS.files = []; MS.imp = false; if ($('#msImp')) $('#msImp').checked = false;
         msChipsDraw();
         await msRefresh(true);
       });
       $('#msSend').onclick = send;
       $('#msText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
       $('#msFile').onchange = e => { feAddFiles([...e.target.files], msChipsDraw, MS.files); e.target.value = ''; };
+      if ($('#msMic')) $('#msMic').onclick = run(() => msVoiceStart(MS.sel === 'all' ? '/api/chats/all' : `/api/chats/dm/${MS.sel}`));
+      $('#msRecX').onclick = () => msVoiceStop(false);
+      $('#msRecGo').onclick = () => msVoiceStop(true);
       if ($('#msImp')) $('#msImp').onchange = e => { MS.imp = e.target.checked; };
       msChipsDraw();
       $('#msText').focus();
@@ -859,8 +941,52 @@ function msMarkRead() {
 
 function msChipsDraw() {
   const el = $('#msChips'); if (!el) return;
-  el.innerHTML = MS.files.map((f, i) => `<span class="fe-chip">📎 ${esc(f.name)}${f.id ? '' : ` · ${f.p}%`}<button data-fx="${i}" title="Убрать">✕</button></span>`).join('');
-  $$('[data-fx]', el).forEach(b => b.onclick = () => { MS.files.splice(+b.dataset.fx, 1); msChipsDraw(); });
+  el.innerHTML = MS.files.map((f, i) => f.url ? `<span class="ms-thumb"><img src="${f.url}" alt="">${f.id ? '' : `<i>${f.p}%</i>`}<button data-fx="${i}" title="Убрать">✕</button></span>`
+    : `<span class="fe-chip">${ic('clip')} ${esc(f.name)}${f.id ? '' : ` · ${f.p}%`}<button data-fx="${i}" title="Убрать">✕</button></span>`).join('');
+  $$('[data-fx]', el).forEach(b => b.onclick = () => { const [f] = MS.files.splice(+b.dataset.fx, 1); if (f && f.url) URL.revokeObjectURL(f.url); msChipsDraw(); });
+  const t = $('#msText'); if (t) t.placeholder = MS.files.some(f => f.url) ? 'Подпись к фото (можно не писать)…' : 'Напиши сообщение…';
+}
+// голосовые: запись с микрофона (webm), отправляется файлом voice-….webm и играет прямо в чате.
+// Микрофон есть только на защищённом адресе: в окне программы (app_windows.go) и на сервере.
+const msCanVoice = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+async function msVoiceStart(url) {
+  if (MS.rec) return;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { throw new Error(e && e.name === 'NotFoundError' ? 'Микрофон не найден. Подключи микрофон или наушники с микрофоном.' : 'Нет доступа к микрофону. Разреши микрофон для Qoldau и попробуй ещё раз.'); }
+  const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+  const rec = new MediaRecorder(stream, { mimeType: type }), parts = [];
+  const R = MS.rec = { rec, url, t0: Date.now(), send: false };
+  rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop()); clearInterval(R.timer);
+    if (MS.rec === R) MS.rec = null;
+    msRecDraw();
+    if (!R.send) return;
+    if (Date.now() - R.t0 < 1000) return toast('Голосовое слишком короткое: нажми на микрофон и говори', true);
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const file = new File([new Blob(parts, { type: 'audio/webm' })], `voice-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.webm`, { type: 'audio/webm' });
+    try { const f = await tkUpload(file); await api('POST', R.url, { body: '', files: [f.id] }); await msRefresh(true); }
+    catch (e) { toast(e.message, true); }
+  };
+  R.timer = setInterval(() => { msRecDraw(); if (Date.now() - R.t0 > 5 * 60000) msVoiceStop(true); }, 250); // не длиннее 5 минут
+  rec.start(250);
+  msRecDraw();
+}
+function msVoiceStop(send) { const R = MS.rec; if (!R) return; R.send = send; if (R.rec.state !== 'inactive') R.rec.stop(); }
+function msRecDraw() {
+  const bar = $('#msRecBar'), row = $('#msRow'); if (!bar || !row) return;
+  bar.hidden = !MS.rec; row.hidden = !!MS.rec;
+  if (MS.rec) { const s = Math.floor((Date.now() - MS.rec.t0) / 1000); $('#msRecT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+}
+// фото и видео прямо в сообщении, голосовые — плеером, остальные файлы — кнопками
+const msIsVoice = f => f.kind === 'video' && /^voice-/.test(f.name);
+function msMedia(files) {
+  const fs = files || [], im = fs.filter(f => f.kind === 'image'), vo = fs.filter(msIsVoice), vid = fs.filter(f => f.kind === 'video' && !msIsVoice(f));
+  return (im.length ? `<div class="ms-imgs ${im.length > 1 ? 'many' : ''}">${im.map(f => `<img src="/api/attachments/${f.id}" alt="${esc(f.name)}" loading="lazy" data-file='${esc(JSON.stringify(f))}'>`).join('')}</div>` : '')
+    + vid.map(f => `<video class="ms-vid" src="/api/attachments/${f.id}" controls preload="metadata" controlslist="nodownload"></video>`).join('')
+    + vo.map(f => `<div class="ms-voice">${ic('mic')}<audio src="/api/attachments/${f.id}" controls preload="metadata" controlslist="nodownload"></audio></div>`).join('')
+    + tkFiles(fs.filter(f => f.kind !== 'image' && f.kind !== 'video'));
 }
 
 function msDraw(toBottom) {
@@ -876,12 +1002,16 @@ function msDraw(toBottom) {
     return sep + `<div class="ms-b ${m.mine ? 'me' : ''} ${m.important ? 'imp' : ''}" data-mid="${m.id}">
       ${m.can_delete ? `<button class="x" data-mdel="${m.id}" title="Удалить сообщение">✕</button>` : ''}
       ${showWho && !m.mine ? `<div class="who">${esc(m.sender)}${String(MS.sel).startsWith('pair:') ? ' → ' + esc(m.recipient) : ''}</div>` : ''}
-      ${m.important ? '<div class="who" style="color:var(--bad)">❗ Важное</div>' : ''}${m.imported ? '<div class="sub">из Бугмашины</div>' : ''}${m.body ? `<div class="ms-t">${esc(m.body)}</div>` : ''}${tkFiles(m.files)}
+      ${m.important ? `<div class="who" style="color:var(--bad)">${ic('alert')} Важное</div>` : ''}${m.imported ? '<div class="sub">из Бугмашины</div>' : ''}${msMedia(m.files)}${m.body ? `<div class="ms-t">${esc(m.body)}</div>` : ''}
       <div class="tm">${ft(m.created_at)}${ticks}</div></div>`;
   }).join('');
   el.innerHTML = (MS.more ? '<div style="text-align:center"><button class="btn sm" id="msOlder">Показать раньше</button></div>' : '') + (html || '<div class="ms-empty">Сообщений пока нет. Напиши первым.</div>');
   tkBindFiles(el);
-  if (toBottom || atBottom) el.scrollTop = el.scrollHeight;
+  if (toBottom || atBottom) {
+    el.scrollTop = el.scrollHeight;
+    // фото и видео догружаются позже и растягивают чат: остаёмся внизу, у последнего сообщения
+    $$('img, video', el).forEach(x => x.addEventListener(x.tagName === 'IMG' ? 'load' : 'loadedmetadata', () => { el.scrollTop = el.scrollHeight; }, { once: true }));
+  }
   if ($('#msOlder')) $('#msOlder').onclick = run(async () => {
     const h = el.scrollHeight;
     const d = await api('GET', msURL(MS.rows[0].id));

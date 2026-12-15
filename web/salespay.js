@@ -20,7 +20,7 @@ const spDeals = n => `${n} ${plural(n, 'сделка', 'сделки', 'сдел
 // ---------- директор ----------
 async function viewSalesPay() {
   const F = S.spay || (S.spay = { tab: 'sheet', month: thisMonth() });
-  const head = `<div class="bar"><div><h1>Зарплата продаж</h1><p class="sub">Оклады, недельные бонусы «Системы 2-х продаж», выплаты и авансы менеджеров продаж. Видит только директор.</p></div>
+  const head = `<div class="bar"><div><h1>Зарплата продаж</h1></div>
     <div class="row">${['sheet', 'weeks', 'journal'].includes(F.tab) ? `<input type="month" id="spM" value="${esc(F.month)}" style="width:180px">` : ''}<button class="btn" id="spImp">Перенести из Бугмашины</button></div></div>
     <div class="tabs" style="margin-bottom:12px;padding:0">${SP_TABS.map(([k, t]) => `<button data-spt="${k}" class="${F.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   const bind = () => {
@@ -125,7 +125,7 @@ function spRowDialog(month, sid) {
           ${r.payouts.map(p => `<tr><td>${fdt(p.paid_at)}</td><td>${p.kind === 'week' ? 'Неделя ' + weekLabel(p.week) : esc(SP_PAYOUT[p.kind] || p.kind)}</td><td class="n">${p.amount == null ? 'весь бонус недели' : money(p.amount)}</td><td>${esc(p.paid_by)}</td></tr>`).join('')}</table></div>` : ''}
         <label class="f" style="margin-top:12px">Заметка${ro ? `<span>${esc(r.note) || '—'}</span>` : `<textarea id="spNote" rows="2" maxlength="1000">${esc(r.note)}</textarea>`}</label>
         <div class="row" style="margin-top:12px">${ro ? '' : '<button class="btn" id="spNoteSave">Сохранить заметку</button>'}<button class="btn" data-close>Закрыть</button></div>`;
-      const after = () => { draw(); viewSalesPay(); };
+      const after = () => { draw(); (VIEWS[S.view] || viewSalesPay)(); };
       $$('[data-act]', el).forEach(b => b.onclick = run(async () => {
         const a = b.dataset.act;
         const ask = {
@@ -346,7 +346,7 @@ async function viewMySales() {
   const F = S.mys || (S.mys = { month: thisMonth() });
   const d = S.mysData = await api('GET', '/api/my/sales' + (F.month ? '?month=' + F.month : ''));
   const t = d.totals, pm = d.perms;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Мои продажи</h1><p class="sub">Здесь только твои сделки${pm.salary ? ', недели и зарплата' : ''}. Чужие сделки и деньги не видны.</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Мои продажи</h1></div>
     <div class="row"><input type="month" id="myM" value="${esc(F.month)}" style="width:170px"><label class="row sub" style="gap:4px"><input type="checkbox" id="myAll" ${F.month ? '' : 'checked'}> все месяцы</label>${pm.create ? '<button class="btn p" id="myAdd">+ Сделка</button>' : ''}</div></div>
     <div class="tiles">${spTile('', 'Сделок', t.count)}${spTile('', 'Сумма договоров', money(t.amount))}${spTile('ok', 'Оплачено', money(t.paid))}${spTile(t.left ? 'warn' : '', 'Долг клиентов', money(t.left))}</div>
     ${d.pay ? mySalary(d.pay, d) : ''}

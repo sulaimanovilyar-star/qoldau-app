@@ -671,6 +671,8 @@ func canSeeAttachment(u *User, kind string, owner sql.NullInt64, by int64) bool 
 			return false
 		}
 		return room == "all" || u.IsDirector() || (s.Valid && s.Int64 == u.ID) || (rc.Valid && rc.Int64 == u.ID)
+	case "partner": // фото и видео вуза: все сотрудники (раздел «Вузы»)
+		return true
 	case "expense": // чек расхода видит только директор
 		return u.IsDirector()
 	case "clcontract", "clreceipt": // договор и чеки клиента продажника (salesclients.go)
@@ -759,7 +761,7 @@ func hAttachment(w http.ResponseWriter, r *http.Request, u *User) {
 		w.Header().Set("Content-Disposition", "inline")
 		http.ServeContent(w, r, "", time.Time{}, rs)
 	case "video":
-		if dest != "video" && dest != "empty" {
+		if dest != "video" && dest != "audio" && dest != "empty" { // audio — голосовые в чате
 			fail(w, 403, "Видео открывается только внутри программы")
 			return
 		}

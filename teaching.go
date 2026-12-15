@@ -2264,3 +2264,116 @@ func teacherOfQuiet(names map[string]string, byName func(string) (int64, bool), 
 	}
 	return nil, n
 }
+
+// ---------- журнал учителя ----------
+
+// GET /api/teaching/journal?teacher=ID&month=YYYY-MM: журнал одного учителя за месяц — его ученики
+// по группам, расписание групп, отметки каждого дня и посещаемость. Учитель видит только свой журнал,
+// директор и администратор выбирают любого учителя.
+func hTeachJournal(w http.ResponseWriter, r *http.Request, u *User) {
+	if !teachAccess(w, u) {
+		return
+	}
+	tid := u.ID
+	if u.IsDirector() {
+		tid, _ = strconv.ParseInt(r.URL.Query().Get("teacher"), 10, 64)
+	}
+	month := r.URL.Query().Get("month")
+	if !validDay(month + "-01") {
+		month = now().Format("2006-01")
+	}
+	from, to, _ := monthRange(month)
+	type jStudent struct {
+		ID      int64  `json:"id"`
+		Name    string `json:"name"`
+		Level   string `json:"level"`
+		GroupID int64  `json:"group_id"`
+		Group   string `json:"group"`
+		Moved   bool   `json:"moved"` // уже у другого учителя, но в этом месяце занимался у этого
+		LangStats
+	}
+	type jMark struct {
+		Status string `json:"status"`
+		Score  *int   `json:"score,omitempty"`
+		Topic  string `json:"topic,omitempty"`
+		Other  bool   `json:"other,omitempty"` // урок провёл другой учитель
+	}
+	out := map[string]any{"teacher": tid, "month": month, "teachers": []teachPerson{}, "students": []*jStudent{}, "groups": []*LangGroup{},
+		"days": []string{}, "marks": map[int64]map[string]jMark{}, "credits": 0, "mark_names": MarkNames}
+	if u.IsDirector() {
+		out["teachers"] = teachersList()
+	}
+	if tid == 0 {
+		writeJSON(w, out)
+		return
+	}
+	// ученики: сейчас у этого учителя (не в архиве) и те, у кого он вёл уроки в этом месяце
+	l, err := loadLang(`WHERE s.deleted=0 AND ((s.teacher_id=? AND s.archived=0) OR s.id IN (SELECT student_id FROM lang_marks WHERE teacher_id=? AND day BETWEEN ? AND ?)) ORDER BY COALESCE(g.name,'~'), s.name`,
+		tid, tid, from, to)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	students, byID := []*jStudent{}, map[int64]*jStudent{}
+	for _, s := range l {
+		js := &jStudent{ID: s.ID, Name: s.Name, Level: s.Level, Group: s.Group, Moved: s.TeacherID == nil || *s.TeacherID != tid}
+		if s.GroupID != nil {
+			js.GroupID = *s.GroupID
+		}
+		students, byID[s.ID] = append(students, js), js
+	}
+	marks, days := map[int64]map[string]jMark{}, map[string]bool{}
+	perStudent := map[int64][]*LangMark{}
+	rows, err := db.Query(`SELECT student_id,day,status,score,topic,COALESCE(teacher_id,0) FROM lang_marks WHERE day BETWEEN ? AND ? AND student_id IN (SELECT value FROM json_each(?)) ORDER BY day`,
+		from, to, jsonIDs(students, func(s *jStudent) int64 { return s.ID }))
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	for rows.Next() {
+		var sid, by int64
+		var day string
+		var m jMark
+		var sc sql.NullInt64
+		if rows.Scan(&sid, &day, &m.Status, &sc, &m.Topic, &by) != nil || byID[sid] == nil {
+			continue
+		}
+		if sc.Valid {
+			v := int(sc.Int64)
+			m.Score = &v
+		}
+		m.Other = by != 0 && by != tid
+		if marks[sid] == nil {
+			marks[sid] = map[string]jMark{}
+		}
+		marks[sid][day] = m
+		days[day] = true
+		perStudent[sid] = append(perStudent[sid], &LangMark{Day: day, Status: m.Status, Score: m.Score})
+	}
+	rows.Close()
+	for _, s := range students {
+		s.LangStats = langStats(perStudent[s.ID])
+	}
+	dl := make([]string, 0, len(days))
+	for d := range days {
+		dl = append(dl, d)
+	}
+	sort.Strings(dl)
+	groups, _ := loadGroups(`WHERE g.teacher_id=? AND g.archived=0`, tid)
+	name, _ := teacherUser(tid)
+	auditDetail(r, name)
+	out["students"], out["marks"], out["days"], out["groups"] = students, marks, dl, groups
+	out["credits"] = teacherLessonCredits(tid, month)
+	out["name"] = name
+	writeJSON(w, out)
+}
+
+// jsonIDs: список id в JSON для «IN (SELECT value FROM json_each(?))».
+func jsonIDs[T any](l []T, id func(T) int64) string {
+	ids := make([]int64, 0, len(l))
+	for _, x := range l {
+		ids = append(ids, id(x))
+	}
+	b, _ := json.Marshal(ids)
+	return string(b)
+}

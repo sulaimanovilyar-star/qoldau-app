@@ -499,7 +499,7 @@ func hDeletePost(w http.ResponseWriter, r *http.Request, u *User) {
 
 // POST /api/feed/{id}/like: поставить или снять «нравится».
 // Реакции на запись: у каждого одна реакция, повторное нажатие той же убирает её.
-var feedReactions = []string{"👍", "❤️", "😂", "😮", "😢", "🔥", "👏"}
+var feedReactions = []string{"👍", "👎", "❤️", "😂", "😮", "😢", "🔥", "👏"}
 
 func hLikePost(w http.ResponseWriter, r *http.Request, u *User) {
 	p := postFor(w, r, u)

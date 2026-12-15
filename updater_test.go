@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestNewerVersion(t *testing.T) {
@@ -166,4 +167,45 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+// Ночное автообновление: в 00:00–00:30 программа сама ставит новую версию, один раз за ночь;
+// днём и при выключенной галочке не трогает ничего.
+func TestAutoUpdateAtMidnight(t *testing.T) {
+	setupServer(t)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	oldKey, oldNow, oldSvc, oldExit := updatePublicKey, now, isService, exitProcess
+	updatePublicKey = base64.StdEncoding.EncodeToString(pub)
+	exits := 0
+	exitProcess = func(int) { exits++ }
+	isService = true
+	t.Cleanup(func() {
+		updatePublicKey, now, isService, exitProcess = oldKey, oldNow, oldSvc, oldExit
+		exePath = os.Executable
+		githubAPI = "https://api.github.com"
+	})
+	exeDir := t.TempDir()
+	cur := filepath.Join(exeDir, "qoldau.exe")
+	os.WriteFile(cur, []byte("OLD"), 0o755)
+	exePath = func() (string, error) { return cur, nil }
+	newBin := []byte("NEW VERSION BINARY")
+	gh := fakeGitHub(t, "v9.0.0", newBin, []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, newBin))))
+	githubAPI = gh.URL
+	setSetting("update_repo", "me/qoldau")
+	setSetting("update_token", "tok")
+	at := func(h, m int) { now = func() time.Time { return time.Date(2026, 12, 16, h, m, 0, 0, time.Local) } }
+
+	at(14, 0) // днём сама не ставит
+	maybeAutoUpdate()
+	setSetting("update_auto", "0") // выключено — и ночью не ставит
+	at(0, 5)
+	maybeAutoUpdate()
+	if b, _ := os.ReadFile(cur); string(b) != "OLD" || exits != 0 {
+		t.Fatal("обновилась днём или с выключенной галочкой")
+	}
+	setSetting("update_auto", "1")
+	maybeAutoUpdate()
+	if b, _ := os.ReadFile(cur); string(b) != string(newBin) || exits != 1 {
+		t.Fatalf("ночью новая версия не встала: exits=%d", exits)
+	}
 }

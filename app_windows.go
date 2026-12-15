@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -172,6 +173,7 @@ func openWindow(find func() string, kiosk bool) bool {
 		defer windows.CloseHandle(mu)
 	}
 
+	micAllow()
 	dataPath := filepath.Join(os.Getenv("LOCALAPPDATA"), "Qoldau", "WebView2")
 	os.MkdirAll(dataPath, 0o755)
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
@@ -237,6 +239,20 @@ func openWindow(find func() string, kiosk bool) bool {
 	}
 	w.Run()
 	return true
+}
+
+// micAllow: голосовые сообщения. Микрофон в окне работает только на «защищённом» адресе: localhost
+// такой всегда, а адрес сервера в локальной сети (http://192.168…) — только если сказать это движку окна.
+// Флаг касается одного этого адреса, сайты в браузере внутри программы он не трогает.
+func micAllow() {
+	if os.Getenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") != "" {
+		return
+	}
+	u, err := url.Parse(loadClient().Server)
+	if err != nil || u.Scheme != "http" || u.Host == "" || strings.ContainsAny(u.Host, " ,;\"\\") {
+		return
+	}
+	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--unsafely-treat-insecure-origin-as-secure=http://"+u.Host)
 }
 
 // reachable: отвечает ли программа Qoldau по этому адресу.

@@ -75,9 +75,12 @@ func TestFieldsByRole(t *testing.T) {
 	if strings.Contains(string(b), "Мама") || strings.Contains(string(b), "1500000") {
 		t.Fatalf("в списке лишние поля: %s", b)
 	}
-	// вузы-партнёры только у директора
-	dir.ok("POST", "/api/partners", map[string]any{"name": "Уханьский", "price": "25000 юаней", "contact": "Ли"})
-	emp["visa"].no("GET", "/api/partners", nil)
+	// вузы: меняет только директор; сотрудники видят карточку без контактов, комиссии и заметки
+	dir.ok("POST", "/api/partners", map[string]any{"name": "Уханьский", "price": "25000 юаней", "contact": "Ли", "commission": "10%", "deadline": "2027-03-15", "specialties": "Экономика\nПраво"})
+	dir.no("POST", "/api/partners", map[string]any{"name": "Плохая дата", "deadline": "15 марта"})
+	if ep := emp["visa"].list("/api/partners"); len(ep) != 1 || ep[0].(map[string]any)["contact"] != "" || ep[0].(map[string]any)["commission"] != "" || ep[0].(map[string]any)["deadline"] != "2027-03-15" || ep[0].(map[string]any)["price"] != "25000 юаней" {
+		t.Fatalf("вузы глазами сотрудника: %v", ep)
+	}
 	emp["docs"].no("POST", "/api/partners", map[string]any{"name": "X"})
 	p := dir.list("/api/partners")
 	if len(p) != 1 || p[0].(map[string]any)["students"].(float64) != 1 {

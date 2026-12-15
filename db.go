@@ -600,6 +600,9 @@ var postSchema = []string{
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
 var addColumns = [][3]string{
+	{"partners", "deadline", "TEXT NOT NULL DEFAULT ''"},    // вузы: дедлайн подачи (ГГГГ-ММ-ДД), его видят продажники
+	{"partners", "specialties", "TEXT NOT NULL DEFAULT ''"}, // специальности, по одной в строке
+	{"partners", "about", "TEXT NOT NULL DEFAULT ''"},       // о вузе: что рассказать клиенту
 	{"students", "price", "INTEGER NOT NULL DEFAULT 0"},
 	{"students", "dir_note", "TEXT NOT NULL DEFAULT ''"},
 	{"docs", "enc", "INTEGER NOT NULL DEFAULT 0"},

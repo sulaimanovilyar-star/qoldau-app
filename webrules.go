@@ -137,3 +137,28 @@ func webAllowList() []string {
 	}
 	return l
 }
+
+// gptOneJS: ChatGPT у сотрудника, когда директор дал всем один общий аккаунт (gptchat.go).
+// Прячет список чатов, «Новый чат», поиск по чатам, проекты и меню аккаунта; ссылки на другие чаты
+// и горячие клавиши «новый чат» и «поиск» не работают. В свой чат сотрудника возвращает страница
+// Qoldau (web/app.js gptGuard), так что это работает и там, где окно старое.
+const gptOneJS = `(() => {
+  if (window.top !== window || location.hostname !== 'chatgpt.com') return;
+  const css = '#stage-slideover-sidebar,#stage-sidebar-tiny-bar,nav,[data-testid="open-sidebar-button"],[data-testid="close-sidebar-button"],'
+    + '[data-testid="create-new-chat-button"],[data-testid="accounts-profile-button"],a[href^="/c/"],a[href^="/g/"],a[href^="/gpts"],'
+    + 'a[href^="/library"],a[href^="/images"],a[href^="/codex"],a[href="/"]{display:none!important}';
+  const add = () => {
+    if (document.getElementById('qoldau-one')) return;
+    const s = document.createElement('style'); s.id = 'qoldau-one'; s.textContent = css;
+    (document.head || document.documentElement).appendChild(s);
+  };
+  add(); document.addEventListener('DOMContentLoaded', add); setInterval(add, 2000);
+  addEventListener('click', e => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && /^\/(c\/|g\/|gpts|library|images|codex|$)/.test(a.getAttribute('href') || '') && a.pathname !== location.pathname) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  addEventListener('keydown', e => {
+    const k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (k === 'k' || (e.shiftKey && (k === 'o' || k === 's')))) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+})();`

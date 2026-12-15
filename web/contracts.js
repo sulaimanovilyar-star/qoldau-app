@@ -31,7 +31,7 @@ async function viewContracts() {
   const F = ctrState();
   if (!S.ctrMeta) S.ctrMeta = await api('GET', '/api/contracts/templates');
   const tpls = S.ctrMeta.templates;
-  const head = `<div class="bar"><div><h1>Договоры</h1><p class="sub">Реестр всех договоров по номерам и составление договора или квитанции по шаблону (файл Word). Видит только директор.</p></div>
+  const head = `<div class="bar"><div><h1>Договоры</h1></div>
     <div class="row"><button class="btn" id="ctNew">Новый договор</button></div></div>
     <div class="tabs" style="margin:12px 0 0;padding:0"><button data-ctt="reg" class="${F.tab === 'reg' ? 'on' : ''}">Реестр договоров</button><button data-ctt="new" class="${F.tab === 'new' ? 'on' : ''}">${F.id ? 'Исправление договора' : 'Составить'}</button><button data-ctt="hist" class="${F.tab === 'hist' ? 'on' : ''}">История</button><button data-ctt="req" class="${F.tab === 'req' ? 'on' : ''}">Реквизиты ИП${S.ctrMeta.req_missing.length ? ' <span class="tag warn">не заполнены</span>' : ''}</button></div>`;
   if (F.tab === 'reg') return salesRegister(head + '<div style="height:12px"></div>', () => {

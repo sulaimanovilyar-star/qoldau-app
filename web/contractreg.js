@@ -15,7 +15,7 @@ async function salesRegister(head, bindHead) {
     || show === 'dups' && r.deals && r.deals.length > 1
     || show === 'nofile' && r.deals && r.deals.some(x => !x.file));
   const tile = (cls, name, v, sub = '') => `<div class="tile ${cls}"><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
-  const loose = r => (r.loose || []).map(f => `<br><a href="#" data-loose="${esc(r.no)}" title="Открыть в «Документах»">📄 похоже, его файл лежит без студента: ${esc(f)}</a>`).join('');
+  const loose = r => (r.loose || []).map(f => `<br><a href="#" data-loose="${esc(r.no)}" title="Открыть в «Документах»">${ic('file')} похоже, его файл лежит без студента: ${esc(f)}</a>`).join('');
   const no = r => `№${esc(r.no)}${r.to ? '–' + esc(r.to) : ''}`;
   const html = rows.map(r => {
     if (!r.deals) {

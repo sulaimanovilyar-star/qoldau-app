@@ -232,7 +232,7 @@ function navItems() {
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ['partners', 'Вузы'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
   if (r === 'marketing') return [['feed', 'Лента'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   const n = [['feed', 'Лента'], ['mine', 'Мои студенты']];
@@ -250,8 +250,8 @@ function navItems() {
 // бывшие отдельные пункты стали вкладками над разделом (#gtabs). Третий элемент вкладки — режим «Продаж».
 const NAV_TABS = {
   all: [['all', 'Студенты'], ['admissions', 'Поступление'], ['groups', 'Группы вылета'], ['archive', 'Архив']],
-  sales: [['sales', 'Сделки', 'deals'], ['sales', 'Оплаты по графику', 'due'], ['contracts', 'Договоры'], ['sales', 'Проверка', 'control']],
-  pay: [['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс']],
+  sales: [['sales', 'Все сделки', 'deals'], ['sales', 'Кто должен заплатить', 'due'], ['contracts', 'Договоры'], ['sales', 'Ошибки в сделках', 'control']],
+  pay: [['pay', 'Кому сколько платить'], ['payexec', 'Отдел исполнения'], ['spay', 'Продажники'], ['advances', 'Аванс']],
   users: [['users', 'Список'], ['time', 'Рабочее время'], ['audit', 'Журнал']],
   settings: [['settings', 'Настройки'], ['partners', 'Вузы-партнёры']],
 };
@@ -329,6 +329,54 @@ const NAV_ICON = {
   gpt: 'M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   web: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9s1.1-6.4 3.6-9z',
 };
+// значки интерфейса (линии, как в меню слева) — вместо эмодзи
+const IC = {
+  clip: 'M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5',
+  mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3',
+  image: 'M3 5h18v14H3zM8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 19',
+  clock: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  comment: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  share: 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13',
+  like: 'M7 10v12M15 5.9L14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 7A2 2 0 0 1 17.5 21H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9z',
+  dislike: 'M17 14V2M9 18.1L10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-7A2 2 0 0 1 6.5 3H20a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z',
+  smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01',
+  pin: 'M12 17v5M9 3h6M10 3v6.5L7 13v2h10v-2l-3-3.5V3',
+  bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0',
+  belloff: 'M13.7 21a2 2 0 0 1-3.4 0M18.6 13A17.9 17.9 0 0 1 18 8M6.3 6.3A5.9 5.9 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.3-5M2 2l20 20',
+  alert: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  bug: 'M9 7.1V6a3 3 0 1 1 6 0v1.1M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9M6.5 13H3M21 13h-3.5M6 9.5L3.5 8M18 9.5L20.5 8M6 17l-3 1.5M18 17l3 1.5',
+  video: 'M22 7l-6 5 6 5zM2 6h14v12H2z',
+  file: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+};
+const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[n] || ''}"/></svg>`;
+// имя для приветствия: «Серікова Айгерім Нұрланқызы» → «Айгерім», «Мадина Учитель» → «Мадина»
+function firstName(n) {
+  const w = String(n || '').trim().split(/\s+/).filter(Boolean);
+  if (!w.length || w.length === 1 && S.meta && Object.values(S.meta.roles || {}).includes(w[0])) return '';
+  if (w.length >= 3) return w[1];
+  const sur = /(ов|ова|ев|ева|ёв|ёва|ин|ина|ын|ына|ский|ская|енко|ұлы|улы|қызы|кызы)$/i;
+  return w.length === 2 && sur.test(w[0]) && !sur.test(w[1]) ? w[1] : w[0];
+}
+function hello() {
+  const h = new Date().getHours(), n = firstName(S.me && S.me.name);
+  return T(h >= 5 && h < 12 ? 'Доброе утро' : h >= 12 && h < 18 ? 'Добрый день' : h >= 18 && h < 23 ? 'Добрый вечер' : 'Доброй ночи') + (n ? ', ' + n : '');
+}
+const todayLong = () => longDate(new Date());
+// цветные аватарки: у каждого человека свой цвет (по буквам), во всех разделах одинаковый
+const AVA_HUES = [217, 262, 330, 14, 152, 188, 38, 292, 352, 199, 100, 245];
+function paintAvatars(root) {
+  const els = root.matches && root.matches('.av,.ava,.fe-ava') ? [root] : [];
+  els.push(...root.querySelectorAll('.av,.ava,.fe-ava'));
+  for (const el of els) {
+    if (el.dataset.h || el.classList.contains('ev') || el.querySelector('svg,img')) continue;
+    const s = (el.dataset.name || el.textContent || '').trim(); if (!s) continue;
+    let h = 7; for (const ch of s) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    el.dataset.h = 1; el.classList.add('hue'); el.style.setProperty('--ah', AVA_HUES[h % AVA_HUES.length]);
+  }
+}
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) paintAvatars(n); }).observe(document.documentElement, { childList: true, subtree: true });
 const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k] || ''}"/></svg>`;
 // красные счётчики в меню: разделы сами обновляют своё число, когда загружают данные
 S.badges = {};
@@ -352,7 +400,8 @@ function drawNav() {
   drawTabs();
 }
 const setBadge = (k, n) => { if ((S.badges[k] || 0) !== n) { S.badges[k] = n; drawNav(); } };
-const initials = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+// буквы в кружке: «Учитель (Мадина Учитель)» → «МУ» (имя в скобках важнее должности), без скобок и знаков
+const initials = n => { let s = String(n || '?').trim(); const m = s.match(/\(([^)]+)\)/); if (m) s = m[1]; return s.split(/\s+/).map(x => (x.match(/\p{L}|\d/u) || [''])[0]).join('').slice(0, 2).toUpperCase() || '?'; };
 
 function render() {
   const isDir = fullRole(S.me.role), as = !!S.me.as_by;
@@ -360,6 +409,7 @@ function render() {
   document.body.classList.toggle('webv', !!WEBV[S.view]);
   document.body.classList.remove('navopen');
   const sb = searchBox();
+  clearTimeout(render.enterT); render.enterT = setTimeout(() => { const m = $('#main'); if (m) m.classList.remove('enter'); }, 1500);
   $('#app').innerHTML = `<div class="shell"><aside class="side" id="side">
       <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b><small>${salesRole(S.me.role) ? 'Отдел продаж' : S.me.role === 'marketing' ? 'Отдел маркетинга' : 'Отдел исполнения'}</small></span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
@@ -369,19 +419,21 @@ function render() {
     <header class="top"><button class="btn ic hamb" id="hamb" aria-label="Меню" aria-controls="side" aria-expanded="false">${HAMB_ICON}<span class="cnt" id="hambCnt" hidden></span></button>
     <div class="crumb">${esc(title)}</div>${sb}${sb ? `<button class="btn ic gsbtn" id="gsBtn" aria-label="Поиск" title="Поиск">${SEARCH_ICON}</button>` : ''}
     <div class="who">${isDir ? '' : `<span class="wt"><button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить<span class="lbl"> работу</span></button>`}</span>`}
-      ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">🐞<span class="lbl"> Ошибка</span></button>'}
+      ${isDir && S.meta.update && !as ? `<button class="btn p updpill" id="updPill" title="Вышла новая версия ${esc(S.meta.update)}">Обновить<span class="lbl"> до ${esc(S.meta.update)}</span></button>` : ''}
+      ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">' + ic('bug') + '<span class="lbl"> Ошибка</span></button>'}
       <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
     ${festHero()}<div class="gtabs" id="gtabs" hidden></div>
-    <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
+    <main class="main enter" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindNavDrawer();
+  if ($('#updPill')) $('#updPill').onclick = () => updateNow(S.meta.update);
   bindThemeButton();
   if ($('#bugBtn')) $('#bugBtn').onclick = run(bugReportDialog);
   bindSearchBox();
   drawLive();
   const back = run(async () => { const r = await api('POST', '/api/login-as/back'); S.me = null; S.view = r.back ? 'users' : ''; boot(); });
-  $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
+  $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], [T('Язык') + ': ' + LANGS.find(x => x[0] === LANG)[1], langDialog], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#asBack')) $('#asBack').onclick = back;
   if ($('#liveBtn')) $('#liveBtn').onclick = () => { S.view = 'mytime'; render(); };
   if ($('#endBtn')) $('#endBtn').onclick = endWorkDialog;
@@ -541,7 +593,8 @@ function webProfile(start) {
   const wtUser = S.me && !S.me.as_by ? S.me.id : 0;
   if (WT.user !== wtUser) { WT.user = wtUser; WT.loaded = false; WT.tabs = []; WT.cur = 'web'; } // вкладки браузера у каждого сотрудника свои
   if (!S.me || S.me.as_by) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; return; } // под учёткой сотрудника его WhatsApp не открываем
-  webCall({ op: 'profile', profile: 'u' + S.me.id, free: fullRole(S.me.role), allow: (S.meta.web && S.meta.web.allow) || [], tabs: wtOK() });
+  webCall({ op: 'profile', profile: 'u' + S.me.id, free: fullRole(S.me.role), allow: (S.meta.web && S.meta.web.allow) || [], tabs: wtOK(), gpt_one: gptOne() });
+  if (gptOne() && S.gptFor !== S.me.id) { S.gptFor = S.me.id; S.gptChat = undefined; api('GET', '/api/me/gpt-chat').then(r => { S.gptChat = r.url || ''; if (webState.gpt.url) gptGuard(webState.gpt); }).catch(() => { S.gptFor = 0; }); }
   if (start) setTimeout(() => S.me && webCall({ op: 'start', pane: 'wa' }), 2000);
   webSoon();
 }
@@ -574,6 +627,7 @@ window.qoldauWebEvent = ev => {
   if (ev.newtab) { wtNew(ev.newtab); return; }
   if (ev.open) { if (S.view !== ev.open) { S.view = ev.open; render(); } return; }
   const st = webState[ev.pane] = Object.assign(webState[ev.pane] || {}, ev);
+  if (ev.pane === 'gpt' && ev.url) gptGuard(ev);
   if (ev.pane === 'wa' && ev.unread != null) {
     const before = S.badges.wa || 0;
     setBadge('wa', ev.unread);
@@ -643,11 +697,38 @@ function viewWA() {
   webLast = ''; webSoon(); webWait('wa');
 }
 
-// ChatGPT: у каждого сотрудника свой вход (бесплатный аккаунт подходит). Ссылки из ответов открываются во вкладке «Браузер».
+// ChatGPT. Директор подключает всем один общий аккаунт. У сотрудника один свой чат: первый начатый чат
+// запоминается (gptchat.go), на любой другой чат или «Новый чат» программа возвращает его в свой.
+// Список чатов окно прячет (webrules.go gptOneJS). Директор и администратор видят ChatGPT целиком.
+const gptOne = () => !!S.me && !S.me.as_by && !fullRole(S.me.role);
+const gptG = { saving: false, tries: [] };
+function gptGuard(ev) {
+  if (!gptOne() || !ev.url || S.gptChat === undefined) return;
+  let u; try { u = new URL(ev.url); } catch (e) { return; }
+  if (u.hostname !== 'chatgpt.com') return;
+  const p = u.pathname.replace(/\/+$/, '') || '/', isChat = /^\/(g\/[\w-]+\/)?c\/[\w-]{8,80}$/.test(p);
+  const back = to => { // не больше 3 раз за 20 секунд: если свой чат не открывается (не вошли в аккаунт), не крутимся
+    const t = Date.now(); gptG.tries = gptG.tries.filter(x => t - x < 20000);
+    if (gptG.tries.length >= 3) return;
+    gptG.tries.push(t); webCall({ op: 'go', pane: 'gpt', url: to });
+  };
+  if (!S.gptChat) {
+    if (!isChat || gptG.saving) return;
+    gptG.saving = true;
+    api('POST', '/api/me/gpt-chat', { url: u.origin + p })
+      .then(r => { S.gptChat = r.url || ''; if (S.gptChat && S.gptChat !== u.origin + p) back(S.gptChat); else toast('Это твой чат ChatGPT. Он сохранится и всегда будет открываться здесь.'); })
+      .catch(e => { toast(e.message); back('https://chatgpt.com/'); })
+      .finally(() => { gptG.saving = false; });
+    return;
+  }
+  let mine = ''; try { mine = new URL(S.gptChat).pathname; } catch (e) { return; }
+  if (p !== mine && (p === '/' || isChat || /^\/(g\/|gpts|library|images|codex|project|search)/.test(p))) back(S.gptChat);
+}
 function viewGPT() {
-  $('#main').innerHTML = `<div class="wbar gptwarn">Не вставляй в ChatGPT паспорта, ИИН, телефоны и документы клиентов: всё, что пишешь сюда, уходит на серверы OpenAI.</div>
+  const one = gptOne();
+  $('#main').innerHTML = `<div class="wbar gptwarn">${one ? 'Это твой личный чат с ChatGPT: он сохраняется, его видишь только ты. ' : ''}Не вставляй сюда паспорта, ИИН, телефоны и документы клиентов: всё, что пишешь, уходит в OpenAI.</div>
     <div id="webpane" class="webpane"><p><b>Открываю ChatGPT…</b></p>
-    <p class="sub">В первый раз нажми «Войти» и войди в свой аккаунт ChatGPT (можно через Google). Программа запомнит вход.</p></div>`;
+    <p class="sub">${one ? 'Если ChatGPT просит войти, позови директора: он один раз подключит аккаунт на этом компьютере.' : 'В первый раз нажми «Войти» и войди в аккаунт ChatGPT. Программа запомнит вход.'}</p></div>`;
   webLast = ''; webSoon(); webWait('gpt');
 }
 
@@ -716,7 +797,7 @@ function drawWebTabs() {
   el.innerHTML = WT.tabs.map(t => {
     const name = t.title || wtHost(t.url) || 'Новая вкладка', h = wtHost(t.url);
     const fav = `<span class="fav" aria-hidden="true">${esc((h || 'G')[0].toUpperCase())}</span>`;
-    return `<div class="wtab ${t.pinned ? 'pin' : ''} ${t.id === WT.cur ? 'on' : ''}" data-tab="${t.id}" title="${esc(name)}${t.pinned ? ' (закреплена)' : ''}" role="tab" tabindex="0">${fav}${t.pinned ? '' : `<span class="tt">${esc(name)}</span><button class="x" data-tx="${t.id}" title="Закрыть вкладку" aria-label="Закрыть вкладку">×</button>`}</div>`;
+    return `<div class="wtab ${t.pinned ? 'pin' : ''} ${t.id === WT.cur ? 'on' : ''}" data-tab="${t.id}" title="${esc(name)}${t.pinned ? ' (закреплена)' : ''} · правая кнопка мыши — закрепить" role="tab" tabindex="0">${fav}${t.pinned ? '' : `<span class="tt">${esc(name)}</span><button class="x" data-tx="${t.id}" title="Закрыть вкладку" aria-label="Закрыть вкладку">×</button>`}</div>`;
   }).join('') + '<button class="wtab add" id="wtAdd" title="Новая вкладка" aria-label="Новая вкладка">+</button>';
   $$('[data-tab]', el).forEach(b => {
     b.onclick = e => { if (!e.target.closest('[data-tx]')) wtSwitch(b.dataset.tab); };
@@ -739,9 +820,8 @@ async function viewWeb() {
   const tabs = wtOK();
   $('#main').innerHTML = `${tabs ? '<div class="wtabs" id="wtabs" role="tablist" aria-label="Вкладки браузера"></div>' : ''}<div class="wbar">
     <button class="btn ic" data-w="back" title="Назад" aria-label="Назад">${ic('M15 18l-6-6 6-6')}</button><button class="btn ic" data-w="fwd" title="Вперёд" aria-label="Вперёд">${ic('M9 18l6-6-6-6')}</button>
-    <button class="btn ic" data-w="reload" title="Обновить страницу" aria-label="Обновить страницу">${ic('M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5')}</button><button class="btn" data-w="home">Google</button>
-    <form id="wurlf"><input type="text" id="wurl" placeholder="Адрес сайта или что найти в Google" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"></form>
-    <span class="wload" id="wload" hidden>загрузка…</span>${tabs ? '<span class="sub wtip">Правая кнопка мыши на вкладке — закрепить</span>' : ''}</div>
+    <button class="btn ic" data-w="reload" title="Обновить страницу" aria-label="Обновить страницу">${ic('M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5')}</button><button class="btn ic" data-w="home" title="На главную (Google)" aria-label="На главную">${ic('M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10')}</button>
+    <form id="wurlf"><span class="wsico" aria-hidden="true">${ic('M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3')}</span><input type="text" id="wurl" placeholder="Напиши адрес сайта или что найти" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"><span class="wload" id="wload" hidden>загрузка…</span></form></div>
     <div id="webpane" class="webpane"><p><b>Открываю браузер…</b></p></div>`;
   const pane = () => tabs ? WT.cur : 'web';
   $$('[data-w]').forEach(b => b.onclick = () => webCall({ op: b.dataset.w, pane: pane() }));
@@ -897,7 +977,7 @@ async function viewMine() {
       ${out.map(r => `<div class="banner">Ты попросил(а) «${esc(r.to)}» принять обратно студента <b>${esc(r.student)}</b>. Ждём ответа. <button class="btn sm" data-ret="${r.id}" data-a="cancel">Отменить</button></div>`).join('')}
       ${list.some(fltFn.forgot) ? `<div class="banner bad"><b>Забытые студенты: ${list.filter(fltFn.forgot).length}.</b> По ним давно ничего не делали, директор это видит. Открой каждого и сделай следующий шаг или напиши комментарий. <button class="btn sm" data-flt="forgot">Показать их</button></div>` : ''}
       ${role === 'docs' ? `<div style="margin-bottom:12px"><button class="btn p" id="addSt">+ Добавить студента</button></div>` : ''}
-      <div class="bar"><div><h1>Мои студенты</h1><p class="sub">${L.length} из ${list.length} · просрочено ${list.filter(fltFn.bad).length} · нажми на студента, чтобы открыть</p></div>${filterBar()}</div>
+      <div class="bar"><div><h1>Мои студенты</h1><p class="sub">${L.length} из ${list.length} · просрочено ${list.filter(fltFn.bad).length}</p></div>${filterBar()}</div>
       ${cols ? `<div class="kb">${cols.map((c, k) => { const C = L.filter(s => s.sub === k); return `<div class="col"><h3><span>${esc(c.title)}<small>${esc(c.hint)}</small></span><span>${C.length}</span></h3>${C.map(s => studentCard(s)).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`
         : `<div class="cards">${L.map(s => studentCard(s, stage === 4 ? { stageText: `учится ${since(s.days)}` } : {})).join('') || '<p class="sub">У тебя пока нет студентов</p>'}</div>`}`;
     bindFilters(draw); bindOpen();
@@ -952,7 +1032,7 @@ async function viewCollected() {
   const list = await api('GET', '/api/students?scope=collected');
   const draw = () => {
     const L = list.filter(s => !S.q || s.name.toLowerCase().includes(S.q.toLowerCase()));
-    $('#main').innerHTML = `<div class="bar"><div><h1>Собранные</h1><p class="sub">Студенты, которых ты уже собрал(а) и отправил(а) дальше. Здесь можно загрузить новую версию документа.</p></div>
+    $('#main').innerHTML = `<div class="bar"><div><h1>Собранные</h1><p class="sub">Кого ты уже собрал и передал дальше</p></div>
       <input type="search" id="q" placeholder="Поиск по имени" value="${esc(S.q)}" style="width:220px"></div>
       <div class="tablewrap"><table><tr><th>Студент</th><th>Вуз</th><th>Обновлён</th></tr>
       ${L.map(s => `<tr class="click" data-open="${s.id}"><td>${esc(s.name)}</td><td>${esc(s.university)}</td><td>${fdt(s.updated_at)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Пока пусто</td></tr>'}</table></div>`;
@@ -1352,7 +1432,7 @@ function moveDialog(s, st) {
 
 async function viewArchive() {
   const list = await api('GET', '/api/students?scope=archive');
-  $('#main').innerHTML = `<h1>Архив</h1><p class="sub">Студенты, у которых отмечено «окончил» или «не окончил».</p>
+  $('#main').innerHTML = `<h1>Архив</h1><p class="sub">Окончили или не окончили учёбу</p>
     <div class="tablewrap"><table><tr><th>Студент</th><th>Вуз</th><th>Результат</th><th>Дата</th></tr>
     ${list.map(s => `<tr class="click" data-open="${s.id}"><td>${esc(s.name)}</td><td>${esc(s.inv_univ || s.university)}</td><td>${s.graduated === 1 ? '<span class="tag ok">окончил</span>' : s.graduated === 0 ? '<span class="tag bad">не окончил</span>' : '<span class="tag">закрыт</span>'}</td><td>${fd(s.updated_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="sub">Пусто</td></tr>'}</table></div>`;
   bindOpen();
@@ -1446,8 +1526,8 @@ async function viewSummary() {
     row('Опоздали', lateN, lateN ? 'warn' : ''),
     row('Не пришли', pres.length - came, pres.length - came ? 'bad' : '')]));
 
-  $('#main').innerHTML = `<div class="bar"><div><h1>${hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'}! Все отчёты на одной странице</h1>
-      <p class="sub">${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })} · данные на ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}. Нажми на карточку — откроется подробный отчёт.</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>${esc(hello())}!</h1>
+      <p class="sub">${todayLong()} · ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}</p></div>
       <div class="smonth"><button class="btn" id="smPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(M))}</b><button class="btn" id="smNext" aria-label="Следующий месяц" ${M >= thisMonth() ? 'disabled' : ''}>›</button></div></div>
     ${b.error ? `<div class="banner bad"><b>Резервная копия не сделана.</b> ${esc(b.error)}. Проверь папку в «Настройках».</div>` : bOld ? `<div class="banner warn">Последняя резервная копия: ${b.last ? esc(fdt(b.last)) : 'ещё не было'}. Проверь «Настройки» → «Резервные копии».</div>` : ''}
     ${b.key_error ? `<div class="banner bad"><b>Документы не открываются.</b> ${esc(b.key_error)}</div>` : !b.key_saved ? `<div class="banner warn">Запиши ключ шифрования документов на бумагу: без него документы не восстановить. <a href="#" id="goKey">Открыть «Настройки»</a></div>` : ''}
@@ -1528,76 +1608,225 @@ function importDialog() {
 }
 
 // ---------- директор: вузы-партнёры ----------
+// ---------- вузы ----------
+// Директор заполняет карточку вуза (дедлайн, программы, специальности, фото и видео), продажники её смотрят.
+// Контакты вуза, комиссию и заметку видит только директор (partners.go).
+const pnList = s => String(s || '').split(/\n|,|;/).map(x => x.trim()).filter(Boolean);
+const pnDays = d => d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null;
+const pnDeadline = d => {
+  const n = pnDays(d);
+  if (n == null) return '<span class="pdl none">дедлайн не указан</span>';
+  if (n < 0) return `<span class="pdl gone">дедлайн прошёл ${fd(d)}</span>`;
+  return `<span class="pdl ${n <= 14 ? 'soon' : ''}">дедлайн ${fd(d)} · ${n === 0 ? 'сегодня' : `осталось ${n} ${plural(n, 'день', 'дня', 'дней')}`}</span>`;
+};
 async function viewPartners() {
   const list = await api('GET', '/api/partners');
-  $('#main').innerHTML = `<div class="bar"><div><h1>Вузы-партнёры</h1><p class="sub">Контакты, цены и условия. Видит только директор, сотрудникам этот раздел недоступен.</p></div>
-    <button class="btn p" id="addP">+ Добавить вуз</button></div>
-    <div class="tablewrap"><table><tr><th>Вуз</th><th>Город</th><th>Программы</th><th>Контакт</th><th>Цена</th><th>Комиссия</th><th class="n">Студентов</th><th></th></tr>
-    ${list.map(p => `<tr><td><b>${esc(p.name)}</b>${p.note ? `<br><span class="sub">${esc(p.note)}</span>` : ''}</td><td>${esc(p.city || '—')}</td><td>${esc(p.programs || '—')}</td>
-      <td>${esc(p.contact || '—')}${p.phone ? '<br><span class="sub">' + esc(p.phone) + '</span>' : ''}${p.email ? '<br><span class="sub">' + esc(p.email) + '</span>' : ''}</td>
-      <td>${esc(p.price || '—')}</td><td>${esc(p.commission || '—')}</td><td class="n">${p.students}</td><td><button class="btn sm" data-ep="${p.id}">Изменить</button></td></tr>`).join('') || '<tr><td colspan="8" class="sub">Пока пусто. Нажми «Добавить вуз».</td></tr>'}</table></div>`;
-  const form = (p = {}) => modal(`<h2>${p.id ? 'Изменить вуз' : 'Новый вуз-партнёр'}</h2><form id="pF" style="display:grid;gap:10px">
-    <div class="grid2"><label class="f">Название<input name="name" required value="${esc(p.name || '')}"></label><label class="f">Город<input name="city" value="${esc(p.city || '')}"></label></div>
-    <label class="f">Программы<input name="programs" value="${esc(p.programs || '')}" placeholder="бакалавр, магистратура, языковой курс"></label>
-    <div class="grid2"><label class="f">Контактное лицо<input name="contact" value="${esc(p.contact || '')}"></label><label class="f">Телефон / WeChat<input name="phone" value="${esc(p.phone || '')}"></label></div>
-    <div class="grid2"><label class="f">Почта<input name="email" value="${esc(p.email || '')}"></label><label class="f">Цена обучения<input name="price" value="${esc(p.price || '')}" placeholder="например: 25 000 юаней в год"></label></div>
-    <div class="grid2"><label class="f">Комиссия / условия для нас<input name="commission" value="${esc(p.commission || '')}"></label><label class="f">Заметка<input name="note" value="${esc(p.note || '')}"></label></div>
-    <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button>${p.id ? '<button type="button" class="btn bad sm" id="pDel" style="margin-left:auto">Удалить</button>' : ''}</div></form>`, (el, close) => {
+  if (S.view !== 'partners') return;
+  const dir = fullRole(S.me.role), q = (S.pnQ || '').toLowerCase();
+  const shown = list.filter(p => !q || (p.name + ' ' + p.city + ' ' + p.programs + ' ' + p.specialties).toLowerCase().includes(q));
+  const cover = p => { const im = p.media.find(m => m.kind === 'image'); return im ? `<img src="/api/attachments/${im.id}" alt="" loading="lazy">` : `<span>${esc((p.name || '?')[0].toUpperCase())}</span>`; };
+  $('#main').innerHTML = `<div class="bar"><div><h1>${dir ? 'Вузы-партнёры' : 'Вузы'}</h1></div>
+    ${dir ? '<button class="btn p" id="addP">+ Добавить вуз</button>' : ''}</div>
+    ${list.length > 6 ? `<input type="search" id="pnQ" class="uq" value="${esc(S.pnQ || '')}" placeholder="Найти вуз, город, программу или специальность">` : ''}
+    <div class="pgrid">${shown.map(p => `<button class="pcard" data-pn="${p.id}"><span class="pcover">${cover(p)}</span>
+      <span class="pbody"><b>${esc(p.name)}</b>${p.city ? `<span class="sub">${esc(p.city)}</span>` : ''}${pnDeadline(p.deadline)}
+      <span class="pchips">${pnList(p.programs).slice(0, 4).map(x => `<span class="tag">${esc(x)}</span>`).join('')}</span>
+      <span class="sub">${[p.media.filter(m => m.kind === 'image').length ? `фото: ${p.media.filter(m => m.kind === 'image').length}` : '', p.media.filter(m => m.kind === 'video').length ? `видео: ${p.media.filter(m => m.kind === 'video').length}` : '', dir && p.students ? `студентов: ${p.students}` : ''].filter(Boolean).join(' · ')}</span></span></button>`).join('')
+      || `<p class="sub">${list.length ? 'Ничего не нашлось.' : dir ? 'Пока пусто. Нажми «+ Добавить вуз».' : 'Директор ещё не добавил вузы.'}</p>`}</div>`;
+  const form = (p = {}) => modal(`<h2>${p.id ? 'Изменить вуз' : 'Новый вуз'}</h2><form id="pF" style="display:grid;gap:10px">
+    <div class="grid2"><label class="f">Название вуза<input name="name" required value="${esc(p.name || '')}"></label><label class="f">Город<input name="city" value="${esc(p.city || '')}"></label></div>
+    <div class="grid2"><label class="f">Дедлайн подачи<input type="date" name="deadline" value="${esc(p.deadline || '')}"></label><label class="f">Цена обучения<input name="price" value="${esc(p.price || '')}" placeholder="например: 25 000 юаней в год"></label></div>
+    <label class="f">Программы (через запятую)<input name="programs" value="${esc(p.programs || '')}" placeholder="бакалавриат, магистратура, языковой курс"></label>
+    <label class="f">Специальности (по одной в строке)<textarea name="specialties" rows="4" placeholder="Международная торговля&#10;Компьютерные науки">${esc(p.specialties || '')}</textarea></label>
+    <label class="f">О вузе: что рассказать клиенту<textarea name="about" rows="4">${esc(p.about || '')}</textarea></label>
+    <details class="setmore"><summary>Только для директора: контакты и комиссия</summary>
+      <div class="grid2"><label class="f">Контактное лицо<input name="contact" value="${esc(p.contact || '')}"></label><label class="f">Телефон / WeChat<input name="phone" value="${esc(p.phone || '')}"></label></div>
+      <div class="grid2"><label class="f">Почта<input name="email" value="${esc(p.email || '')}"></label><label class="f">Комиссия / условия для нас<input name="commission" value="${esc(p.commission || '')}"></label></div>
+      <label class="f">Заметка<input name="note" value="${esc(p.note || '')}"></label></details>
+    <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button>${p.id ? '<button type="button" class="btn bad sm" id="pDel" style="margin-left:auto">Удалить вуз</button>' : ''}</div></form>`, (el, close) => {
     $('#pF', el).onsubmit = run(async e => {
       e.preventDefault(); const o = Object.fromEntries(new FormData(e.target));
-      await api(p.id ? 'PATCH' : 'POST', '/api/partners' + (p.id ? '/' + p.id : ''), o); close(); toast('Сохранено'); viewPartners();
+      const r = await api(p.id ? 'PATCH' : 'POST', '/api/partners' + (p.id ? '/' + p.id : ''), o); close();
+      toast(p.id ? 'Сохранено' : 'Вуз добавлен. Теперь добавь фото и видео'); S.pnOpen = p.id || r.id; viewPartners();
     });
-    if ($('#pDel', el)) $('#pDel', el).onclick = run(async () => { await api('DELETE', '/api/partners/' + p.id); close(); toast('Удалено'); viewPartners(); });
+    if ($('#pDel', el)) $('#pDel', el).onclick = run(async () => { if (!confirm(`Удалить вуз «${p.name}» вместе с его фото и видео?`)) return; await api('DELETE', '/api/partners/' + p.id); close(); toast('Удалено'); viewPartners(); });
   });
-  $('#addP').onclick = () => form();
-  $$('[data-ep]').forEach(b => b.onclick = () => form(list.find(p => p.id === +b.dataset.ep)));
+  // карточка вуза: всё, что нужно рассказать клиенту
+  const card = p => modal(`<div class="pdhead"><div><h2 style="margin:0">${esc(p.name)}</h2>${p.city ? `<p class="sub" style="margin:2px 0 0">${esc(p.city)}</p>` : ''}</div>${dir ? '<button class="btn" id="pdEdit">Изменить</button>' : ''}</div>
+    <div class="pdline">${pnDeadline(p.deadline)}${p.price ? `<span class="pdl none">цена: ${esc(p.price)}</span>` : ''}</div>
+    ${p.media.length || dir ? `<div class="pmedia">${p.media.map(m => `<div class="pm">${m.kind === 'video' ? `<video src="/api/attachments/${m.id}" controls preload="metadata" controlslist="nodownload"></video>` : `<img src="/api/attachments/${m.id}" alt="${esc(m.name)}" data-pimg="${m.id}">`}${dir ? `<button class="pmx" data-pmdel="${m.id}" title="Убрать" aria-label="Убрать">×</button>` : ''}</div>`).join('')}
+      ${dir ? `<label class="pm padd"><input type="file" id="pdUp" accept="image/*,video/mp4,video/quicktime,video/webm" multiple hidden><span>+ Фото или видео</span></label>` : ''}</div><div id="pdProg" class="sub"></div>` : ''}
+    ${pnList(p.programs).length ? `<h3>Программы</h3><div class="pchips">${pnList(p.programs).map(x => `<span class="tag acc">${esc(x)}</span>`).join('')}</div>` : ''}
+    ${pnList(p.specialties).length ? `<h3>Специальности</h3><ul class="pspec">${pnList(p.specialties).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${p.about ? `<h3>О вузе</h3><p style="white-space:pre-wrap">${esc(p.about)}</p>` : ''}
+    ${dir ? `<div class="pdir"><h3>Только для директора</h3><div class="rp-rows">${[['Контакт', p.contact], ['Телефон / WeChat', p.phone], ['Почта', p.email], ['Комиссия', p.commission], ['Заметка', p.note], ['Студентов сейчас', String(p.students || 0)]]
+      .map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${esc(v || '—')}</b></div>`).join('')}</div></div>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    el.style.width = 'min(980px,96vw)'; el.style.maxWidth = '980px';
+    $$('[data-pimg]', el).forEach(i => i.onclick = () => tkViewFile(p.media.find(m => m.id === +i.dataset.pimg)));
+    if ($('#pdEdit', el)) $('#pdEdit', el).onclick = () => { close(); form(p); };
+    $$('[data-pmdel]', el).forEach(b => b.onclick = run(async () => { if (!confirm('Убрать это фото или видео из карточки вуза?')) return; await api('DELETE', `/api/partners/${p.id}/media/${b.dataset.pmdel}`); close(); S.pnOpen = p.id; viewPartners(); }));
+    if ($('#pdUp', el)) $('#pdUp', el).onchange = run(async e => {
+      const files = [...e.target.files], prog = $('#pdProg', el);
+      for (const [i, f] of files.entries()) {
+        const r = await tkUpload(f, pct => { prog.textContent = `Загружаю ${i + 1} из ${files.length}: ${pct}%`; });
+        await api('POST', `/api/partners/${p.id}/media`, { attachment_id: r.id });
+      }
+      close(); toast('Готово'); S.pnOpen = p.id; viewPartners();
+    });
+  });
+  if ($('#addP')) $('#addP').onclick = () => form();
+  $$('[data-pn]').forEach(b => b.onclick = () => card(list.find(p => p.id === +b.dataset.pn)));
+  if ($('#pnQ')) { let t; $('#pnQ').oninput = e => { clearTimeout(t); t = setTimeout(() => { S.pnQ = e.target.value.trim(); viewPartners(); }, 400); }; if (S.pnQ && document.activeElement === document.body) { const i = $('#pnQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+  if (S.pnOpen) { const p = list.find(x => x.id === S.pnOpen); S.pnOpen = 0; if (p) card(p); }
 }
 
 // ---------- директор: журнал действий ----------
 async function viewAudit() {
-  const A = S.audit || (S.audit = { user: '', q: '', kind: '', from: '', to: '', offset: 0 });
-  const qs = new URLSearchParams(Object.entries(A).filter(([, v]) => v !== '' && v !== 0)).toString();
+  const A = S.audit || (S.audit = { user: '', q: '', kind: '', from: '', to: '', offset: 0, per: '' });
+  const qs = new URLSearchParams(Object.entries(A).filter(([k, v]) => k !== 'per' && v !== '' && v !== 0)).toString();
   const d = await api('GET', '/api/audit' + (qs ? '?' + qs : ''));
   const users = S.meta.users;
-  const kinds = [['', 'Все действия'], ['view', 'Что смотрели'], ['change', 'Что меняли'], ['delete', 'Что удаляли'], ['fail', 'Ошибки и отказы']];
-  $('#main').innerHTML = `<div class="bar"><div><h1>Журнал действий</h1><p class="sub">Кто, когда и с какого компьютера что открыл, изменил или удалил. Записи из журнала удалить нельзя. Найдено: ${d.total}</p></div></div>
-    <form id="auF" class="row" style="margin-bottom:12px;flex-wrap:wrap">
-      <select name="user" style="width:200px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === A.user ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>
-      <select name="kind" style="width:180px">${kinds.map(([k, t]) => `<option value="${k}" ${k === A.kind ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <input type="date" name="from" value="${A.from}" style="width:160px" title="С даты"><input type="date" name="to" value="${A.to}" style="width:160px" title="По дату">
-      <input type="text" name="q" value="${esc(A.q)}" placeholder="Поиск: студент, документ" style="width:220px"><button class="btn">Показать</button></form>
-    <div class="tablewrap"><table><tr><th>Когда</th><th>Кто</th><th>Что сделал</th><th>Студент</th><th>Подробно</th><th>Компьютер</th></tr>
-    ${d.rows.map(a => `<tr class="${a.ok ? '' : 'badrow'}"><td>${fdt(a.at)}</td><td>${esc(a.who)}</td><td>${esc(a.action)}${a.ok ? '' : ' <span class="tag bad">отказано</span>'}</td>
-      <td>${a.student_id && a.student !== 'удалён' ? `<a href="#" data-open="${a.student_id}">${esc(a.student)}</a>` : esc(a.student || '—')}</td><td>${esc(a.detail || '')}</td><td class="sub">${esc(a.ip)}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Пусто</td></tr>'}</table></div>
+  const kinds = [['', 'Всё'], ['view', 'Что смотрел'], ['change', 'Что менял'], ['delete', 'Что удалял'], ['fail', 'Где отказано']];
+  const dd = n => { const t = new Date(); t.setDate(t.getDate() - n); return t.toISOString().slice(0, 10); };
+  const pers = [['', 'Всё время', '', ''], ['today', 'Сегодня', today(), today()], ['yest', 'Вчера', dd(1), dd(1)], ['week', '7 дней', dd(6), today()], ['month', 'Этот месяц', today().slice(0, 8) + '01', today()], ['own', 'Свой период']];
+  const who = A.user ? users.find(u => String(u.id) === A.user) : null;
+  const dayName = s => s === today() ? 'Сегодня' : s === dd(1) ? 'Вчера' : fd(s);
+  let lastDay = '';
+  $('#main').innerHTML = `<div class="bar"><div><h1>Журнал действий</h1><p class="sub">Записи удалить нельзя</p></div></div>
+    <div class="aupick"><span class="aulbl">Кто</span><div class="chips">${[{ id: '', name: 'Все сотрудники' }, ...users].map(u => `<button class="chip ${String(u.id) === A.user ? 'on' : ''}" data-au="${u.id}">${u.id ? `<span class="ava sm">${esc(initials(u.name))}</span>` : ''}${esc(u.name)}</button>`).join('')}</div></div>
+    <div class="aupick"><span class="aulbl">Что</span><div class="chips">${kinds.map(([k, t]) => `<button class="chip ${k === A.kind ? 'on' : ''}" data-ak="${k}">${t}</button>`).join('')}</div></div>
+    <div class="aupick"><span class="aulbl">Когда</span><div class="chips">${pers.map(([k, t]) => `<button class="chip ${k === A.per ? 'on' : ''}" data-ap="${k}">${t}</button>`).join('')}
+      ${A.per === 'own' ? `<input type="date" id="auFrom" value="${A.from}" title="С даты" style="width:150px"> — <input type="date" id="auTo" value="${A.to}" title="По дату" style="width:150px">` : ''}</div></div>
+    <input type="search" id="auQ" class="uq" value="${esc(A.q)}" placeholder="Найти: студент, документ, файл">
+    <h3 style="margin:6px 0 10px">${who ? esc(who.name) : 'Все сотрудники'} · найдено записей: ${d.total}</h3>
+    <div class="aulist">${d.rows.map(a => { const day = String(a.at).slice(0, 10), head = day !== lastDay ? `<div class="auday">${dayName(day)}</div>` : ''; lastDay = day;
+      return `${head}<div class="aurow ${a.ok ? '' : 'bad'}"><span class="autime">${ft(a.at)}</span><span class="auwhat"><b>${esc(a.action)}</b>${a.ok ? '' : ' <span class="tag bad">отказано</span>'}
+        ${a.student_id && a.student !== 'удалён' ? ` · <a href="#" data-open="${a.student_id}">${esc(a.student)}</a>` : a.student ? ` · ${esc(a.student)}` : ''}${a.detail ? `<br><span class="sub">${esc(a.detail)}</span>` : ''}</span>
+        ${who ? '' : `<span class="auwho">${esc(a.who)}</span>`}<span class="auip sub" title="Компьютер">${esc(a.ip)}</span></div>`; }).join('') || '<p class="sub">Ничего не найдено. Выбери другого сотрудника или другое время.</p>'}</div>
     <div class="row" style="margin-top:10px">${d.offset > 0 ? '<button class="btn" id="auPrev">← Новее</button>' : ''}${d.offset + d.rows.length < d.total ? '<button class="btn" id="auNext">Старее →</button>' : ''}</div>`;
   bindOpen();
-  $('#auF').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); ['user', 'kind', 'from', 'to', 'q'].forEach(k => A[k] = f.get(k) || ''); A.offset = 0; viewAudit(); };
+  const go = ch => { Object.assign(A, ch, { offset: 0 }); viewAudit(); };
+  $$('[data-au]').forEach(b => b.onclick = () => go({ user: b.dataset.au }));
+  $$('[data-ak]').forEach(b => b.onclick = () => go({ kind: b.dataset.ak }));
+  $$('[data-ap]').forEach(b => b.onclick = () => { const p = pers.find(x => x[0] === b.dataset.ap); go(p[0] === 'own' ? { per: 'own' } : { per: p[0], from: p[2], to: p[3] }); });
+  if ($('#auFrom')) { $('#auFrom').onchange = e => go({ from: e.target.value }); $('#auTo').onchange = e => go({ to: e.target.value }); }
+  let qT; $('#auQ').oninput = e => { clearTimeout(qT); qT = setTimeout(() => go({ q: e.target.value.trim() }), 600); };
+  if (A.q && document.activeElement === document.body) { const q = $('#auQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   if ($('#auPrev')) $('#auPrev').onclick = () => { A.offset = Math.max(0, d.offset - 200); viewAudit(); };
   if ($('#auNext')) $('#auNext').onclick = () => { A.offset = d.offset + 200; viewAudit(); };
 }
 
+
 // ---------- директор: рабочее время ----------
 async function viewTime() {
   const d = await api('GET', '/api/time/day?date=' + S.day);
-  const live = p => p.live ? `<span class="live ${p.live.color}"><i aria-hidden="true"></i><span>${esc(p.live.text)}</span></span>` : `<span class="dot ${p.status}"></span>${esc(p.status_text)}`;
+  const W = S.meta.work, isToday = S.day === today();
+  const mins = t => { const m = /(\d\d):(\d\d)/.exec(ft(t) || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const lateBy = p => { const c = mins(p.came), [h, m] = String(W.start).split(':').map(Number); return p.late && c != null ? Math.max(0, c - (h * 60 + m)) : 0; };
   const counts = { green: 0, yellow: 0, red: 0 };
   d.rows.forEach(p => { if (p.live && counts[p.live.color] != null) counts[p.live.color]++; });
-  $('#main').innerHTML = `<div class="bar"><div><h1>Рабочее время</h1><p class="sub">График ${S.meta.work.start}–${S.meta.work.end}, обед ${S.meta.work.lunch_start}–${S.meta.work.lunch_end}. Опоздание после ${S.meta.work.late_after}. В ${S.meta.work.end} программа сама выводит сотрудников; повторный вход после этого — переработка.</p></div>
-    <input type="date" id="dayP" value="${S.day}" style="width:180px"></div>
-    ${S.day === today() ? `<div class="tiles"><div class="tile ok"><span class="sub">Работают</span><b>${counts.green}</b></div><div class="tile warn"><span class="sub">Обед или отошли</span><b>${counts.yellow}</b></div><div class="tile ${counts.red ? 'bad' : ''}"><span class="sub">Опаздывают или нет на месте</span><b>${counts.red}</b></div></div>` : ''}
-    <div class="tablewrap"><table><tr><th>Сотрудник</th><th>Сейчас</th><th>Пришёл</th><th>Ушёл</th><th class="n">Отработал</th><th class="n">Перерывы</th><th>Отходил</th><th></th></tr>
-    ${d.rows.map(p => `<tr><td>${ulabel(p)}</td><td>${live(p)}</td><td>${p.came ? ft(p.came) + (p.late ? ' <span class="tag bad">опоздал</span>' : '') : '—'}</td>
-      <td>${p.left ? ft(p.left) + (p.auto_left ? ' <span class="tag" title="Не нажал «Закончить работу», взято время последней активности или конец рабочего дня">авто</span>' : '') : '—'}</td>
-      <td class="n">${p.worked_min != null ? hmin(p.worked_min) : '—'}${p.overtime_min ? `<br><span class="tag acc">+${hmin(p.overtime_min)} переработка</span>` : ''}</td>
-      <td class="n">${p.breaks != null ? hmin(p.breaks) : '—'}</td>
-      <td>${(p.aways || []).map(a => `<span class="sub">${ft(a.start)} ${esc(a.title.toLowerCase())}, ${a.minutes} мин</span>`).join('<br>') || '—'}</td>
-      <td class="n"><button class="btn sm" data-task="${p.id}" title="Поставить задачу этому сотруднику — она появится у него в «Задачах»">Дать задачу лично</button></td></tr>`).join('')}</table></div>
-    <p class="sub">«Пришёл» — утренний вход по логину и паролю. «Программа закрыта» — программа не открыта больше 10 минут: это считается отсутствием. Цвет: зелёный — работает, жёлтый — обед или отошёл, красный — опаздывает или нет на месте, серый — рабочий день не начался или закончился.</p>`;
+  const gone = p => (p.breaks || 0) + (p.idle_min || 0); // перерывы плюс сейчас: программа закрыта
+  const leftTxt = p => p.left ? '' : !p.came ? '—' : !isToday ? 'не отметил уход' : p.idle_min ? 'нет на месте' : 'ещё на работе';
+  const now = p => p.live ? `<span class="live ${p.live.color}"><i aria-hidden="true"></i><span>${esc(p.live.text)}</span></span>` : `<span class="sub">${esc(p.status_text)}</span>`;
+  $('#main').innerHTML = `<div class="bar"><div><h1>Рабочее время</h1></div>
+    <div class="smonth"><button class="btn" id="tdPrev" aria-label="Прошлый день">‹</button><input type="date" id="dayP" value="${S.day}" style="width:170px"><button class="btn" id="tdNext" aria-label="Следующий день" ${isToday ? 'disabled' : ''}>›</button></div></div>
+    ${isToday ? `<div class="tiles"><div class="tile ok"><span class="sub">Работают</span><b>${counts.green}</b></div><div class="tile warn"><span class="sub">Обед или отошли</span><b>${counts.yellow}</b></div><div class="tile ${counts.red ? 'bad' : ''}"><span class="sub">Нет на месте</span><b>${counts.red}</b></div></div>` : ''}
+    <div class="tablewrap"><table class="ttbl"><tr><th>Сотрудник</th>${isToday ? '<th>Сейчас</th>' : ''}<th>Пришёл</th><th>Ушёл</th><th class="n">Не было на месте</th><th class="n">Отработал</th><th class="n">Штрафы за ${esc(monthLabel(S.day.slice(0, 7)).toLowerCase())}</th></tr>
+    ${d.rows.map((p, i) => `<tr class="click" data-ti="${i}"><td><span class="tname"><span class="ava">${esc(initials(p.name))}</span><span><b>${esc(p.name)}</b><br><span class="sub">${esc(S.meta.roles[p.role] || p.role || '')}</span></span></span></td>
+      ${isToday ? `<td>${now(p)}</td>` : ''}
+      <td>${p.came ? `<b>${ft(p.came)}</b>${lateBy(p) ? `<br><span class="badt">опоздал на ${hmin(lateBy(p))}</span>` : ''}` : '<span class="sub">не пришёл</span>'}</td>
+      <td>${p.left ? `<b>${ft(p.left)}</b>${p.auto_left ? '<br><span class="sub" title="Не нажал «Закончить работу»: взято время последней активности или конец дня">сам не отметил</span>' : ''}` : `<span class="sub">${leftTxt(p)}</span>`}</td>
+      <td class="n">${gone(p) ? `<b class="${p.idle_min ? 'badt' : ''}">${hmin(gone(p))}</b>${p.idle_min ? `<br><span class="sub">программа закрыта с ${ft(p.idle_from)}</span>` : (p.aways || []).length ? `<br><span class="sub">отходил ${p.aways.length} ${plural(p.aways.length, 'раз', 'раза', 'раз')}</span>` : ''}` : p.came ? '0' : '—'}</td>
+      <td class="n">${p.worked_min != null ? hmin(p.worked_min) : '—'}${p.overtime_min ? `<br><span class="sub">+${hmin(p.overtime_min)} сверх</span>` : ''}</td>
+      <td class="n">${p.fines_month ? `<b class="badt">${money(p.fines_month)}</b>` : '<span class="sub">нет</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="sub">Сотрудников пока нет.</td></tr>`}</table></div>`;
+  const day = n => { const t = new Date(S.day + 'T12:00:00'); t.setDate(t.getDate() + n); S.day = t.toISOString().slice(0, 10); if (S.day > today()) S.day = today(); viewTime(); };
   $('#dayP').onchange = e => { S.day = e.target.value || today(); viewTime(); };
-  $$('[data-task]').forEach(b => b.onclick = run(() => tkForm({ assignee: +b.dataset.task, after: () => toast('Задача появилась у сотрудника в «Задачах»') })));
+  $('#tdPrev').onclick = () => day(-1); $('#tdNext').onclick = () => day(1);
+  // подробно: отлучки за день, штрафы за месяц, задача лично
+  $$('[data-ti]').forEach(r => r.onclick = () => {
+    const p = d.rows[+r.dataset.ti], vn = S.meta.violations || {};
+    const fc = Object.entries(p.fine_counts || {}).filter(([, n]) => n).map(([k, n]) => `${esc(vn[k] || k)}: ${n}`).join(', ');
+    modal(`<div class="ucard-h"><span class="ava big">${esc(initials(p.name))}</span><div><h2 style="margin:0">${esc(p.name)}</h2><p class="sub" style="margin:2px 0 0">${fd(S.day)}${isToday && p.live ? ' · ' + esc(p.live.text) : ''}</p></div></div>
+      <div class="rp-rows" style="margin:12px 0">${[['Пришёл', p.came ? ft(p.came) + (lateBy(p) ? ` <span class="badt">(опоздал на ${hmin(lateBy(p))})</span>` : '') : 'не пришёл'],
+        ['Ушёл', p.left ? ft(p.left) : leftTxt(p)], ['Отработал', p.worked_min != null ? hmin(p.worked_min) : '—'],
+        ['Не было на месте', gone(p) ? hmin(gone(p)) + (p.idle_min ? ` (программа закрыта с ${ft(p.idle_from)})` : '') : '0'], [`Штрафы за ${esc(monthLabel(S.day.slice(0, 7)).toLowerCase())}`, p.fines_month ? `<span class="badt">${money(p.fines_month)}</span>` : 'нет']]
+        .map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+      ${(p.aways || []).length ? `<h3>Когда отходил</h3>${p.aways.map(a => `<div class="sub">${ft(a.start)} — ${esc(a.title.toLowerCase())}, ${a.minutes} мин</div>`).join('')}` : ''}
+      ${fc ? `<p class="sub" style="margin-top:10px">За месяц: ${fc}.</p>` : ''}
+      <div class="ucard-acts" style="margin-top:14px"><button class="btn p" id="tdTask">Дать задачу лично</button><button class="btn" id="tdPay">Штрафы и зарплата</button><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+      $('#tdTask', el).onclick = run(async () => { close(); await tkForm({ assignee: p.id, after: () => toast('Задача появилась у сотрудника в «Задачах»') }); });
+      $('#tdPay', el).onclick = () => { close(); S.month = S.day.slice(0, 7); S.view = 'payexec'; render(); };
+    });
+  });
 }
 
-// ---------- директор: зарплата ----------
+
+// ---------- директор: «Зарплата» — кому сколько платить (отдел исполнения и продажники вместе) ----------
+// Главное — сколько осталось выплатить каждому. Нажал на человека — подробности: оклад, премия, штрафы,
+// у продажника — недели и проценты с продаж.
+async function viewPayAll() {
+  const M = S.month || (S.month = thisMonth());
+  const [d, s] = await Promise.all([api('GET', '/api/payroll?month=' + M), api('GET', '/api/salespay?month=' + M).catch(() => null)]);
+  if (S.view !== 'pay') return;
+  const W = d.window || {};
+  const ex = d.rows.map((p, i) => ({ i, name: p.name, label: p.label, p,
+    what: `оклад ${money(p.salary_due)} + премия ${money(p.bonus_after)}${p.overtime_pay ? ` + переработка ${money(p.overtime_pay)}` : ''}${p.fines ? ` − штрафы ${money(p.fines)}` : ''}`,
+    total: p.total, paid: p.tracked ? p.paid : 0, left: p.tracked ? p.left : p.to_pay }));
+  const sl = (s ? s.rows : []).map(r => ({ sid: r.staff_id, name: r.name, label: (s.kinds || {})[r.kind] || 'Продажник',
+    what: `оклад ${money(r.salary)} + проценты с продаж ${money(r.sales_bonus)}${r.deals_n ? ` (${spDeals(r.deals_n)})` : ''}${r.manual ? ` + ${money(r.manual)}` : ''}${r.deduction ? ` − ${money(r.deduction)}` : ''}`,
+    total: r.gross, paid: r.settle.paid_total, left: r.settle.net_remaining }));
+  const sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0);
+  const all = [...ex, ...sl], leftAll = sum(all, 'left');
+  const line = (x, kind) => `<tr class="click" data-pk="${kind}" data-pv="${kind === 'ex' ? x.i : x.sid}">
+      <td><b>${esc(x.label && x.label !== x.name ? x.label : x.name)}</b>${x.label && x.label !== x.name ? `<br><span class="sub">${esc(x.name)}</span>` : ''}</td>
+      <td class="sub">${x.what}</td>
+      <td class="n">${money(x.total)}</td><td class="n">${money(x.paid)}</td>
+      <td class="n">${x.left > 0 ? `<b class="${W.late ? 'badt' : ''}">${money(x.left)}</b>` : x.left < 0 ? `<span class="tag acc">переплата ${money(-x.left)}</span>` : '<span class="tag ok">выплачено</span>'}</td>
+      <td class="n">${x.left > 0 ? `<button class="btn sm p" data-pay="${kind}" data-pv="${kind === 'ex' ? x.i : x.sid}">Выплатить</button>` : ''}</td></tr>`;
+  const block = (title, l, kind) => l.length ? `<tr class="grp"><td colspan="6">${title}</td></tr>${l.map(x => line(x, kind)).join('')}
+      <tr class="total"><td colspan="2">Итого: ${title.toLowerCase()}</td><td class="n">${money(sum(l, 'total'))}</td><td class="n">${money(sum(l, 'paid'))}</td><td class="n"><b>${money(sum(l, 'left'))}</b></td><td></td></tr>` : '';
+  $('#main').innerHTML = `<div class="bar"><div><h1>Кому сколько платить</h1></div>
+      <div class="smonth"><button class="btn" id="paPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(M))}</b><button class="btn" id="paNext" aria-label="Следующий месяц">›</button></div></div>
+    <div class="tiles">
+      <div class="tile ${leftAll > 0 ? (W.late ? 'bad' : 'warn') : 'ok'}"><span class="sub">Осталось выплатить</span><b>${money(leftAll)}</b><span class="sub">${W.from ? `срок: ${fd(W.from).slice(0, 5)}–${fd(W.to)}${W.late && leftAll > 0 ? ' · срок прошёл' : ''}` : ''}</span></div>
+      <div class="tile ok"><span class="sub">Уже выплачено</span><b>${money(sum(all, 'paid'))}</b></div>
+      <div class="tile"><span class="sub">Начислено всем</span><b>${money(sum(all, 'total'))}</b><span class="sub">${ex.length} в отделе исполнения${sl.length ? ` · ${sl.length} продажников` : ''}</span></div></div>
+    <div class="tablewrap"><table class="paytbl"><tr><th>Сотрудник</th><th>Из чего сумма</th><th class="n">Начислено</th><th class="n">Выплачено</th><th class="n">Осталось</th><th></th></tr>
+      ${block('Отдел исполнения', ex, 'ex')}${block('Продажники', sl, 'sl')}
+      ${!all.length ? '<tr><td colspan="6" class="sub">Сотрудников с зарплатой пока нет. Оклад задаётся в «Сотрудники».</td></tr>' : ''}</table></div>
+    <p class="sub">Подробно: <a href="#" data-go="payexec">отдел исполнения</a> (дни, штрафы, переработка)${sl.length ? ' · <a href="#" data-go="spay">продажники</a> (недели, проценты, бонусы)' : ''} · <a href="#" data-go="advances">авансы</a>.</p>`;
+  const exDetail = x => modal(`<h2>${esc(x.label || x.name)} · ${esc(monthLabel(M))}</h2><p class="sub">${esc(x.name)}</p>
+      <div class="rp-rows" style="border:0;padding:0">${[
+        ['Отработано дней', `${x.p.days_paid} из ${x.p.days_month}`],
+        ['Оклад', money(x.p.salary_due) + (x.p.salary_due !== x.p.salary ? ` <span class="sub">из ${money(x.p.salary)}</span>` : '')],
+        ['Премия', money(x.p.bonus_after) + (x.p.bonus !== x.p.bonus_after ? ` <span class="sub">из ${money(x.p.bonus)}</span>` : '')],
+        x.p.fines ? ['Штрафы', `<span style="color:var(--bad)">−${money(x.p.fines)}</span>`] : null,
+        x.p.overtime_pay ? ['Переработка', `${hmin(x.p.overtime_min)} · ${money(x.p.overtime_pay)}`] : null,
+        ['Итого начислено', `<b>${money(x.p.total)}</b>`],
+        x.p.advance ? ['Аванс уже выдан', `−${money(x.p.advance)}`] : null,
+        x.p.carry ? ['Долг прошлых месяцев', money(x.p.carry)] : null,
+        ['Выплачено', money(x.paid)],
+        ['Осталось выплатить', `<b>${money(x.left)}</b>`]].filter(Boolean).map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+      ${x.p.violations && x.p.violations.length ? `<h3 style="margin-top:14px">Нарушения</h3>${x.p.violations.map(v => `<div class="sub">${fd(v.day)} · ${esc(v.title)}${v.excused ? ' (отменено)' : v.warning ? ' (предупреждение)' : ` · −${money(v.amount)}`}</div>`).join('')}` : ''}
+      <div class="row" style="margin-top:14px">${x.left > 0 && x.p.tracked ? '<button class="btn p" id="pdPay">Выплатить</button>' : ''}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    if ($('#pdPay', el)) $('#pdPay', el).onclick = () => { close(); salaryPayDialog(x.p, d.month); };
+  });
+  $$('[data-pk]').forEach(r => r.onclick = e => {
+    if (e.target.closest('button,a')) return;
+    if (r.dataset.pk === 'ex') exDetail(ex[+r.dataset.pv]); else spRowDialog(M, +r.dataset.pv);
+  });
+  $$('[data-pay]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    if (b.dataset.pay === 'ex') { const x = ex[+b.dataset.pv]; if (x.p.tracked) salaryPayDialog(x.p, d.month); else exDetail(x); }
+    else spRowDialog(M, +b.dataset.pv);
+  });
+  $$('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); S.view = a.dataset.go; if (a.dataset.go === 'spay') S.spay = { tab: 'sheet', month: M }; render(); });
+  $('#paPrev').onclick = () => { S.month = shiftMonth(M, -1); viewPayAll(); };
+  $('#paNext').onclick = () => { S.month = shiftMonth(M, 1); viewPayAll(); };
+}
+
+// ---------- директор: зарплата отдела исполнения (дни, штрафы, переработка) ----------
 async function viewPay() {
   const d = await api('GET', '/api/payroll?month=' + S.month);
   const vname = S.meta.violations, T = d.totals || {}, W = d.window || {}, R = d.rules || {};
@@ -1655,7 +1884,7 @@ function salaryPayDialog(p, month) {
     f.onsubmit = run(async e => {
       e.preventDefault();
       await api('POST', '/api/payroll/pay', { user_id: p.user_id, month, amount: Math.round(+f.amount.value), paid_on: f.paid_on.value, note: f.note.value });
-      close(); toast('Выплата отмечена'); viewPay();
+      close(); toast('Выплата отмечена'); (VIEWS[S.view] || viewPay)();
     });
   });
 }
@@ -1707,7 +1936,7 @@ const advWay = a => a.method === 'kaspi' ? `Kaspi${a.kaspi_phone ? `<br><span cl
 async function viewMyAdvance() {
   const d = await api('GET', '/api/advance/me');
   const st = d.state, color = { green: '', yellow: 'warn', red: 'bad' }[st.status];
-  $('#main').innerHTML = `<div class="bar"><div><h1>Аванс</h1><p class="sub">Попроси часть зарплаты заранее. Решает директор, выплаченный аванс вычитается из зарплаты этого месяца.</p></div></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Аванс</h1><p class="sub">Попроси часть зарплаты заранее, её вычтут из зарплаты этого месяца</p></div></div>
     <div class="banner ${color}">${st.status === 'green' ? 'Можно попросить аванс.' : esc(st.reason)}${st.limit ? ` Лимит в неделю ${money(st.limit)}, на этой неделе (${weekLabel(st.week)}) уже ${money(st.taken_week)}.` : ''}</div>
     ${st.can_ask ? `<form id="avF" class="panel" style="display:grid;gap:10px;max-width:520px">
       <h3>Новая заявка</h3>
@@ -1769,7 +1998,7 @@ async function viewAdvances() {
     ${d.employees.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(S.meta.roles[e.role] || e.role)}</td><td>${e.last ? fdt(e.last) : '—'}</td><td class="n">${money(e.paid_month)}</td>
       <td>${e.blocked ? `<span class="tag bad">закрыт</span>${e.reason ? `<br><span class="sub">${esc(e.reason)}</span>` : ''}` : '<span class="tag ok">можно</span>'}</td>
       <td class="n"><button class="btn sm" data-avb="${e.id}" data-on="${e.blocked ? 0 : 1}">${e.blocked ? 'Открыть' : 'Закрыть аванс'}</button></td></tr>`).join('') || '<tr><td colspan="6" class="sub">Сотрудников нет</td></tr>'}</table></div>`;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Аванс сотрудников</h1><p class="sub">Заявки на аванс и правила. Видит только директор.</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Аванс сотрудников</h1></div>
     <div class="row"><button class="btn" id="avImp">Перенести из Бугмашины</button></div></div>
     <div class="tiles">${tile(n('pending') ? 'warn' : '', 'Ждут решения', money(t.pending), `${n('pending')} ${plural(n('pending'), 'заявка', 'заявки', 'заявок')}`)}
       ${tile('', 'Одобрено, не выплачено', money(t.approved), `${n('approved')} ${plural(n('approved'), 'заявка', 'заявки', 'заявок')}`)}
@@ -1842,7 +2071,7 @@ async function viewGroups() {
   const [gs, mine] = await Promise.all([api('GET', '/api/groups'), api('GET', isDir ? '/api/students' : '/api/students?scope=mine')]);
   const free = mine.filter(s => s.stage === 3 && !s.group_id);
   const pick = (name) => free.map(s => `<label class="chk"><input type="checkbox" name="${name}" value="${s.id}"> <span>${esc(s.name)}<br><span class="sub">${s.inv_arr ? 'заезд ' + fd(s.inv_arr) + ' · ' : ''}${esc(s.inv_univ || s.university)}</span></span></label>`).join('') || '<p class="sub">Все студенты на этапе вылета уже в группах</p>';
-  $('#main').innerHTML = `<div class="bar"><div><h1>Группы вылета</h1><p class="sub">Собери студентов, которые летят вместе.</p></div><button class="btn p" id="gNew">+ Собрать группу</button></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Группы вылета</h1><p class="sub">Кто летит вместе</p></div><button class="btn p" id="gNew">+ Собрать группу</button></div>
     ${gs.map(g => `<div class="panel"><div class="bar" style="margin:0"><div><h3>${esc(g.name)}</h3><span class="sub">${g.flight_date ? 'вылет ' + fd(g.flight_date) : 'дата не указана'}${g.route ? ' · ' + esc(g.route) : ''}${isDir ? ' · ведёт ' + esc(g.owner) : ''}</span></div>
       <div class="row"><button class="btn sm" data-gadd="${g.id}">+ Добавить студентов</button><button class="btn sm" data-gedit="${g.id}">Изменить</button><button class="btn sm bad" data-gdel="${g.id}">Удалить группу</button></div></div>
       <table style="margin-top:8px">${g.members.map(m => `<tr><td><a href="#" data-open="${m.id}">${esc(m.name)}</a></td><td class="sub">${esc(m.university)}</td><td>${m.flew ? '<span class="tag ok">улетел</span>' : ''}</td><td class="n"><button class="btn sm" data-grm="${g.id}:${m.id}">Убрать</button></td></tr>`).join('') || '<tr><td class="sub">В группе пока никого нет</td></tr>'}</table></div>`).join('') || '<p class="sub">Групп пока нет</p>'}`;
@@ -1896,7 +2125,7 @@ async function viewMyTime() {
 async function viewStats() {
   const d = await api('GET', '/api/me/stats?month=' + S.month);
   const vn = S.meta.violations;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Мои показатели</h1><p class="sub">Только для тебя и директора.</p></div><input type="month" id="mP" value="${S.month}" style="width:180px"></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Мои показатели</h1></div><input type="month" id="mP" value="${S.month}" style="width:180px"></div>
     <div class="tiles"><div class="tile ok"><span class="sub">Пришёл вовремя</span><b>${d.on_time}</b><span class="sub">из ${d.days_worked} дн</span></div>
       <div class="tile ${d.counts.late ? 'bad' : ''}"><span class="sub">Опоздания</span><b>${d.counts.late || 0}</b></div>
       <div class="tile ${d.counts.overdue ? 'bad' : ''}"><span class="sub">Просрочки</span><b>${d.counts.overdue || 0}</b></div>
@@ -1920,24 +2149,29 @@ async function viewUsers() {
   const pend = all.filter(u => u.role === 'pending'), list = all.filter(u => u.role !== 'pending');
   const roles = Object.entries(S.meta.roles), amDirector = S.me.role === 'director';
   const locked = u => !amDirector && u.id !== S.me.id && fullRole(u.role); // учётки директора и администраторов меняет только директор
+  const order = Object.keys(S.meta.roles), byName = (a, b) => a.name.localeCompare(b.name, 'ru');
+  const uGroups = [['Руководство', list.filter(u => u.active && fullRole(u.role)).sort(byName)],
+    ...order.filter(r => !fullRole(r)).map(r => [S.meta.roles[r], list.filter(u => u.active && u.role === r).sort(byName)]),
+    ['Отключены (уволены)', list.filter(u => !u.active).sort(byName)]].filter(([, us]) => us.length);
   $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам заполнил заявку на странице входа: ФИО, логин и пароль. Проверь, что это ваш сотрудник, выбери должность, впиши оклад и премию и нажми «Одобрить». Чужую заявку — «Отказать».</p>
       ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-end"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b><br><span class="sub">логин ${esc(u.login)} · заявка ${fdt(u.created_at)}</span></span>
         <label class="f" style="width:220px">Должность<select data-prole="${u.id}"><option value="">— выбери —</option>${roles.filter(([k]) => !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
         <label class="f" style="width:120px">Оклад, ₸<input type="number" min="0" step="1000" data-psal="${u.id}" value="280000"></label>
         <label class="f" style="width:110px">Премия, ₸<input type="number" min="0" step="1000" data-pbon="${u.id}" value="70000"></label>
         <button class="btn ok sm" data-pok="${u.id}">Одобрить</button><button class="btn bad sm" data-pdel="${u.id}">Отказать</button></div>`).join('')}</div>` : ''}
-    <div class="bar"><div><h1>Сотрудники</h1><p class="sub">Добавь сотрудника сам кнопкой справа или подтверди заявку, которую он создал на странице входа. Логин, пароль, должность и оклад меняются кнопками в строке сотрудника. Студенты этапа сами достаются сотруднику этой должности (если их несколько, тому, у кого меньше студентов).</p></div><div class="row"><button class="btn" id="uBm">Учётки из Бугмашины</button><button class="btn p" id="uNew">+ Добавить сотрудника</button></div></div>
-    <div class="tablewrap"><table><tr><th>Должность</th><th>Имя</th><th>Логин</th><th class="n">Оклад</th><th class="n">Премия</th><th>Статус</th><th></th></tr>
-    ${list.map(u => `<tr><td>${esc(S.meta.roles[u.role] || u.role)}</td><td>${esc(u.name)}</td><td>${esc(u.login)}</td>
-      <td class="n">${fullRole(u.role) ? '' : money(u.salary)}</td><td class="n">${fullRole(u.role) ? '' : money(u.bonus)}</td><td>${u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'}</td>
-      <td class="n">${u.active && !fullRole(u.role) && !S.me.as_by ? `<button class="btn sm" data-as="${u.id}" title="Открыть программу глазами сотрудника, без его пароля">Войти как сотрудник</button> ` : ''}${locked(u) ? '<span class="sub">меняет только директор</span>' : `<button class="btn sm" data-ue="${u.id}">Изменить</button> <button class="btn sm" data-up="${u.id}">Пароль</button>`}${u.role === 'director' || u.id === S.me.id || locked(u) ? '' : ` <button class="btn sm bad" data-udel="${u.id}">Удалить</button>`}</td></tr>`).join('')}</table></div>`;
+    <div class="bar"><div><h1>Сотрудники</h1></div><div class="row"><button class="btn" id="uBm">Учётки из Бугмашины</button><button class="btn p" id="uNew">+ Добавить сотрудника</button></div></div>
+    ${list.length > 8 ? '<input type="search" id="uQ" class="uq" placeholder="Найти сотрудника: имя или логин">' : ''}
+    <div class="ulist">${uGroups.map(([t, us]) => `<h3 class="ugrp">${esc(t)} <span class="sub">${us.length}</span></h3>${us.map(u => `<button class="urow" data-uc="${u.id}" data-uq="${esc((u.name + ' ' + u.login).toLowerCase())}">
+        <span class="ava">${esc(initials(u.name))}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span></span>
+        <span class="usal">${fullRole(u.role) ? '' : `${money(u.salary)}${u.bonus ? `<span class="sub">+ премия ${money(u.bonus)}</span>` : ''}`}</span>
+        ${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
   // «Войти как сотрудник»: без пароля; сотруднику приходит сообщение, вход пишется в журнал
-  $$('[data-as]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.as); modal(`<h2>Войти как ${esc(u.name)}?</h2>
+  const asU = u => { modal(`<h2>Войти как ${esc(u.name)}?</h2>
     <p>Ты увидишь программу так, как видит её сотрудник. Пароль не нужен и нигде не показывается.</p>
     <p class="sub">Сотруднику сразу придёт сообщение, что ты зашёл в его учётку, а вход запишется в «Журнал». Его рабочее время это не трогает. Вернуться к себе — кнопка вверху «Вернуться к себе».</p>
     <div class="row"><button class="btn p" id="y">Войти</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
     $('#y', el).onclick = run(async () => { await api('POST', `/api/users/${u.id}/login-as`); close(); S.me = null; S.view = ''; boot(); });
-  }); });
+  }); };
   // директора и администратора может назначить только директор
   const roleSel = r => `<select name="role">${roles.filter(([k]) => k === r || !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const form = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
@@ -1952,15 +2186,15 @@ async function viewUsers() {
   $('#uNew').onclick = () => modal('<h2>Новый сотрудник</h2>' + form(), (el, close) => {
     $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...read(e.target), password: e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
   });
-  $$('[data-ue]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.ue); modal('<h2>Изменить сотрудника</h2>' + form(u), (el, close) => {
+  const editU = u => { modal('<h2>Изменить сотрудника</h2>' + form(u), (el, close) => {
     $('#uf', el).onsubmit = run(async e => { e.preventDefault(); const o = read(e.target); if (u.id !== S.me.id) o.active = e.target.active.checked; else if (o.role === u.role) delete o.role;
       if (u.id === S.me.id && o.role && !confirm(`Сменить себе должность на «${S.meta.roles[o.role]}»?${o.role === 'admin' ? ' Учётки директора после этого сможет менять только директор.' : ''}`)) return;
       await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await refresh('Сохранено'); });
-  }); });
-  $$('[data-up]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.up); modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. Скажи пароль сотруднику лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).</p>
+  }); };
+  const passU = u => { modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. Скажи пароль сотруднику лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).</p>
     <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="8" value="${genPass()}"></label><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
     $('#pf', el).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/users/' + u.id, { password: e.target.p.value }); close(); toast('Пароль задан'); viewUsers(); });
-  }); });
+  }); };
   $$('[data-pok]').forEach(b => b.onclick = run(async () => {
     const role = $(`[data-prole="${b.dataset.pok}"]`).value;
     if (!role) throw new Error('Сначала выбери должность');
@@ -1969,32 +2203,72 @@ async function viewUsers() {
     await refresh('Заявка одобрена, сотрудник может войти');
   }));
   $$('[data-pdel]').forEach(b => b.onclick = run(async () => { const u = pend.find(x => x.id === +b.dataset.pdel); if (!confirm(`Отказать в заявке: ${u ? u.name : ''}? Войти по ней будет нельзя.`)) return; await api('DELETE', '/api/users/' + b.dataset.pdel); await refresh('В заявке отказано'); }));
-  $$('[data-udel]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.udel); modal(`<h2>Удалить учётку: ${esc(u.name)}?</h2>
+  const delU = u => { modal(`<h2>Удалить учётку: ${esc(u.name)}?</h2>
     <p>Сотрудник больше не сможет войти, учётка пропадёт из списка. Его студенты перейдут коллеге той же должности, а если коллеги нет, останутся без ответственного (это видно в «Сводке»).</p>
     <p class="sub">Журнал действий, рабочее время и история студентов останутся с его именем. Логин <b>${esc(u.login)}</b> освободится для новой учётки.</p>
     <div class="row"><button class="btn bad" id="yes">Да, удалить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
     $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/users/' + u.id); close(); await refresh('Учётка удалена'); });
-  }); });
+  }); };
+  const gptU = run(async u => {
+    if (!confirm(`Дать сотруднику «${u.name}» новый чат ChatGPT? Старый чат останется в аккаунте, но у сотрудника открываться больше не будет.`)) return;
+    await api('DELETE', `/api/users/${u.id}/gpt-chat`); toast('Готово: со следующего вопроса у сотрудника начнётся новый чат');
+  });
+  // карточка сотрудника: всё, что с ним можно сделать, крупными кнопками
+  const cardU = u => {
+    const acts = locked(u) ? [] : [['Изменить: имя, должность, оклад', 'p', editU], ['Новый пароль', '', passU],
+      ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Войти как этот сотрудник', '', asU]] : []),
+      ...(!fullRole(u.role) ? [['Новый чат ChatGPT', '', gptU]] : []),
+      ...(u.role === 'director' || u.id === S.me.id ? [] : [['Удалить учётку', 'bad', delU]])];
+    modal(`<div class="ucard-h"><span class="ava big">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>
+      <div class="rp-rows" style="margin:12px 0">${[['Логин', esc(u.login)], ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ['Премия в месяц', money(u.bonus)]]),
+        ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>']].map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+      ${locked(u) ? '<p class="sub">Эту учётку меняет только директор.</p>' : ''}
+      <div class="ucard-acts">${acts.map(([t, c], i) => `<button class="btn ${c}" data-ua="${i}">${t}</button>`).join('')}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+      $$('[data-ua]', el).forEach(b => b.onclick = () => { close(); acts[+b.dataset.ua][2](u); });
+    });
+  };
+  $$('[data-uc]').forEach(r => r.onclick = () => cardU(list.find(x => x.id === +r.dataset.uc)));
+  if ($('#uQ')) $('#uQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('[data-uc]').forEach(r => r.hidden = !!q && !r.dataset.uq.includes(q)); $$('.ugrp').forEach(h => { let n = h.nextElementSibling, any = false; while (n && n.classList.contains('urow')) { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; }); };
 }
 
 function genPass() { const a = 'abcdefghkmnpqrstuvwxyz23456789'; let s = ''; const r = crypto.getRandomValues(new Uint8Array(8)); r.forEach(x => s += a[x % a.length]); return s; }
 
 // ---------- директор: настройки ----------
 function updatePanel(u) {
-  return `<div class="panel" id="updP"><h3>Обновления программы</h3>
-    <p>Сейчас версия <b>${esc(u.current)}</b>.${u.checked ? ` Проверено: ${fdt(u.checked)}.` : ''}</p>
-    ${u.done ? `<p class="sub">${esc(u.done)}</p>` : ''}
-    ${u.error ? `<div class="banner bad">${esc(u.error)}</div>` : ''}
-    ${u.check_error ? `<div class="banner warn">Не получилось проверить обновления: ${esc(u.check_error)}</div>` : ''}
-    ${u.available ? `<div class="banner"><b>Есть новая версия ${esc(u.available)}</b>${u.notes ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(u.notes)}</div>` : ''}
-      <button type="button" class="btn p" id="updGo">Обновить до ${esc(u.available)}</button>
-      <p class="sub" style="margin:6px 0 0">Перед обновлением программа сама сделает резервную копию. Программа будет недоступна около 10 секунд. Если новая версия не запустится, вернётся прежняя.</p></div>`
-      : u.repo ? '<p class="sub">Установлена последняя версия.</p>' : ''}
-    <div class="grid2"><label class="f">Репозиторий на GitHub<input type="text" id="updRepo" value="${esc(u.repo)}" placeholder="владелец/название"></label>
-      <label class="f">Ключ доступа GitHub (только чтение)<input type="password" id="updTok" placeholder="${u.token_set ? 'задан, чтобы заменить — вставь новый' : 'вставь ключ'}"></label></div>
-    <div class="row" style="margin-top:8px"><button type="button" class="btn" id="updSave">Сохранить</button><button type="button" class="btn" id="updCheck">Проверить сейчас</button></div>
-    <p class="sub">Программа сама проверяет обновления раз в день. Ставит их только директор этой кнопкой.</p></div>`;
+  return `<div class="panel upd" id="updP"><h3>Обновления</h3>
+    ${u.available ? `<div class="upd-new"><div><b>Вышла новая версия ${esc(u.available)}</b><span class="sub">Сейчас стоит ${esc(u.current)}</span></div>
+        <button type="button" class="btn p" id="updGo">Обновить сейчас</button></div>
+        ${u.notes ? `<details class="setmore"><summary>Что нового</summary><div style="white-space:pre-wrap;margin-top:6px">${esc(u.notes)}</div></details>` : ''}`
+      : `<div class="upd-ok"><span class="upd-dot"></span><div><b>Стоит последняя версия ${esc(u.current)}</b>${u.checked ? `<span class="sub">проверено ${fdt(u.checked)}</span>` : ''}</div>
+        <button type="button" class="btn sm" id="updCheck">Проверить</button></div>`}
+    ${u.error ? `<div class="banner bad" style="margin-top:10px">${esc(u.error)}</div>` : ''}
+    ${u.check_error ? `<div class="banner warn" style="margin-top:10px">Не получилось проверить: ${esc(u.check_error)}</div>` : ''}
+    <label class="chk upd-auto"><input type="checkbox" id="updAuto" ${u.auto ? 'checked' : ''}> Обновлять само каждую ночь в 00:00</label>
+    ${u.done ? `<p class="sub" style="margin:6px 0 0">Последнее: ${esc(u.done)}</p>` : ''}</div>`;
 }
+
+// выбор языка: русский, қазақша, English, 中文 (web/i18n.js); хранится на этом компьютере
+const langButtons = () => `<div class="langs" translate="no">${LANGS.map(([k, n]) => `<button type="button" class="chip ${k === LANG ? 'on' : ''}" data-lang="${k}">${n}</button>`).join('')}</div>`;
+function langDialog() {
+  modal(`<h2>Язык</h2>${langButtons()}<div class="row" style="margin-top:16px"><button class="btn" data-close>Закрыть</button></div>`, el => {
+    $$('[data-lang]', el).forEach(b => b.onclick = () => setLang(b.dataset.lang));
+  });
+}
+
+// обновить программу сейчас (кнопка в «Настройках» и вверху у директора)
+function updateNow(ver) {
+  modal(`<h2>Обновить до ${esc(ver)}?</h2><p>Программа перезапустится, у всех она будет недоступна секунд 10. Перед этим сама сделает резервную копию.</p>
+    <div class="row"><button class="btn p" id="y">Обновить</button><button class="btn" data-close>Не сейчас</button></div>`, (el, close) => {
+    $('#y', el).onclick = run(async () => {
+      $('#y', el).disabled = true; $('#y', el).textContent = 'Скачиваю…';
+      try { await api('POST', '/api/update/apply'); } catch (er) { close(); throw er; }
+      el.innerHTML = '<h2>Готово</h2><p>Программа перезапускается, страница обновится сама.</p>';
+      const wait = async () => { try { const st = await fetch('/api/state').then(r => r.json()); if (st.version === ver) { location.reload(); return; } } catch (e) { } setTimeout(wait, 2000); };
+      setTimeout(wait, 4000);
+    });
+  });
+}
+
 
 async function viewSettings() {
   const [d, upd] = await Promise.all([api('GET', '/api/settings'), api('GET', '/api/update')]);
@@ -2002,16 +2276,19 @@ async function viewSettings() {
   const f = (k, t, type = 'text', hint = '') => `<label class="f">${t}<input type="${type}" name="${k}" value="${esc(s[k])}">${hint ? `<span class="sub">${hint}</span>` : ''}</label>`;
   const sel = (k, t, opts) => `<label class="f">${t}<select name="${k}">${opts.map(([v, n]) => `<option value="${v}" ${String(s[k]) === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
   const b = d.backup;
-  $('#main').innerHTML = `<h1>Настройки</h1>
-    ${updatePanel(upd)}
-    <div class="panel"><h3>Адрес программы для сотрудников</h3><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
+  const secs = [['main', 'Программа'], ['work', 'Рабочий день'], ['fines', 'Штрафы и зарплата'], ['safe', 'Копии и защита'], ['web', 'Сайты']];
+  const sec = S.setSec = secs.some(([k]) => k === S.setSec) ? S.setSec : (upd.available ? 'main' : 'work');
+  $('#main').innerHTML = `<div class="bar"><div><h1>Настройки</h1></div></div>
+    <div class="chips" style="margin-bottom:14px">${secs.map(([k, t]) => `<button class="chip ${k === sec ? 'on' : ''}" data-sec-go="${k}">${t}${k === 'main' && upd.available ? ' •' : ''}</button>`).join('')}</div>
+    <div data-sec="main"><div class="panel"><h3>Язык</h3>${langButtons()}</div>${updatePanel(upd)}
+    <div class="panel"><h3>Как поставить программу сотруднику</h3><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
       ${d.addresses.length ? `<p><b>Поставить программу сотруднику:</b> на его компьютере нажмите вместе клавиши <b>Windows</b> и <b>R</b>, наберите строку ниже и нажмите Enter. Программа скачается с этого сервера и спросит «Это компьютер сотрудника?» — ответьте «Да».</p>
-      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}</div>
+      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}</div></div>
     <form id="setF">
-    <div class="panel"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
-    <div class="panel"><h3>Сроки этапов</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
-    <div class="panel"><h3>Перерывы и штрафы</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Штраф за опоздание, ₸', 'number')}${f('fine_overdue', 'Штраф за просрочку, ₸', 'number')}${f('fine_break', 'Штраф за перерыв сверх лимита, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
-    <div class="panel"><h3>Штрафы и зарплата</h3><div class="grid2">
+    <div class="panel" data-sec="work"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
+    <div class="panel" data-sec="work"><h3>Сколько дней на каждый этап</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
+    <div class="panel" data-sec="fines"><h3>Перерывы и штрафы</h3><div class="grid2">${f('limit_wc', 'Короткий перерыв, минут за раз', 'number')}${f('limit_brk', 'Перерывы, минут в день', 'number')}${f('fine_late', 'Штраф за опоздание, ₸', 'number')}${f('fine_overdue', 'Штраф за просрочку, ₸', 'number')}${f('fine_break', 'Штраф за перерыв сверх лимита, ₸', 'number')}${f('overtime_coef', 'Переработка, коэффициент', 'text', 'например 1.5')}</div></div>
+    <div class="panel" data-sec="fines"><h3>Как считать зарплату</h3><div class="grid2">
       ${sel('fine_order', 'Откуда снимать штрафы', [['bonus_salary', 'Сначала с премии, когда премия кончилась — с оклада'], ['bonus', 'Только с премии (оклад не уменьшается)']])}
       ${sel('salary_by_days', 'Оклад начисляется', [['1', 'За отработанные дни'], ['0', 'Полностью, сколько бы ни отработал']])}
       ${sel('warn_first_late', 'Первое опоздание за месяц', [['0', 'Сразу штраф'], ['1', 'Только предупреждение']])}
@@ -2021,38 +2298,33 @@ async function viewSettings() {
       ${f('pay_track_from', 'Выплаты в программе ведутся с месяца', 'month', 'Прошлые месяцы считаются выплаченными. Новые правила действуют с этого месяца.')}
       <label class="f">Праздники и нерабочие дни (по одной дате в строке)<textarea name="holidays" rows="5" spellcheck="false" placeholder="2027-01-01">${esc(s.holidays || '')}</textarea><span class="sub">В эти дни нет опозданий и выхода в 19:00, они не входят в рабочие дни месяца, а работа в праздник считается переработкой. Праздники РК уже вписаны; переносы выходных, которые объявляет правительство, добавьте сами.</span></label></div>
       <p class="sub"><b>Покажите бухгалтеру.</b> По Трудовому кодексу РК штрафы из зарплаты как наказание запрещены: законно не доплачивать премию по положению о премировании. Если бухгалтер скажет, что так нельзя, выберите «Только с премии».</p></div>
-    <div class="panel"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}
+    <div class="panel" data-sec="safe"><h3>Резервные копии</h3><p>Последняя копия: <b>${b.last ? fdt(b.last) : 'ещё не было'}</b>${b.error ? `<br><span class="err">${esc(b.error)}</span>` : ''}
       ${b.dir2 ? `<br>Вторая копия: <b>${b.last2 ? fdt(b.last2) : 'ещё не было'}</b>${b.error2 ? `<br><span class="err">${esc(b.error2)}</span>` : ''}` : ''}</p>
       <div class="grid2">${f('backup_dir', 'Папка для копий', 'text', 'Лучше другой диск, например D:\\QoldauBackup. Пусто = папка backups рядом с программой.')}
       ${f('backup_dir2', 'Вторая папка для копий (другой диск, флешка или компьютер)', 'text', 'Например E:\\QoldauBackup или \\\\PC-BUH\\QoldauBackup. Пусто = без второй копии.')}
       ${f('backup_hours', 'Делать копию каждые, часов', 'number')}${f('backup_keep', 'Хранить копии, дней', 'number', 'Копии за последние 2 суток хранятся все, старше — по одной на день.')}</div>
       <p class="sub">Сейчас копии лежат в: ${esc(b.dir)}${b.dir2 ? ' и ' + esc(b.dir2) : ''}. Документы в копиях зашифрованы так же, как на сервере.</p>
       <button type="button" class="btn" id="bkNow">Сделать копию сейчас</button></div>
-    <div class="panel"><h3>Ключ шифрования документов</h3>
+    <div class="panel" data-sec="safe"><h3>Ключ шифрования документов</h3>
       ${b.key_error ? `<p class="err">${esc(b.key_error)}</p>` : ''}
       <p>Все документы на сервере и в резервных копиях хранятся в зашифрованном виде. Кто скопирует папку с документами, ничего не сможет открыть.</p>
       <p><b>Важно:</b> если сервер сломается и ключ потеряется, документы не открыть даже из копий. Перепиши ключ на бумагу и храни в сейфе, отдельно от сервера.</p>
       <div id="keyBox">${b.key_saved ? '<p class="sub">✓ Ты отметил, что ключ записан.</p>' : '<p class="err">Ключ ещё не записан.</p>'}
       <div class="row"><input type="password" id="keyPass" placeholder="Твой пароль" style="width:200px"><button type="button" class="btn" id="keyShow">Показать ключ</button></div></div></div>
-    <div class="panel"><h3>Безопасность</h3><div class="grid2">${f('session_hours', 'Выход из программы после бездействия, часов', 'number')}</div></div>
-    <div class="panel"><h3>Браузер и WhatsApp в программе</h3>
+    <div class="panel" data-sec="safe"><h3>Безопасность</h3><div class="grid2">${f('session_hours', 'Выход из программы после бездействия, часов', 'number')}</div></div>
+    <div class="panel" data-sec="web"><h3>Какие сайты можно сотрудникам</h3>
       <label class="f">Какие сайты можно открывать сотрудникам, по одному в строке<textarea name="web_allow" rows="5" placeholder="Например:&#10;cucas.cn&#10;visa.kz">${esc(s.web_allow)}</textarea></label>
       <p class="sub">Пусто — можно все сайты. WhatsApp, ChatGPT (в своей вкладке) и Google (поиск, почта, вход в аккаунт) открыты всегда. Настройки общего аккаунта Google (пароль, телефон, выгрузка данных) сотрудникам закрыты всегда. На тебя ограничения не действуют. Сайт открывается вместе со всеми его разделами: cucas.cn — это и www.cucas.cn, и apply.cucas.cn.</p>
       <p class="sub">Общий аккаунт Google: на каждом компьютере сотрудника открой «Браузер» под его входом в Qoldau и войди в Google сам. Пароль сотрудникам не говори: браузер его не запоминает, а вход сохраняется.</p></div>
-    <button class="btn p">Сохранить настройки</button></form>`;
+    <div class="setsave" data-sec="work fines safe web"><button class="btn p">Сохранить</button></div></form>`;
+  const showSec = k => { S.setSec = k; $$('[data-sec]').forEach(el => el.hidden = !el.dataset.sec.split(' ').includes(k)); $$('[data-sec-go]').forEach(b => b.classList.toggle('on', b.dataset.secGo === k)); };
+  showSec(sec);
+  $$('[data-sec-go]').forEach(b => b.onclick = () => showSec(b.dataset.secGo));
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
-  $('#updSave').onclick = run(async () => { const o = { repo: $('#updRepo').value }; if ($('#updTok').value) o.token = $('#updTok').value; await api('POST', '/api/update/settings', o); toast('Сохранено'); viewSettings(); });
-  $('#updCheck').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Проверяю…'; try { await api('POST', '/api/update/check'); } finally { viewSettings(); } });
-  if ($('#updGo')) $('#updGo').onclick = () => modal(`<h2>Обновить программу до ${esc(upd.available)}?</h2><p>Около 10 секунд программа будет недоступна у всех сотрудников. Лучше обновлять в обед или после работы.</p>
-    <div class="row"><button class="btn p" id="y">Обновить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
-    $('#y', el).onclick = run(async () => {
-      $('#y', el).disabled = true; $('#y', el).textContent = 'Скачиваю и проверяю…';
-      try { await api('POST', '/api/update/apply'); } catch (er) { close(); throw er; }
-      el.innerHTML = '<h2>Обновление установлено</h2><p>Программа перезапускается. Страница обновится сама.</p>';
-      const wait = async () => { try { const st = await fetch('/api/state').then(r => r.json()); if (st.version === upd.available) { location.reload(); return; } } catch (e) { } setTimeout(wait, 2000); };
-      setTimeout(wait, 4000);
-    });
-  });
+  $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
+  $('#updAuto').onchange = run(async e => { await api('POST', '/api/update/settings', { auto: e.target.checked }); toast(e.target.checked ? 'Будет обновляться само в 00:00' : 'Автообновление выключено'); });
+  if ($('#updCheck')) $('#updCheck').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Проверяю…'; try { await api('POST', '/api/update/check'); } finally { viewSettings(); } });
+  if ($('#updGo')) $('#updGo').onclick = () => updateNow(upd.available);
   $('#keyShow').onclick = run(async () => {
     const r = await api('POST', '/api/security/key', { password: $('#keyPass').value });
     $('#keyBox').innerHTML = `<p style="font:600 20px monospace;letter-spacing:1px;background:#fff8e1;color:#3a2a00;padding:12px;border-radius:8px">${esc(r.key)}</p>
@@ -2067,19 +2339,19 @@ async function viewSettings() {
 // Деньги видит только директор. Правила те же, что в Бугмашине: 4+6/6+6 и расторгнутые
 // возвратом договоры живут в своих архивах и не попадают в обычные итоги.
 const PAY_TAG = { unpaid: 'bad', prepaid: 'warn', partial: 'warn', almost: 'acc', paid: 'ok', over: 'acc', refund: 'bad' };
-const PAY_NAME = { unpaid: 'Не оплачено', prepaid: 'Предоплата', partial: 'Пол транша', almost: 'Почти закрыт', paid: 'Оплачено', over: 'Переплата', refund: 'Возврат' };
+const PAY_NAME = { unpaid: 'Не платил', prepaid: 'Предоплата', partial: 'Оплачено частично', almost: 'Почти оплачено', paid: 'Оплачено полностью', over: 'Переплата', refund: 'Возврат' };
 const payTag = st => st ? `<span class="tag ${PAY_TAG[st] || ''}">${PAY_NAME[st] || esc(st)}</span>` : '';
 const PAY_METHODS = [['', '—'], ['kaspi', 'Kaspi'], ['cash', 'Наличные'], ['card', 'Карта'], ['bank', 'Банк'], ['installment', 'Рассрочка'], ['other', 'Другое']];
 const methodName = m => (PAY_METHODS.find(([k]) => k === m) || [, m || ''])[1];
 const PROGRAMS = ['1', '4+1', '4+6', '6+6', 'Бакалавриат'];
-const SALES_SHOW = [['main', 'Активные'], ['archive', '4+6 и 6+6'], ['refunds', 'Возвраты'], ['all', 'Все сделки']];
+const SALES_SHOW = [['main', 'Обычные'], ['archive', 'Старые 4+6 и 6+6'], ['refunds', 'Возвраты'], ['all', 'Все вместе']];
 const debtText = deals => { if (!deals || !deals.length) return ''; const n = deals.reduce((a, x) => a + x.left, 0); return n ? money(n) : 'нет'; };
 const dealName = d =>esc(d.client || 'без клиента') + (d.contract_no ? ` <span class="sub">№${esc(d.contract_no)}</span>` : '');
 
 async function viewSales() {
   const F = salesF();
   if (F.mode === 'register') { F.mode = 'main'; ctrState().tab = 'reg'; S.view = 'contracts'; return render(); } // реестр переехал в «Договоры»
-  const head = `<div class="bar"><div><h1>Продажи</h1><p class="sub">Сделки, оплаты и долги клиентов. Видит только директор. 4+6/6+6 и договоры, расторгнутые возвратом, в обычные итоги не входят: их видно через «Показать».</p></div>
+  const head = `<div class="bar"><div><h1>Продажи</h1></div>
     <div class="row"><button class="btn" id="slImp">Перенести из Бугмашины</button><button class="btn p" id="slAdd">+ Сделка</button></div></div>`;
   const bindHead = () => {
     $('#slAdd').onclick = () => newDealDialog();
@@ -2094,35 +2366,45 @@ async function viewSales() {
   const tile = (cls, name, v, sub = '') => `<div class="tile ${cls}"><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
   let tiles;
   if (F.mode === 'refunds') tiles = tile('', 'Расторгнуто договоров', t.count, `на ${money(t.amount)}`) + tile('', 'Было получено', money(t.received)) + tile('bad', 'Возвращено', money(t.refunded)) + tile('ok', 'Осталось у компании', money(t.retained)) + (t.flagged ? tile('warn', 'Проверить данные', t.flagged) : '');
-  else tiles = tile('', 'Сделок', t.count, `клиентов: ${t.clients}`) + tile('', 'Сумма договоров', money(t.amount)) + tile('ok', 'Оплачено', money(t.paid)) + tile(t.left ? 'warn' : '', 'Долг клиентов', money(t.left))
-    + (d.flow ? tile('ok', 'Получено за месяц', money(d.flow.received), `все обычные сделки${d.flow.refunded ? ` · возвраты: ${money(d.flow.refunded)}` : ''}`) : '');
+  else tiles = tile('', 'Договоров', t.count, `клиентов: ${t.clients}`) + tile('', 'На сумму', money(t.amount)) + tile('ok', 'Клиенты заплатили', money(t.paid)) + tile(t.left ? 'warn' : '', 'Клиенты должны', money(t.left))
+    + (d.flow ? tile('ok', `Пришло денег за ${monthLabel(F.month).toLowerCase()}`, money(d.flow.received), `по всем сделкам${d.flow.refunded ? ` · вернули: ${money(d.flow.refunded)}` : ''}`) : '');
   const archTbl = d.archive ? `<div class="tablewrap" style="margin-bottom:14px"><table><tr><th>Программа</th><th class="n">Сделок</th><th class="n">Клиентов</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th></tr>
     ${['4+6', '6+6'].map(k => { const a = d.archive[k]; return `<tr><td><b>${k}</b></td><td class="n">${a.count}</td><td class="n">${a.clients}</td><td class="n">${money(a.amount)}</td><td class="n">${money(a.paid)}</td><td class="n">${money(a.left)}</td></tr>`; }).join('')}</table></div>` : '';
   const stOpts = [['', 'Любой статус'], ['debt', 'Есть долг'], ['overdue', 'Просрочен график'], ...Object.entries(PAY_NAME)];
-  $('#main').innerHTML = head + `<form id="slF" class="row" style="margin-bottom:12px">
-      <select name="mode" id="slMode" style="width:200px" title="Какие сделки показать">${SALES_SHOW.map(([k, v]) => `<option value="${k}" ${k === F.mode ? 'selected' : ''}>Показать: ${v}${d.counts[k] != null ? ` (${d.counts[k]})` : ''}</option>`).join('')}</select>
-      ${arch ? '' : `<input type="month" name="month" value="${esc(F.month)}" style="width:170px" title="Месяц продажи"><label class="row sub" style="gap:4px"><input type="checkbox" name="allm" ${F.month ? '' : 'checked'}> все месяцы</label>`}
-      <input type="text" name="q" value="${esc(F.q)}" placeholder="№ договора, клиент, телефон — во всех месяцах" title="Поиск идёт по всем месяцам. Число в списке «Показать» — сколько нашлось там" style="width:300px">
-      <select name="status" style="width:170px">${stOpts.map(([k, v]) => `<option value="${k}" ${k === F.status ? 'selected' : ''}>${v}${k && d.by_status[k] ? ` (${d.by_status[k]})` : ''}</option>`).join('')}</select>
-      <select name="manager" style="width:170px"><option value="">Все менеджеры</option>${d.managers.map(m => `<option ${m === F.manager ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
-      <select name="commission" style="width:170px">${[['', 'Комиссия: все'], ['no', 'Без комиссии'], ['yes', 'С комиссией']].map(([k, v]) => `<option value="${k}" ${k === F.commission ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <select name="link" style="width:170px">${[['', 'Студент: все'], ['none', 'Без студента'], ['yes', 'Со студентом']].map(([k, v]) => `<option value="${k}" ${k === F.link ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <button class="btn">Показать</button></form>
+  const moreOn = F.mode !== 'main' || F.status || F.commission || F.link;
+  $('#main').innerHTML = head + `<form id="slF" class="slf">
+      <div class="row">
+        ${arch ? '' : F.month ? `<div class="smonth"><button type="button" class="btn" id="slPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(F.month))}</b><button type="button" class="btn" id="slNext" aria-label="Следующий месяц">›</button></div>
+          <button type="button" class="btn sm" id="slAllM">Все месяцы</button>` : `<b>Все месяцы</b> <button type="button" class="btn sm" id="slThisM">По месяцам</button>`}
+        <input type="search" name="q" value="${esc(F.q)}" placeholder="Найти: клиент, № договора, телефон" title="Ищет по всем месяцам" class="slq">
+        <select name="manager" aria-label="Продажник"><option value="">Все продажники</option>${d.managers.map(m => `<option ${m === F.manager ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
+        <button type="button" class="btn ${moreOn ? 'on' : ''}" id="slMore" aria-expanded="${moreOn ? 'true' : 'false'}">Ещё фильтры${moreOn ? ' •' : ''}</button>
+      </div>
+      <div class="row slmore" id="slMoreBox" ${moreOn ? '' : 'hidden'}>
+        <label class="f">Какие сделки<select name="mode" id="slMode">${SALES_SHOW.map(([k, v]) => `<option value="${k}" ${k === F.mode ? 'selected' : ''}>${v}${d.counts[k] != null ? ` (${d.counts[k]})` : ''}</option>`).join('')}</select></label>
+        <label class="f">Оплата<select name="status">${stOpts.map(([k, v]) => `<option value="${k}" ${k === F.status ? 'selected' : ''}>${v}${k && d.by_status[k] ? ` (${d.by_status[k]})` : ''}</option>`).join('')}</select></label>
+        <label class="f">Комиссия продажнику<select name="commission">${[['', 'Все'], ['no', 'Без комиссии'], ['yes', 'С комиссией']].map(([k, v]) => `<option value="${k}" ${k === F.commission ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="f">Студент<select name="link">${[['', 'Все'], ['none', 'Студент не заведён'], ['yes', 'Студент заведён']].map(([k, v]) => `<option value="${k}" ${k === F.link ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <p class="sub" style="flex-basis:100%;margin:0">«Обычные» — без старых 4+6 и 6+6 и без договоров, расторгнутых возвратом: их видно в «Какие сделки».</p>
+      </div></form>
     <div class="tiles">${tiles}</div>${archTbl}
-    <div class="tablewrap"><table><tr><th>Дата</th><th>Клиент</th><th>Студент</th><th>Программа</th><th>Менеджер</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th></tr>
+    <div class="tablewrap"><table><tr><th>Дата</th><th>Клиент</th><th>Студент</th><th>Программа</th><th>Продажник</th><th class="n">Сумма договора</th><th class="n">Заплатил</th><th class="n">Должен</th><th>Оплата</th></tr>
     ${d.deals.map(x => `<tr data-deal="${x.id}" style="cursor:pointer"><td>${fd(x.date) || '—'}</td>
       <td><b>${dealName(x)}</b>${x.no_commission ? ' <span class="tag">без комиссии</span>' : ''}${x.flags.length ? ` <span class="tag warn" title="${esc(x.flags.join('; '))}">проверьте данные</span>` : ''}${x.legacy_guess ? ' <span class="tag warn" title="Старая запись Бугмашины без списка оплат">старая запись</span>' : ''}</td>
-      <td>${x.student_id ? `<a href="#" data-open="${x.student_id}">${esc(x.student)}</a>${x.student_archived ? ' <span class="tag">архив</span>' : ''}` : `<button class="btn sm" data-mkstu="${x.id}" title="Завести студента на «Сбор документов»">+ студент</button>`}</td>
+      <td>${x.student_id ? `<a href="#" data-open="${x.student_id}">${esc(x.student)}</a>${x.student_archived ? ' <span class="tag">архив</span>' : ''}` : `<button class="btn sm" data-mkstu="${x.id}" title="Завести студента на «Сбор документов»">Завести студента</button>`}</td>
       <td>${esc(x.program || '—')}</td><td>${esc(x.manager || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
-      <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td></tr>`).join('') || `<tr><td colspan="9" class="sub">${d.counts.all ? 'Ничего не найдено. Измени фильтр или выбери «все месяцы».' : 'Сделок пока нет. Нажми «+ Сделка» или «Перенести из Бугмашины».'}</td></tr>`}</table></div>`;
+      <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}${x.amount > 0 && x.paid > 0 && x.paid < x.amount ? `<br><span class="sub">${Math.round(x.paid * 100 / x.amount)}%</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="9" class="sub">${d.counts.all ? 'Ничего не найдено. Измени фильтр или выбери «все месяцы».' : 'Сделок пока нет. Нажми «+ Сделка» или «Перенести из Бугмашины».'}</td></tr>`}</table></div>`;
   bindHead();
+  const apply = () => { const f = new FormData($('#slF')); ['q', 'status', 'manager', 'commission', 'link'].forEach(k => F[k] = f.get(k) || ''); viewSales(); };
   $('#slMode').onchange = e => { F.mode = e.target.value; F.status = ''; viewSales(); };
-  $('#slF').onsubmit = e => {
-    e.preventDefault(); const f = new FormData(e.target);
-    if (!arch) F.month = f.get('allm') ? '' : (f.get('month') || thisMonth());
-    ['q', 'status', 'manager', 'commission', 'link'].forEach(k => F[k] = f.get(k) || '');
-    viewSales();
-  };
+  $$('#slF select:not(#slMode)').forEach(s => s.onchange = apply);
+  $('#slF').onsubmit = e => { e.preventDefault(); apply(); };
+  let qT; $('#slF [name=q]').oninput = () => { clearTimeout(qT); qT = setTimeout(apply, 600); };
+  $('#slMore').onclick = () => { const b = $('#slMoreBox'); b.hidden = !b.hidden; $('#slMore').setAttribute('aria-expanded', String(!b.hidden)); };
+  if ($('#slPrev')) { $('#slPrev').onclick = () => { F.month = shiftMonth(F.month, -1); viewSales(); }; $('#slNext').onclick = () => { F.month = shiftMonth(F.month, 1); viewSales(); }; }
+  if ($('#slAllM')) $('#slAllM').onclick = () => { F.month = ''; viewSales(); };
+  if ($('#slThisM')) $('#slThisM').onclick = () => { F.month = thisMonth(); viewSales(); };
+  if (F.q && document.activeElement === document.body) { const q = $('#slF [name=q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   $$('[data-deal]').forEach(r => r.onclick = e => { if (e.target.closest('a,button')) return; dealDialog(+r.dataset.deal, viewSales); });
   $$('[data-mkstu]').forEach(b => b.onclick = run(async () => {
     b.disabled = true; const r = await api('POST', `/api/deals/${b.dataset.mkstu}/link`, { new: true });
@@ -2135,10 +2417,10 @@ async function salesDue(head, bindHead) {
   const rows = await api('GET', '/api/deals/due');
   const late = rows.filter(r => r.overdue_days > 0);
   setBadge('sales', late.length);
-  $('#main').innerHTML = head + `<p class="sub">Неоплаченные пункты графиков по всем сделкам. Каждая новая оплата сама закрывает самые ранние пункты.</p>
-    <div class="tiles"><div class="tile ${late.length ? 'bad' : 'ok'}"><span class="sub">Просрочено</span><b>${late.length}</b><span class="sub">${money(late.reduce((a, r) => a + r.remaining, 0))}</span></div>
-      <div class="tile"><span class="sub">Ждём всего</span><b>${rows.length}</b><span class="sub">${money(rows.reduce((a, r) => a + r.remaining, 0))}</span></div></div>
-    <div class="tablewrap"><table><tr><th>Срок</th><th>Клиент</th><th>Студент</th><th>Программа</th><th class="n">По графику</th><th class="n">Осталось</th><th>Заметка</th></tr>
+  $('#main').innerHTML = head + `<p class="sub">Кто и когда должен заплатить по графику оплат. Когда клиент платит, программа сама закрывает самый ранний платёж.</p>
+    <div class="tiles"><div class="tile ${late.length ? 'bad' : 'ok'}"><span class="sub">Не заплатили вовремя</span><b>${late.length}</b><span class="sub">${money(late.reduce((a, r) => a + r.remaining, 0))}</span></div>
+      <div class="tile"><span class="sub">Ждём оплат всего</span><b>${rows.length}</b><span class="sub">${money(rows.reduce((a, r) => a + r.remaining, 0))}</span></div></div>
+    <div class="tablewrap"><table><tr><th>Когда заплатить</th><th>Клиент</th><th>Студент</th><th>Программа</th><th class="n">Сколько по графику</th><th class="n">Ещё не заплатил</th><th>Заметка</th></tr>
     ${rows.map(r => `<tr data-deal="${r.deal_id}" class="${r.overdue_days ? 'badrow' : ''}" style="cursor:pointer"><td>${fd(r.due)}${r.overdue_days ? `<br><span class="tag bad">просрочка ${days(r.overdue_days)}</span>` : ''}</td>
       <td><b>${esc(r.client)}</b>${r.contract_no ? ` <span class="sub">№${esc(r.contract_no)}</span>` : ''}</td><td>${esc(r.student || '—')}</td><td>${esc(r.program || '—')}</td>
       <td class="n">${money(r.amount)}</td><td class="n">${money(r.remaining)}</td><td>${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="sub">Нет ожидаемых оплат. График добавляется в окне сделки.</td></tr>'}</table></div>`;
@@ -2149,7 +2431,7 @@ async function salesDue(head, bindHead) {
 async function salesControl(head, bindHead) {
   const [checks, ns] = await Promise.all([api('GET', '/api/deals/control'), api('GET', '/api/deals/noseller')]);
   const bad = checks.filter(c => c.items.length);
-  $('#main').innerHTML = head + nsHTML(ns) + `<h3>Другие проверки</h3><p class="sub">Только проверка: программа подсвечивает, что посмотреть руками, и сама суммы не исправляет.</p>
+  $('#main').innerHTML = head + nsHTML(ns) + `<h3>Что проверить в сделках</h3><p class="sub">Программа только показывает, где может быть ошибка. Сама ничего не исправляет: открой сделку и проверь.</p>
     ${bad.length ? '' : '<div class="banner">Всё чисто: замечаний нет.</div>'}
     ${bad.map(c => `<div class="panel"><b>${esc(c.title)}: ${c.items.length}</b> <span class="sub">${esc(c.hint)}</span>
       <div style="margin-top:6px">${c.items.slice(0, 50).map(i => `<div><a href="#" data-deal="${i.deal_id}">${esc(i.label)}</a>${i.detail ? ` <span class="sub">— ${esc(i.detail)}</span>` : ''}</div>`).join('')}${c.items.length > 50 ? `<p class="sub">и ещё ${c.items.length - 50}</p>` : ''}</div></div>`).join('')}`;
@@ -2181,7 +2463,7 @@ async function newDealDialog(pre = {}) {
     <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${today()}" required></label><label class="f">№ договора${CONTRACT_HINT}<input name="contract_no"></label></div>
     <div class="grid2"><label class="f">Программа<input name="program" list="progL" placeholder="1, 4+1, 4+6, 6+6 или своё"></label><label class="f">Сумма договора, ₸<input type="number" name="amount" min="0" step="1" required></label></div>
     <div class="grid2"><label class="f">Первая оплата, ₸<input type="number" name="first" min="0" step="1" placeholder="если уже заплатили"></label><label class="f">Способ оплаты<select name="method">${PAY_METHODS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
-    <div class="grid2"><label class="f">Менеджер продаж<input name="manager"></label>${pre.student_id ? `<label class="f">Студент<input value="${esc(pre.client || '')}" disabled></label>` : `<label class="f">Студент в отделе<select name="stu">${stuOpts}</select></label>`}</div>
+    <div class="grid2"><label class="f">Продажник<input name="manager"></label>${pre.student_id ? `<label class="f">Студент<input value="${esc(pre.client || '')}" disabled></label>` : `<label class="f">Студент в отделе<select name="stu">${stuOpts}</select></label>`}</div>
     <label class="row sub" style="gap:6px"><input type="checkbox" name="nc"> Без комиссии (бонус менеджеру не начисляется)</label>
     <label class="f">Заметка<input name="note"></label>
     <datalist id="progL">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
@@ -2333,7 +2615,7 @@ function importDealsDialog() {
 
 // ---------- Расходы (перенос из Бугмашины): затраты компании по категориям, только директор ----------
 const MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const monthLabel = ym => { const [y, m] = (ym || '').split('-'); return MONTHS_RU[+m - 1] ? `${MONTHS_RU[+m - 1]} ${y}` : ym || ''; };
+const monthLabel = ym => { const [y, m] = (ym || '').split('-'); return MONTHS_RU[+m - 1] ? `${T(MONTHS_RU[+m - 1])} ${y}` : ym || ''; };
 const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const EXP_TABS = [['month', 'За месяц'], ['all', 'За всё время'], ['range', 'Свой период']];
 
@@ -2346,30 +2628,34 @@ async function viewExpenses() {
   let cmp = '';
   if (d.prev_total != null && d.prev_total > 0) { const p = Math.round((d.total - d.prev_total) * 100 / d.prev_total); cmp = `${p > 0 ? '+' : ''}${p}% к ${monthLabel(shiftMonth(F.month, -1))}`; }
   const cash = d.cash ? d.cash.received - d.cash.refunded : null;
-  const tiles = tile('', `Итого · ${esc(period)}`, money(d.total), cmp) + tile('', 'Записей', d.count)
-    + tile(d.no_dept ? 'warn' : '', 'Без отдела', d.no_dept, d.no_dept ? 'общие расходы фирмы' : 'все распределены')
-    + tile(d.undated ? 'bad' : '', 'Без даты', d.undated, d.undated ? '<a href="#" id="exNoDate">показать и исправить</a>' : 'всё в порядке')
-    + (cash != null ? tile('ok', 'Получено от клиентов', money(cash), 'за месяц, за вычетом возвратов') + tile(cash - d.total >= 0 ? 'ok' : 'bad', 'Поступления − расходы', money(cash - d.total)) : '');
+  const tiles = tile('', `Потратили · ${esc(period)}`, money(d.total), cmp || `${d.count} записей`)
+    + (cash != null ? tile('ok', 'Пришло от клиентов', money(cash), 'минус возвраты') + tile(cash - d.total >= 0 ? 'ok' : 'bad', cash - d.total >= 0 ? 'Осталось' : 'Потратили больше, чем пришло', money(cash - d.total), 'пришло − потратили') : '');
+  const moreOn = !!(F.dept || F.min || F.max);
   const groups = d.by_group.map(g => `<div class="exg" data-grp="${esc(g.group)}" title="Показать только «${esc(g.group)}»"><span>${esc(g.group)}</span><span class="exbar"><i style="width:${Math.max(g.pct, 1)}%"></i></span><b>${money(g.sum)}</b><span class="sub">${g.pct}%</span></div>`).join('');
   const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Расходы</h1><p class="sub">Затраты компании по категориям. Видит только директор.</p></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Расходы</h1></div>
     <div class="row"><button class="btn" id="exImp">Перенести из Бугмашины</button><a class="btn" href="/api/expenses?${qs}&csv=1" download>Скачать для Excel</a><button class="btn p" id="exAdd">+ Расход</button></div></div>
     <div class="tabs" style="margin-bottom:12px;padding:0">${EXP_TABS.map(([k, t]) => `<button data-em="${k}" class="${F.mode === k && !F.nodate ? 'on' : ''}">${t}</button>`).join('')}</div>
-    ${F.mode === 'month' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><button class="btn ic" id="exPrev" aria-label="Прошлый месяц">‹</button><input type="month" id="exMonth" value="${esc(F.month)}" style="width:170px"><button class="btn ic" id="exNext" aria-label="Следующий месяц">›</button></div>` : ''}
+    ${F.mode === 'month' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><button class="btn" id="exPrev" aria-label="Прошлый месяц" style="font-size:18px;line-height:1;padding:5px 13px">‹</button><input type="month" id="exMonth" value="${esc(F.month)}" style="width:170px"><button class="btn" id="exNext" style="font-size:18px;line-height:1;padding:5px 13px" aria-label="Следующий месяц">›</button></div>` : ''}
     ${F.mode === 'range' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><label class="row sub" style="gap:4px">с <input type="date" id="exFrom" value="${esc(F.from)}"></label><label class="row sub" style="gap:4px">по <input type="date" id="exTo" value="${esc(F.to)}"></label></div>` : ''}
     ${F.nodate ? `<div class="banner warn">Показаны расходы без даты: открой каждый и поставь дату. <a href="#" id="exAll">Вернуться</a></div>` : ''}
+    ${d.undated && !F.nodate ? `<div class="banner bad">Расходов без даты: ${d.undated}. Они не попадают ни в один месяц. <a href="#" id="exNoDate">Показать и поставить дату</a></div>` : ''}
     <div class="tiles">${tiles}</div>
-    ${d.months.length ? `<div class="exmonths">${d.months.slice(0, 18).map(m => `<button class="btn sm ${m.period === F.month && F.mode === 'month' ? 'p' : ''}" data-mon="${m.period}">${monthLabel(m.period)} <span class="sub">${money(m.total)}</span></button>`).join('')}</div>` : ''}
-    <form id="exF" class="row" style="margin:12px 0">
-      <input type="text" name="q" value="${esc(F.q)}" placeholder="Категория, что куплено, получатель" style="width:260px">
-      <select name="group" style="width:200px"><option value="">Все группы</option>${d.groups.map(g => opt(g, F.group)).join('')}</select>
-      <select name="dept" style="width:170px"><option value="">Все отделы</option>${opt('-', F.dept, 'Без отдела')}${d.departments.map(x => opt(x, F.dept)).join('')}</select>
-      <input type="number" name="min" value="${esc(F.min)}" placeholder="Сумма от" min="0" step="1" style="width:120px">
-      <input type="number" name="max" value="${esc(F.max)}" placeholder="Сумма до" min="0" step="1" style="width:120px">
-      <button class="btn">Показать</button><button type="button" class="btn" id="exReset">Сбросить</button></form>
     ${d.other_warn ? '<div class="banner warn">Больше 5% расходов попало в «Прочее». Открой их и укажи понятную категорию: так итоги по группам будут точнее.</div>' : ''}
-    ${groups ? `<div class="panel exgroups"><h3>По группам</h3>${groups}</div>` : ''}
-    <div class="tablewrap"><table><tr><th>Дата</th><th>Категория</th><th>Что куплено</th><th>Получатель</th><th>Отдел</th><th class="n">Сумма</th><th>Примечание</th></tr>
+    ${groups ? `<div class="panel exgroups"><h2 style="margin-top:0">Куда ушли деньги${F.group ? ` <button class="btn sm" id="exGrpAll">показать все группы</button>` : ''}</h2>${groups}</div>` : ''}
+    ${d.months.length ? `<h3 style="margin:6px 0 8px">По месяцам</h3><div class="exmonths">${d.months.slice(0, 18).map(m => `<button class="btn sm ${m.period === F.month && F.mode === 'month' ? 'p' : ''}" data-mon="${m.period}">${monthLabel(m.period)} <span class="sub">${money(m.total)}</span></button>`).join('')}</div>` : ''}
+    <h3 style="margin:16px 0 8px">Все расходы${F.group ? ` · ${esc(F.group)}` : ''}</h3>
+    <form id="exF" class="slf">
+      <div class="row"><input type="search" name="q" value="${esc(F.q)}" placeholder="Найти: что куплено, кому заплатили" class="slq">
+      <select name="group" aria-label="Группа"><option value="">Все группы</option>${d.groups.map(g => opt(g, F.group)).join('')}</select>
+      <button type="button" class="btn ${moreOn ? 'on' : ''}" id="exMore">Ещё фильтры${moreOn ? ' •' : ''}</button>
+      ${F.q || F.group || moreOn ? '<button type="button" class="btn" id="exReset">Сбросить</button>' : ''}</div>
+      <div class="row slmore" id="exMoreBox" ${moreOn ? '' : 'hidden'}>
+        <label class="f">Отдел<select name="dept"><option value="">Все отделы</option>${opt('-', F.dept, 'Без отдела')}${d.departments.map(x => opt(x, F.dept)).join('')}</select></label>
+        <label class="f">Сумма от<input type="number" name="min" value="${esc(F.min)}" min="0" step="1"></label>
+        <label class="f">Сумма до<input type="number" name="max" value="${esc(F.max)}" min="0" step="1"></label>
+        <button class="btn">Показать</button></div></form>
+    <div class="tablewrap"><table><tr><th>Дата</th><th>На что</th><th>Что куплено</th><th>Кому заплатили</th><th>Отдел</th><th class="n">Сумма</th><th>Заметка</th></tr>
     ${d.rows.map(e => `<tr data-exp="${e.id}" style="cursor:pointer"><td>${e.date ? fd(e.date) : '<span class="tag bad">нет даты</span>'}</td>
       <td><b>${esc(e.category)}</b>${e.group !== e.category ? `<br><span class="sub">${esc(e.group)}</span>` : ''}</td><td>${esc(e.item || '')}</td><td>${esc(e.vendor || '')}</td>
       <td>${e.department ? esc(e.department) : '<span class="sub">без отдела</span>'}</td><td class="n"><b>${money(e.amount)}</b></td><td class="sub">${(e.receipts || []).length ? '<span class="tag ok" title="Чек прикреплён">чек</span> ' : ''}${esc(e.note || '')}</td></tr>`).join('')
@@ -2383,8 +2669,14 @@ async function viewExpenses() {
   if ($('#exFrom')) { $('#exFrom').onchange = e => go({ from: e.target.value }); $('#exTo').onchange = e => go({ to: e.target.value }); }
   if ($('#exNoDate')) $('#exNoDate').onclick = e => { e.preventDefault(); go({ nodate: '1' }); };
   if ($('#exAll')) $('#exAll').onclick = e => { e.preventDefault(); go({ nodate: '' }); };
-  $('#exF').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); go(Object.fromEntries(['q', 'group', 'dept', 'min', 'max'].map(k => [k, (f.get(k) || '').trim()]))); };
-  $('#exReset').onclick = () => go({ q: '', group: '', dept: '', min: '', max: '', nodate: '' });
+  const exApply = () => { const f = new FormData($('#exF')); go(Object.fromEntries(['q', 'group', 'dept', 'min', 'max'].map(k => [k, (f.get(k) || '').trim()]))); };
+  $('#exF').onsubmit = e => { e.preventDefault(); exApply(); };
+  $$('#exF select').forEach(s => s.onchange = exApply);
+  let exT; $('#exF [name=q]').oninput = () => { clearTimeout(exT); exT = setTimeout(exApply, 600); };
+  if (F.q && document.activeElement === document.body) { const q = $('#exF [name=q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  $('#exMore').onclick = () => { const b = $('#exMoreBox'); b.hidden = !b.hidden; };
+  if ($('#exGrpAll')) $('#exGrpAll').onclick = () => go({ group: '' });
+  if ($('#exReset')) $('#exReset').onclick = () => go({ q: '', group: '', dept: '', min: '', max: '', nodate: '' });
   $('#exAdd').onclick = () => expenseDialog(null, d);
   $('#exImp').onclick = () => importExpensesDialog();
   $$('[data-exp]').forEach(r => r.onclick = () => expenseDialog(d.rows.find(x => x.id === +r.dataset.exp), d));
@@ -2405,7 +2697,7 @@ function expenseDialog(e, d) {
     <datalist id="exDeps">${d.departments.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <label class="f" style="grid-column:1/-1">Примечание<textarea name="note" rows="2" maxlength="1000">${esc(v.note)}</textarea></label>
     <div class="f" style="grid-column:1/-1"><span>Чек${e ? '' : ' *'} <span class="sub">(фото или PDF)</span></span>
-      <div class="row" style="margin-top:4px"><label class="btn sm upl">📎 ${have.length ? 'Добавить ещё чек' : 'Прикрепить чек'}<input type="file" id="exFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label><span id="exChips" class="fe-chips"></span></div>
+      <div class="row" style="margin-top:4px"><label class="btn sm upl">${ic('clip')} ${have.length ? 'Добавить ещё чек' : 'Прикрепить чек'}<input type="file" id="exFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label><span id="exChips" class="fe-chips"></span></div>
       ${have.length ? `<div style="margin-top:6px">${tkFiles(have)}</div>` : e ? '<p class="sub" style="margin:4px 0 0">У этого расхода нет чека (перенесён из Бугмашины или добавлен до версии 1.9.0).</p>' : ''}</div>
     <p class="sub" style="grid-column:1/-1">Поля со звёздочкой обязательны: без чека новый расход не сохраняется. Группа для итогов («Аренда», «Маркетинг»…) определяется по категории сама.</p>
     <div class="row" style="grid-column:1/-1"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button>${e ? '<button type="button" class="btn bad" id="exDel" style="margin-left:auto">Удалить</button>' : ''}</div></form>`, (el, close) => {
@@ -2413,7 +2705,7 @@ function expenseDialog(e, d) {
     tkBindFiles(el);
     const chips = () => {
       const c = $('#exChips', el); if (!c) return;
-      c.innerHTML = files.map((x, i) => `<span class="fe-chip">📎 ${esc(x.name)}${x.id ? '' : ` · ${x.p}%`}<button type="button" data-fx="${i}" title="Убрать">✕</button></span>`).join('');
+      c.innerHTML = files.map((x, i) => `<span class="fe-chip">${ic('clip')} ${esc(x.name)}${x.id ? '' : ` · ${x.p}%`}<button type="button" data-fx="${i}" title="Убрать">✕</button></span>`).join('');
       $$('[data-fx]', c).forEach(b => b.onclick = () => { files.splice(+b.dataset.fx, 1); chips(); });
     };
     $('#exFile', el).onchange = ev => { feAddFiles([...ev.target.files], chips, files); ev.target.value = ''; };
@@ -2502,7 +2794,7 @@ async function viewAdmissions() {
         <td>${esc(r.university || '—')}${r.city ? `<span class="sub"> · ${esc(r.city)}</span>` : ''}</td><td>${esc(r.program || '—')}</td><td>${esc(r.intake || '—')}</td>
         <td>${r.kind === 'student' ? `<div class="row" style="gap:6px">${docBar(r)}</div>` : ''}</td><td>${esc(r.owner || '—')}</td><td class="n ${r.stale ? 'warnt' : ''}">${r.days}</td></tr>`).join('') || '<tr><td colspan="8" class="sub">Ничего не найдено</td></tr>'}</table></div>`;
     const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-    $('#main').innerHTML = `<div class="bar"><div><h1>Поступление</h1><p class="sub">Кто куда поступает, на каком этапе и что сделать дальше. Этап считается сам по цепочке Qoldau; вуз, город, программа и набор — в карточке студента.</p></div>
+    $('#main').innerHTML = `<div class="bar"><div><h1>Поступление</h1><p class="sub">Кто куда поступает и что делать дальше</p></div>
       <div class="row"><button class="btn" id="adImp">Перенести из Бугмашины</button><div class="seg"><button class="btn ${F.view === 'board' ? 'p' : ''}" data-av="board">Доска</button><button class="btn ${F.view === 'table' ? 'p' : ''}" data-av="table">Таблица</button></div></div></div>
       <div class="tiles">${kt('Всего студентов', k.total)}${kt('В процессе', k.active)}${kt('Зачислены', k.enrolled, 'ok', '', 'Дошли до приглашения и дальше')}${kt('Вылетели', k.departed, 'ok')}
         ${kt('Конверсия', k.rate + '%', '', '', 'Зачислены среди всех, кто начал (не в «Подготовке»)')}${kt('Отказы', k.refused, k.refused ? 'bad' : '')}${kt('Застряли', k.stale, k.stale ? 'warn' : '', 'stale', `На одном этапе больше ${d.stale_days} дней`)}${kt('Просрочен шаг', k.overdue, k.overdue ? 'bad' : '', 'overdue', 'Срок этапа прошёл')}</div>
@@ -2574,7 +2866,7 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb,
+const VIEWS = { mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();

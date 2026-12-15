@@ -112,6 +112,7 @@ const (
 	wvAddSourceChanged        = 11
 	wvAddHistoryChanged       = 13
 	wvAddNavigationCompleted  = 15
+	wvAddScriptOnCreated      = 27 // AddScriptToExecuteOnDocumentCreated
 	wvReload                  = 31
 	wvGetCanGoBack            = 38
 	wvGetCanGoForward         = 39
@@ -184,6 +185,7 @@ type webHost struct {
 	parent  uintptr
 	profile string // папка со входом в WhatsApp и Google; "" — в Qoldau никто не вошёл
 	free    bool   // директор: сайты без ограничений
+	gptOne  bool   // в ChatGPT только свой чат: список чатов спрятан (gptOneJS)
 	allow   []string
 	tabs    bool // страница Qoldau умеет вкладки браузера (1.9.0): новые окна открываются новой вкладкой
 	env     *comObj
@@ -201,6 +203,7 @@ type webCmd struct {
 	Pane    string   `json:"pane"`
 	Profile string   `json:"profile"`
 	Free    bool     `json:"free"`
+	GptOne  bool     `json:"gpt_one"` // сотрудник: в ChatGPT только свой чат (gptchat.go)
 	Allow   []string `json:"allow"`
 	Tabs    bool     `json:"tabs"`
 	URL     string   `json:"url"`
@@ -250,10 +253,11 @@ func (h *webHost) do(c webCmd) {
 			p = p[:40]
 		}
 		h.free, h.allow, h.tabs = c.Free, c.Allow, c.Tabs
-		if p != h.profile {
+		if p != h.profile || c.GptOne != h.gptOne {
 			h.closeAll()
 			h.profile = p
 		}
+		h.gptOne = c.GptOne
 	case "start": // запустить заранее (WhatsApp — чтобы видеть новые сообщения в меню)
 		h.pane(c.Pane, "")
 	case "show":
@@ -391,6 +395,18 @@ func (h *webHost) createController(p *webPane) {
 		}
 		h.setup(p)
 		h.layout()
+		if p.name == "gpt" && h.gptOne {
+			// сначала прячем список чатов, потом открываем ChatGPT
+			u := p.url
+			opened := newHandler(func(uintptr, *comObj) {
+				if gen == h.gen && !p.dead {
+					h.navigate(p, u)
+				}
+			})
+			if int32(p.wv.call(wvAddScriptOnCreated, uintptr(unsafe.Pointer(wstr(gptOneJS))), opened.ptr())) >= 0 {
+				return
+			}
+		}
 		h.navigate(p, p.url)
 	})
 	if hr := h.env.call(envCreateController, p.host, done.ptr()); int32(hr) < 0 {

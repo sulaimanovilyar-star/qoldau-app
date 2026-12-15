@@ -40,6 +40,8 @@ var auditNames = map[string]string{
 	"POST /api/users":                           "Создал учётку сотрудника",
 	"PATCH /api/users/{id}":                     "Изменил учётку сотрудника",
 	"DELETE /api/users/{id}":                    "Удалил учётку",
+	"POST /api/me/gpt-chat":                     "Начал свой чат ChatGPT",
+	"DELETE /api/users/{id}/gpt-chat":           "Дал сотруднику новый чат ChatGPT",
 	"GET /api/payroll":                          "Смотрел зарплаты и премии",
 	"GET /api/summary/reports":                  "Смотрел сводку отчётов (продажи, деньги, зарплата)",
 	"POST /api/violations/{id}/excuse":          "Простил / вернул нарушение",
@@ -52,6 +54,8 @@ var auditNames = map[string]string{
 	"POST /api/partners":                        "Добавил вуз-партнёр",
 	"PATCH /api/partners/{id}":                  "Изменил вуз-партнёр",
 	"DELETE /api/partners/{id}":                 "Удалил вуз-партнёр",
+	"POST /api/partners/{id}/media":             "Добавил фото или видео вуза",
+	"DELETE /api/partners/{id}/media/{mid}":     "Убрал фото или видео вуза",
 	"POST /api/import/preview":                  "Загрузил Excel для импорта",
 	"POST /api/import/commit":                   "Импортировал студентов из Excel",
 	"GET /api/security/key":                     "Смотрел ключ шифрования",
@@ -109,6 +113,7 @@ var auditNames = map[string]string{
 	"POST /api/teaching/assign":                 "Назначил учителя ученикам",
 	"POST /api/teaching/groups":                 "Создал учебную группу",
 	"GET /api/teaching/groups/{id}":             "Открыл учебную группу",
+	"GET /api/teaching/journal":                 "Открыл журнал учителя",
 	"PATCH /api/teaching/groups/{id}":           "Изменил учебную группу",
 	"DELETE /api/teaching/groups/{id}":          "Удалил учебную группу",
 	"GET /api/teaching/credits":                 "Смотрел уроки-кредиты учителей",
@@ -132,7 +137,7 @@ var auditNames = map[string]string{
 	"GET /api/chats/pair":                       "Смотрел переписку сотрудников",
 	"DELETE /api/messages/{id}":                 "Удалил сообщение",
 	"POST /api/attachments":                     "Прикрепил файл к сообщению или записи",
-	"GET /api/attachments/{id}":                 "Открыл файл из сообщений или ленты",
+	"GET /api/attachments/{id}":                 "Открыл файл (сообщения, лента или вуз)",
 	"POST /api/comms/import":                    "Перенёс задачи, ленту и сообщения из Бугмашины",
 	"GET /api/salespay":                         "Смотрел зарплату продажников",
 	"GET /api/salespay/report":                  "Смотрел отчёт по зарплате продажников",
@@ -279,7 +284,7 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 		if r.Pattern == "GET /api/attachments/{id}" {
 			db.QueryRow(`SELECT orig_name FROM attachments WHERE id=?`, pathID(r)).Scan(&dealDetail)
 			if r.URL.Query().Get("dl") != "" {
-				action = "Скачал файл из сообщений или ленты"
+				action = "Скачал файл (сообщения, лента или вуз)"
 			}
 		}
 		f(rec, r, u)

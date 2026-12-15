@@ -292,7 +292,7 @@ func securityHeaders(h http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(), camera=(), payment=(), usb=()")
+		w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(self), camera=(), payment=(), usb=()")
 		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
 		if !strings.HasPrefix(r.URL.Path, "/api/docs/") {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src 'self'; object-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -351,6 +351,9 @@ func routes() http.Handler {
 	a("GET /api/me/pay", hMyPay)           // своя зарплата: начислено, выплачено, осталось (paypay.go)
 	a("GET /api/me/prefs/{key}", hGetPref) // вкладки браузера (prefs.go)
 	a("POST /api/me/prefs/{key}", hPutPref)
+	a("GET /api/me/gpt-chat", hMyGptChat) // свой постоянный чат ChatGPT (gptchat.go)
+	a("POST /api/me/gpt-chat", hSetMyGptChat)
+	d("DELETE /api/users/{id}/gpt-chat", hResetGptChat)
 	a("POST /api/login-as/back", hLoginAsBack) // директор возвращается из учётки сотрудника (loginas.go)
 
 	// только директор
@@ -383,7 +386,9 @@ func routes() http.Handler {
 	d("GET /api/import/template", hImportTemplate)
 	d("POST /api/import/preview", hImportPreview)
 	d("POST /api/import/commit", hImportCommit)
-	d("GET /api/partners", hPartners)
+	a("GET /api/partners", hPartners) // вузы: продажники смотрят карточки, без контактов и комиссии (partners.go)
+	d("POST /api/partners/{id}/media", hAddPartnerMedia)
+	d("DELETE /api/partners/{id}/media/{mid}", hDeletePartnerMedia)
 	d("POST /api/partners", hCreatePartner)
 	d("PATCH /api/partners/{id}", hUpdatePartner)
 	d("DELETE /api/partners/{id}", hDeletePartner)
@@ -434,6 +439,7 @@ func routes() http.Handler {
 	d("POST /api/teaching/assign", hTeachAssign)
 	a("POST /api/teaching/groups", hTeachGroupCreate)
 	a("GET /api/teaching/groups/{id}", hTeachGroup)
+	a("GET /api/teaching/journal", hTeachJournal)
 	a("PATCH /api/teaching/groups/{id}", hTeachGroupUpdate)
 	d("DELETE /api/teaching/groups/{id}", hTeachGroupDelete)
 	d("GET /api/teaching/credits", hTeachCredits)

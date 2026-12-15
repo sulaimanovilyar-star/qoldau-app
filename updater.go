@@ -174,11 +174,13 @@ func checkUpdate() error {
 	return nil
 }
 
+// maybeCheckUpdate: раз в 2 часа спрашивает GitHub, нет ли новой версии (репозиторий открытый, ключ не нужен),
+// чтобы кнопка «Обновить» появилась у директора вскоре после выхода версии.
 func maybeCheckUpdate() {
-	if strings.TrimSpace(setting("update_repo")) == "" || strings.TrimSpace(setting("update_token")) == "" {
+	if strings.TrimSpace(setting("update_repo")) == "" {
 		return
 	}
-	if last := setting("update_checked"); last != "" && now().Sub(parseTS(last)) < 20*time.Hour {
+	if last := setting("update_checked"); last != "" && now().Sub(parseTS(last)) < 2*time.Hour {
 		return
 	}
 	if err := checkUpdate(); err != nil {
@@ -412,6 +414,7 @@ func updateInfo() map[string]any {
 		"available": setting("update_available"), "notes": setting("update_notes"), "checked": setting("update_checked"),
 		"check_error": setting("update_check_error"), "error": setting("update_error"), "done": setting("update_done"),
 		"service": isService,
+		"auto":    autoUpdateOn(),
 	}
 }
 
@@ -451,6 +454,7 @@ func hUpdateSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	var in struct {
 		Repo  *string `json:"repo"`
 		Token *string `json:"token"`
+		Auto  *bool   `json:"auto"`
 	}
 	if readJSON(r, &in) != nil {
 		fail(w, 400, "Неверные данные")
@@ -470,5 +474,48 @@ func hUpdateSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		setSetting("update_token", strings.TrimSpace(*in.Token))
 		setSetting("update_checked", "")
 	}
+	if in.Auto != nil {
+		v := "0"
+		if *in.Auto {
+			v = "1"
+		}
+		setSetting("update_auto", v)
+	}
 	writeJSON(w, updateInfo())
+}
+
+// ---------- автообновление ночью ----------
+
+// autoUpdateOn: обновляться самой каждую ночь в 00:00 (по умолчанию включено, директор может выключить).
+func autoUpdateOn() bool { return setting("update_auto") != "0" }
+
+// maybeAutoUpdate: в первые полчаса после полуночи, раз за ночь, программа сама проверяет GitHub и, если
+// есть новая версия, ставит её (с резервной копией и откатом, как по кнопке). Ночью никто не работает,
+// поэтому перезапуск никому не мешает. Вызывается из фонового цикла каждые 5 минут.
+func maybeAutoUpdate() {
+	t := now()
+	if !isService || !autoUpdateOn() || t.Hour() != 0 || t.Minute() >= 30 || strings.TrimSpace(setting("update_repo")) == "" {
+		return
+	}
+	day := t.Format("2006-01-02")
+	if setting("update_auto_tried") == day {
+		return
+	}
+	setSetting("update_auto_tried", day)
+	if err := checkUpdate(); err != nil {
+		log.Printf("Ночное обновление: проверка не удалась: %v", err)
+		return
+	}
+	if setting("update_available") == "" {
+		return
+	}
+	to, err := applyUpdate()
+	if err != nil {
+		setSetting("update_error", t.Format("02.01.2006 15:04")+" (ночью, само): "+err.Error())
+		log.Printf("Ночное обновление не удалось: %v", err)
+		return
+	}
+	log.Printf("Ночное обновление до %s поставлено, перезапуск", to)
+	db.Close()
+	exitProcess(3) // служба Windows сама запустит новую версию
 }
