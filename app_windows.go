@@ -176,7 +176,7 @@ func openWindow(find func() string, kiosk bool) bool {
 	micAllow()
 	dataPath := filepath.Join(os.Getenv("LOCALAPPDATA"), "Qoldau", "WebView2")
 	os.MkdirAll(dataPath, 0o755)
-	w := webview2.NewWithOptions(webview2.WebViewOptions{
+	raw := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug:     false,
 		AutoFocus: true,
 		DataPath:  dataPath,
@@ -184,7 +184,7 @@ func openWindow(find func() string, kiosk bool) bool {
 			Title: "Qoldau", Width: 1280, Height: 800, Center: true,
 		},
 	})
-	if w == nil {
+	if raw == nil {
 		if kiosk {
 			return false
 		}
@@ -197,7 +197,26 @@ func openWindow(find func() string, kiosk bool) bool {
 		}
 		return true
 	}
-	defer w.Destroy()
+	defer raw.Destroy()
+	// окно открывает только сервер Qoldau (его адрес даёт find, он может смениться) и свою страницу
+	// «Нет связи»; функции окна — только им (mainsite.go)
+	site := &mainSite{}
+	findAny := find
+	find = func() string {
+		u := findAny()
+		site.setServer(u)
+		return u
+	}
+	w := guardMainWindow(raw, site, func(u string) {
+		raw.Dispatch(func() {
+			if !kiosk {
+				openSystemBrowser(u)
+			} else if webMain != nil {
+				// у «Сотрудника» обычного браузера нет: во встроенный, там правила директора
+				webMain.openInBrowser(u)
+			}
+		})
+	})
 	hwnd := uintptr(w.Window())
 	setWindowIcon(hwnd)
 	if kiosk {
@@ -235,6 +254,7 @@ func openWindow(find func() string, kiosk bool) bool {
 	if u := find(); u != "" {
 		w.Navigate(u + "/")
 	} else {
+		site.openingOwnHTML()
 		w.SetHtml(offlineHTML)
 	}
 	w.Run()
