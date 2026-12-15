@@ -143,6 +143,8 @@ var auditNames = map[string]string{
 	"POST /api/chats/dm/{id}":                   "Написал личное сообщение",
 	"GET /api/chats/pair":                       "Смотрел переписку сотрудников",
 	"DELETE /api/messages/{id}":                 "Удалил сообщение",
+	"DELETE /api/chats/dm/{id}":                 "Удалил свою переписку с сотрудником",
+	"DELETE /api/chats/pair":                    "Удалил переписку сотрудников",
 	"POST /api/attachments":                     "Прикрепил файл к сообщению или записи",
 	"GET /api/attachments/{id}":                 "Открыл файл (сообщения, лента или вуз)",
 	"POST /api/comms/import":                    "Перенёс задачи, ленту и сообщения из Бугмашины",
@@ -285,7 +287,7 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				dealDetail = "«" + trunc(dealDetail, 100) + "»"
 			}
 		}
-		if r.Pattern == "POST /api/chats/dm/{id}" || r.Pattern == "GET /api/chats/pair" {
+		if r.Pattern == "POST /api/chats/dm/{id}" || r.Pattern == "GET /api/chats/pair" || r.Pattern == "DELETE /api/chats/dm/{id}" || r.Pattern == "DELETE /api/chats/pair" {
 			dealDetail = commsAuditDetail(r) // кому написал или чью переписку смотрел (messages.go)
 		}
 		if r.Pattern == "GET /api/attachments/{id}" {

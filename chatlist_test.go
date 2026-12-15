@@ -56,3 +56,41 @@ func TestChatListOnlyRealTalks(t *testing.T) {
 	db.QueryRow(`SELECT COUNT(*) FROM messages WHERE sys=1`).Scan(&n)
 	eq(t, "служебных сообщений", n, 2)
 }
+
+// Директор удаляет всю переписку: свою с сотрудником и переписку двух сотрудников. Сотрудник так не может.
+func TestDeleteConversation(t *testing.T) {
+	setClock(t, "2026-12-15 10:00:00")
+	dir, emp := setupTeam(t)
+	ids := teamIDs(t, dir)
+	docs, apply := emp["docs"], emp["apply"]
+	rows := func(c *client, id int64) int {
+		return len(c.ok("GET", fmt.Sprintf("/api/chats/dm/%d", id), nil)["rows"].([]any))
+	}
+	dir.ok("POST", fmt.Sprintf("/api/chats/dm/%d", ids["docs"]), map[string]any{"body": "Привет"})
+	docs.ok("POST", fmt.Sprintf("/api/chats/dm/%d", ids["director"]), map[string]any{"body": "Здравствуйте"})
+	docs.ok("POST", fmt.Sprintf("/api/chats/dm/%d", ids["apply"]), map[string]any{"body": "Документы у тебя"})
+	apply.ok("POST", fmt.Sprintf("/api/chats/dm/%d", ids["docs"]), map[string]any{"body": "Да"})
+
+	docs.no("DELETE", fmt.Sprintf("/api/chats/dm/%d", ids["director"]), nil)
+	docs.no("DELETE", fmt.Sprintf("/api/chats/pair?a=%d&b=%d", ids["docs"], ids["apply"]), nil)
+	eq(t, "сотрудник ничего не удалил", rows(docs, ids["apply"]), 2)
+
+	if r := dir.ok("DELETE", fmt.Sprintf("/api/chats/dm/%d", ids["docs"]), nil); num(r["deleted"]) != 2 {
+		t.Fatalf("своя переписка: %v", r)
+	}
+	eq(t, "у директора пусто", rows(dir, ids["docs"]), 0)
+	eq(t, "у сотрудника тоже", rows(docs, ids["director"]), 0)
+	eq(t, "чужая переписка цела", rows(docs, ids["apply"]), 2)
+
+	dir.no("DELETE", "/api/chats/pair?a=x&b=1", nil)
+	if r := dir.ok("DELETE", fmt.Sprintf("/api/chats/pair?a=%d&b=%d", ids["apply"], ids["docs"]), nil); num(r["deleted"]) != 2 {
+		t.Fatalf("переписка сотрудников: %v", r)
+	}
+	eq(t, "переписка сотрудников удалена", rows(docs, ids["apply"]), 0)
+	if p, _ := dir.ok("GET", "/api/chats", nil)["pairs"].([]any); len(p) != 0 {
+		t.Fatalf("в «Переписках сотрудников» осталось: %v", p)
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM audit WHERE ok=1 AND action IN ('Удалил свою переписку с сотрудником','Удалил переписку сотрудников') AND (detail LIKE '%с кем:%' OR detail LIKE '%↔%')`).Scan(&n)
+	eq(t, "удаления в журнале", n, 2)
+}

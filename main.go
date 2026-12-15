@@ -486,6 +486,8 @@ func routes() http.Handler {
 	a("GET /api/chats/dm/{id}", hChatDM)
 	a("POST /api/chats/dm/{id}", hSendDM)
 	d("GET /api/chats/pair", hChatPair)
+	d("DELETE /api/chats/dm/{id}", hDeleteChatDM) // удалить всю переписку (только директор и администратор)
+	d("DELETE /api/chats/pair", hDeleteChatPair)
 	a("DELETE /api/messages/{id}", hDeleteMsg)
 	a("POST /api/attachments", hUploadAttachment)
 	a("POST /api/bugreport", hBugReport) // кнопка «Ошибка»: отчёт со снимком экрана — админу

@@ -334,6 +334,48 @@ func hChatDM(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"rows": l, "more": more})
 }
 
+// DELETE /api/chats/dm/{id}: директор удаляет всю свою переписку с сотрудником — у обоих, вместе с файлами.
+func hDeleteChatDM(w http.ResponseWriter, r *http.Request, u *User) {
+	peer := pathID(r)
+	n := deleteMsgs(`room='dm' AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?))`, u.ID, peer, peer, u.ID)
+	writeJSON(w, map[string]any{"ok": true, "deleted": n})
+}
+
+// DELETE /api/chats/pair?a=&b=: директор удаляет переписку двух сотрудников (это пишется в журнал).
+func hDeleteChatPair(w http.ResponseWriter, r *http.Request, u *User) {
+	q := r.URL.Query()
+	ca, va, ok1 := pairCond("sender", q.Get("a"))
+	cb, vb, ok2 := pairCond("recipient", q.Get("b"))
+	ca2, va2, ok3 := pairCond("sender", q.Get("b"))
+	cb2, vb2, ok4 := pairCond("recipient", q.Get("a"))
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		fail(w, 400, "Неверная переписка")
+		return
+	}
+	n := deleteMsgs(`room='dm' AND ((`+ca+` AND `+cb+`) OR (`+ca2+` AND `+cb2+`))`, va, vb, va2, vb2)
+	writeJSON(w, map[string]any{"ok": true, "deleted": n})
+}
+
+// deleteMsgs стирает сообщения насовсем (вместе с фото, видео и голосовыми) и говорит, сколько стёрто.
+func deleteMsgs(where string, args ...any) int {
+	rows, err := db.Query(`SELECT id FROM messages WHERE `+where, args...)
+	if err != nil {
+		return 0
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		removeAttachments("msg", id)
+	}
+	db.Exec(`DELETE FROM messages WHERE `+where, args...)
+	return len(ids)
+}
+
 // GET /api/chats/pair?a=&b=: директор читает переписку двух сотрудников (это пишется в журнал).
 func hChatPair(w http.ResponseWriter, r *http.Request, u *User) {
 	q := r.URL.Query()
@@ -446,8 +488,11 @@ func commsAuditDetail(r *http.Request) string {
 		id, _ := strconv.ParseInt(key, 10, 64)
 		return lb[id]
 	}
-	if r.Pattern == "GET /api/chats/pair" {
+	if r.Pattern == "GET /api/chats/pair" || r.Pattern == "DELETE /api/chats/pair" {
 		return name(r.URL.Query().Get("a")) + " ↔ " + name(r.URL.Query().Get("b"))
+	}
+	if r.Pattern == "DELETE /api/chats/dm/{id}" {
+		return "с кем: " + lb[pathID(r)]
 	}
 	return "кому: " + lb[pathID(r)]
 }

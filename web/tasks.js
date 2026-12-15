@@ -928,7 +928,7 @@ async function msChat(first) {
     title = c.label + (c.name && c.label.indexOf(c.name) < 0 ? ' — ' + c.name : ''); sub = 'Личная переписка: видите вы двое и директор';
   }
   if (first) {
-    main.innerHTML = `<div class="ms-head"><div class="t">${esc(title)}<div class="sub" style="font-weight:400">${esc(sub)}</div></div></div>
+    main.innerHTML = `<div class="ms-head"><div class="t">${esc(title)}<div class="sub" style="font-weight:400">${esc(sub)}</div></div>${isDir && MS.sel !== 'all' ? '<button class="btn sm" id="msDelChat" title="Удалить всю переписку">Удалить переписку</button>' : ''}</div>
       <div class="ms-msgs" id="msMsgs"><p class="sub">Загрузка…</p></div>
       ${pair ? '' : `<div class="ms-form"><div class="ms-chips" id="msChips"></div>
         <div class="ms-rec" id="msRecBar" hidden><span class="ms-recdot"></span><b id="msRecT">0:00</b><span class="sub">Идёт запись голосового…</span>
@@ -938,6 +938,16 @@ async function msChat(first) {
         <textarea id="msText" maxlength="5000" placeholder="Напиши сообщение…"></textarea>
         ${msCanVoice() ? '<button class="btn ic ms-ic" id="msMic" title="Записать голосовое сообщение" aria-label="Записать голосовое">' + ic('mic') + '</button>' : ''}
         <div style="display:grid;gap:4px">${isDir && MS.sel !== 'all' ? `<label class="sub" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="msImp" ${MS.imp ? 'checked' : ''}> Важное</label>` : ''}<button class="btn p" id="msSend">Отправить</button></div></div></div>`}`;
+    if ($('#msDelChat')) $('#msDelChat').onclick = run(async () => {
+      if (!confirm(pair ? 'Удалить всю переписку этих сотрудников? Она удалится у обоих вместе с фото и файлами. Вернуть нельзя.'
+        : 'Удалить всю переписку с этим сотрудником? Она удалится и у вас, и у него вместе с фото и файлами. Вернуть нельзя.')) return;
+      await api('DELETE', msURL());
+      toast('Переписка удалена');
+      MS.sel = 'all'; MS.files = []; MS.imp = false;
+      MS.list = await api('GET', '/api/chats');
+      msSide();
+      await msChat(true);
+    });
     if (!pair) {
       const send = run(async () => {
         if (MS.files.some(f => !f.id)) throw new Error('Подожди, файл ещё загружается');
