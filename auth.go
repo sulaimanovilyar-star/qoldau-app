@@ -613,6 +613,7 @@ func hDeleteUser(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	db.Exec(`UPDATE users SET deleted=1, active=0, pass='', login=login||'~'||id WHERE id=?`, id)
 	db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
+	archiveDeletedStaff() // его зарплатная карточка — в архив: пропадает у РОП и в новых месяцах зарплаты
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -720,4 +721,16 @@ func trunc(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// archiveDeletedStaff: зарплатные карточки удалённых сотрудников уходят в архив с этого месяца.
+// В зарплате этого месяца человек остаётся, если ему уже что-то начислено или выплачено; прошлые
+// месяцы не меняются. Запускается при удалении и в фоне (для тех, кого удалили до этой версии).
+func archiveDeletedStaff() int {
+	res, err := db.Exec(`UPDATE sp_staff SET archived_from=? WHERE archived_from='' AND user_id IN (SELECT id FROM users WHERE deleted=1)`, todayS()[:7])
+	if err != nil {
+		return 0
+	}
+	n, _ := res.RowsAffected()
+	return int(n)
 }

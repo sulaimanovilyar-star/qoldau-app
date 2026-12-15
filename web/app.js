@@ -2041,7 +2041,9 @@ function dealDialog(id, after) {
           <div class="grid2"><label class="f">ФИО клиента<input name="client" required value="${esc(d.client)}"></label><label class="f">Телефон<input name="phone" value="${esc(d.phone)}"></label></div>
           <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${esc(d.date)}"></label><label class="f">№ договора<input name="contract_no" value="${esc(d.contract_no)}"></label></div>
           <div class="grid2"><label class="f">Программа<input name="program" list="progL2" value="${esc(d.program)}"></label><label class="f">Сумма договора, ₸<input type="number" name="amount" min="0" step="1" value="${d.amount}"></label></div>
-          <div class="grid2"><label class="f">Менеджер продаж<input name="manager" value="${esc(d.manager)}"></label>
+          <div class="grid2"><label class="f">Продажник (ему идёт бонус)<select name="staff_id">
+              ${d.seller_id ? '' : `<option value="">${d.manager ? `«${esc(d.manager)}» не найден` : '— не выбран —'}</option>`}
+              ${(d.sellers || []).map(s => `<option value="${s.id}" ${s.id === d.seller_id ? 'selected' : ''}>${esc(s.name)}${s.archived ? ' (в архиве)' : ''}</option>`).join('')}</select></label>
             ${d.refund ? `<label class="f">Что с договором после возврата<select name="res"><option value="">Расторгнут</option><option value="partial_active" ${d.refund_resolution === 'partial_active' ? 'selected' : ''}>Частичный возврат, договор действует</option></select></label>` : ''}</div>
           <label class="row sub" style="gap:6px"><input type="checkbox" name="nc" ${d.no_commission ? 'checked' : ''}> Без комиссии</label>
           <label class="f">Заметка<textarea name="note" rows="2">${esc(d.note)}</textarea></label>
@@ -2063,7 +2065,8 @@ function dealDialog(id, after) {
         <div class="row"><button class="btn" data-close>Закрыть</button></div>`;
       $('#dlF', el).onsubmit = run(async e => {
         e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-        const body = { client: f.client, phone: f.phone, contract_no: f.contract_no, program: f.program, amount: +f.amount || 0, manager: f.manager, note: f.note, no_commission: !!f.nc };
+        const body = { client: f.client, phone: f.phone, contract_no: f.contract_no, program: f.program, amount: +f.amount || 0, note: f.note, no_commission: !!f.nc };
+        if (f.staff_id && +f.staff_id !== d.seller_id) body.staff_id = +f.staff_id;
         if (f.date) body.date = f.date;
         if ('res' in f) body.refund_resolution = f.res;
         await api('PATCH', '/api/deals/' + id, body); toast('Сохранено'); refresh();

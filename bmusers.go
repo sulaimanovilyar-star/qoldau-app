@@ -227,7 +227,7 @@ func hBmUsersApply(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Выбери, кому создать учётку")
 		return
 	}
-	created, linked, failed := []bmCreated{}, []string{}, []bmFailed{}
+	created, linked, archived, failed := []bmCreated{}, []string{}, []string{}, []bmFailed{}
 	for _, it := range in.Items {
 		var name string
 		var ext string
@@ -247,6 +247,10 @@ func hBmUsersApply(w http.ResponseWriter, r *http.Request, u *User) {
 			} else {
 				linked = append(linked, name)
 			}
+		case "archive":
+			// человека больше нет: карточка уходит в архив с этого месяца (история и выплаченное остаются)
+			db.Exec(`UPDATE sp_staff SET archived_from=? WHERE id=? AND user_id IS NULL AND archived_from=''`, todayS()[:7], it.StaffID)
+			archived = append(archived, name)
 		case "create":
 			c, m := createBmUser(it, name, u)
 			if m != "" {
@@ -258,7 +262,10 @@ func hBmUsersApply(w http.ResponseWriter, r *http.Request, u *User) {
 			failed = append(failed, bmFailed{name, "непонятно, что сделать"})
 		}
 	}
-	writeJSON(w, map[string]any{"created": created, "linked": linked, "failed": failed})
+	if len(archived) > 0 {
+		auditDetail(r, "в архив: "+strings.Join(archived, ", "))
+	}
+	writeJSON(w, map[string]any{"created": created, "linked": linked, "archived": archived, "failed": failed})
 }
 
 func createBmUser(it bmUserIn, name string, me *User) (bmCreated, string) {

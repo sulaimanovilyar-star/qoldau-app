@@ -355,7 +355,35 @@ func hDeal(w http.ResponseWriter, r *http.Request, u *User) {
 	if d == nil {
 		return
 	}
-	writeJSON(w, viewOf(d, studentNames(), todayS()))
+	card := dealCard{DealView: viewOf(d, studentNames(), todayS()), Sellers: []dealSeller{}}
+	if sw, err := loadSpWorld(); err == nil {
+		if sd := sw.dealByID[d.ID]; sd != nil {
+			card.SellerID = sd.Seller
+		}
+		month := todayS()[:7]
+		for _, s := range sw.staff {
+			old := s.ArchivedFrom != "" && s.ArchivedFrom <= month
+			if s.Kind == "teacher" || old && s.ID != card.SellerID {
+				continue
+			}
+			card.Sellers = append(card.Sellers, dealSeller{ID: s.ID, Name: s.Name, Archived: old})
+		}
+		sort.Slice(card.Sellers, func(i, j int) bool { return card.Sellers[i].Name < card.Sellers[j].Name })
+	}
+	writeJSON(w, card)
+}
+
+// dealCard — сделка для окна директора: плюс продажник (кому бонус) и кого можно выбрать.
+type dealCard struct {
+	*DealView
+	SellerID int64        `json:"seller_id"`
+	Sellers  []dealSeller `json:"sellers"`
+}
+
+type dealSeller struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Archived bool   `json:"archived,omitempty"`
 }
 
 type dealIn struct {
@@ -374,6 +402,7 @@ type dealIn struct {
 	NewStudent   bool    `json:"new_student"`
 	FirstPay     *int64  `json:"first_payment"`
 	PayMethod    string  `json:"payment_method"`
+	StaffID      *int64  `json:"staff_id"` // продажник (карточка зарплаты); 0 — не выбран
 	full         bool    // правит директор или администратор: в ошибках можно назвать чужую сделку
 }
 
@@ -427,6 +456,19 @@ func applyDeal(tx *sql.Tx, id int64, in *dealIn) string {
 	}
 	if in.Manager != nil {
 		set("manager", clean(in.Manager, 100))
+	}
+	// «Продажник» в окне сделки (только директор): чья продажа и кому бонус; имя в сделке — как в карточке
+	if in.StaffID != nil && in.full {
+		if *in.StaffID == 0 {
+			set("staff_id", nil)
+		} else {
+			var name string
+			if tx.QueryRow(`SELECT name FROM sp_staff WHERE id=?`, *in.StaffID).Scan(&name) != nil {
+				return "Продажник не найден"
+			}
+			set("staff_id", *in.StaffID)
+			set("manager", name)
+		}
 	}
 	if in.NoCommission != nil {
 		set("no_commission", b2i(*in.NoCommission))
