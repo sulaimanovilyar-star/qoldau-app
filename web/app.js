@@ -331,6 +331,7 @@ const NAV_ICON = {
   messages: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
   feed: 'M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16M5 19h.01',
   wa: 'M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.5A8.5 8.5 0 1 1 21 11.5z',
+  wx: 'M9.5 4C5.4 4 2 6.8 2 10.2c0 1.9 1.1 3.6 2.8 4.8L4.2 17.5l2.9-1.5c.8.2 1.6.3 2.4.3M15.8 9.5c3.4 0 6.2 2.3 6.2 5.2 0 1.6-.9 3-2.2 4l.5 2-2.4-1.2c-.7.2-1.4.3-2.1.3-3.4 0-6.2-2.3-6.2-5.1s2.8-5.2 6.2-5.2zM7 8.8h.01M11.5 8.8h.01M13.8 13.8h.01M17.8 13.8h.01',
   gpt: 'M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   web: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9s1.1-6.4 3.6-9z',
 };
@@ -636,9 +637,9 @@ function changeLogin() {
 // Сами страницы показывает программа (webpane_windows.go) поверх места #webpane. Здесь решаем, когда
 // их показать: открыт раздел WhatsApp или «Браузер» и сверху нет окна, меню или «Ты отошёл».
 // У каждого сотрудника свой вход в WhatsApp и Google; сайты для сотрудников задаёт директор в настройках.
-const WEBV = { wa: 'WhatsApp', gpt: 'ChatGPT', web: 'Браузер' };
+const WEBV = { wa: 'WhatsApp', wx: 'WeChat', gpt: 'ChatGPT', web: 'Браузер' };
 const hasWeb = () => typeof window.qoldauWeb === 'function';
-const webState = { wa: {}, gpt: {}, web: {} };
+const webState = { wa: {}, wx: {}, gpt: {}, web: {} };
 let webLast = '', webRaf = 0;
 function webCall(o) { if (hasWeb()) window.qoldauWeb(o).catch(() => { }); }
 
@@ -648,7 +649,7 @@ function webProfile(start) {
   webLast = '';
   const wtUser = S.me && !S.me.as_by ? S.me.id : 0;
   if (WT.user !== wtUser) { WT.user = wtUser; WT.loaded = false; WT.tabs = []; WT.cur = 'web'; } // вкладки браузера у каждого сотрудника свои
-  if (!S.me || S.me.as_by) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; return; } // под учёткой сотрудника его WhatsApp не открываем
+  if (!S.me || S.me.as_by) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; S.badges.wx = 0; return; } // под учёткой сотрудника его WhatsApp не открываем
   webCall({ op: 'profile', profile: 'u' + S.me.id, free: fullRole(S.me.role), allow: (S.meta.web && S.meta.web.allow) || [], tabs: wtOK(), gpt_one: gptOne() });
   if (gptOne() && S.gptFor !== S.me.id) { S.gptFor = S.me.id; S.gptChat = undefined; api('GET', '/api/me/gpt-chat').then(r => { S.gptChat = r.url || ''; if (webState.gpt.url) gptGuard(webState.gpt); }).catch(() => { S.gptFor = 0; }); }
   if (start) setTimeout(() => S.me && webCall({ op: 'start', pane: 'wa' }), 2000);
@@ -684,10 +685,10 @@ window.qoldauWebEvent = ev => {
   if (ev.open) { if (S.view !== ev.open) { S.view = ev.open; render(); } return; }
   const st = webState[ev.pane] = Object.assign(webState[ev.pane] || {}, ev);
   if (ev.pane === 'gpt' && ev.url) gptGuard(ev);
-  if (ev.pane === 'wa' && ev.unread != null) {
-    const before = S.badges.wa || 0;
-    setBadge('wa', ev.unread);
-    if (ev.unread > before && S.view !== 'wa') toast(`WhatsApp: ${ev.unread} ${plural(ev.unread, 'новое сообщение', 'новых сообщения', 'новых сообщений')}`);
+  if ((ev.pane === 'wa' || ev.pane === 'wx') && ev.unread != null) { // новые сообщения WhatsApp и WeChat
+    const before = S.badges[ev.pane] || 0;
+    setBadge(ev.pane, ev.unread);
+    if (ev.unread > before && S.view !== ev.pane) toast(`${WEBV[ev.pane]}: ${ev.unread} ${plural(ev.unread, 'новое сообщение', 'новых сообщения', 'новых сообщений')}`);
   }
   if (ev.blocked) toast(`Сайт ${ev.blocked} закрыт директором. Если он нужен для работы, попроси директора добавить его в настройках.`, true);
   const isTab = /^web(-\d+)?$/.test(ev.pane || '');
@@ -751,6 +752,15 @@ function viewWA() {
   $('#main').innerHTML = `<div id="webpane" class="webpane"><p><b>Открываю WhatsApp…</b></p>
     <p class="sub">В первый раз WhatsApp покажет QR-код. На телефоне открой WhatsApp → «Настройки» → «Связанные устройства» → «Привязка устройства» и наведи камеру на код.</p></div>`;
   webLast = ''; webSoon(); webWait('wa');
+}
+
+// WeChat — как WhatsApp: веб-версия WeChat в своей вкладке окна, вход по QR-коду с телефона.
+// Ссылки из чатов открываются во встроенном браузере (webrules.go wxOwn).
+function viewWX() {
+  $('#main').innerHTML = `<div id="webpane" class="webpane"><p><b>Открываю WeChat…</b></p>
+    <p class="sub">В первый раз WeChat покажет QR-код. На телефоне открой WeChat → «+» справа вверху → «Сканировать» и наведи камеру на код, потом подтверди вход на телефоне.</p>
+    <p class="sub">Если WeChat напишет, что этот аккаунт не может входить в веб-версию, — это ограничение самого WeChat, не программы.</p></div>`;
+  webLast = ''; webSoon(); webWait('wx');
 }
 
 // ChatGPT. Директор подключает всем один общий аккаунт. У сотрудника один свой чат: первый начатый чат
@@ -2969,7 +2979,7 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { profile: viewProfile, mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, gpt: viewGPT, web: viewWeb,
+const VIEWS = { profile: viewProfile, mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();

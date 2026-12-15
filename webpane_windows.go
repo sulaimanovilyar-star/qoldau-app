@@ -434,6 +434,10 @@ func (h *webHost) setup(p *webPane) {
 			// ссылка из чата: открываем в браузере, WhatsApp остаётся на месте
 			args.call(navArgsPutCancel, 1)
 			h.openInBrowser(u)
+		case p.name == "wx" && !wxOwn(u):
+			// ссылка из чата WeChat: открываем в браузере, WeChat остаётся на месте
+			args.call(navArgsPutCancel, 1)
+			h.openInBrowser(u)
 		case p.name == "gpt" && !gptOwn(u):
 			// ссылка из ответа ChatGPT: открываем в браузере (там действуют правила директора)
 			args.call(navArgsPutCancel, 1)
@@ -453,7 +457,7 @@ func (h *webHost) setup(p *webPane) {
 			popup = f.flag(featHasSize) // маленькое окно входа (например «Войти через Google») — пусть откроется само
 			f.release()
 		}
-		if popup && (webAllowed(u, h.free, h.allow) || p.name == "gpt" && gptOwn(u)) {
+		if popup && (webAllowed(u, h.free, h.allow) || p.name == "gpt" && gptOwn(u) || p.name == "wx" && wxOwn(u)) {
 			return
 		}
 		args.call(newWinPutHandled, 1) // новые окна и вкладки — в наш браузер
@@ -546,6 +550,9 @@ func (h *webHost) closeAll() {
 
 var waUnreadRe = regexp.MustCompile(`^\((\d+)\)`)
 
+// wxUnreadRe: WeChat пишет число новых сообщений в заголовке в скобках, например «Weixin (3)».
+var wxUnreadRe = regexp.MustCompile(`\((\d+)\)`)
+
 // emit сообщает странице Qoldau, что в панели: адрес, заголовок, можно ли назад, новые сообщения WhatsApp.
 func (h *webHost) emit(p *webPane, extra map[string]any) {
 	ev := map[string]any{"pane": p.name}
@@ -553,9 +560,13 @@ func (h *webHost) emit(p *webPane, extra map[string]any) {
 		title := p.wv.str(wvGetDocumentTitle)
 		ev["url"], ev["title"] = p.wv.str(wvGetSource), title
 		ev["back"], ev["fwd"] = p.wv.flag(wvGetCanGoBack), p.wv.flag(wvGetCanGoForward)
-		if p.name == "wa" {
+		if p.name == "wa" || p.name == "wx" {
+			re := waUnreadRe
+			if p.name == "wx" {
+				re = wxUnreadRe
+			}
 			n := 0
-			if m := waUnreadRe.FindStringSubmatch(title); m != nil {
+			if m := re.FindStringSubmatch(title); m != nil {
 				n, _ = strconv.Atoi(m[1])
 			}
 			ev["unread"] = n

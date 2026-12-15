@@ -619,6 +619,9 @@ const I18N_SRC = `
 видит всех|бәрін көреді|sees all|可查看全部
 Можно только смотреть. Менять можно своих студентов — в «Мои студенты».|Тек қарауға болады. Өз студенттеріңді «Менің студенттерім» бөлімінде өзгертесің.|View only. You can change your own students in “My students”.|仅可查看。自己的学生可在“我的学生”中修改。
 Видит всех студентов (только смотреть: карточки и документы; менять может только своих)|Барлық студенттерді көреді (тек қарау: карточкалар мен құжаттар; тек өз студенттерін өзгерте алады)|Sees all students (view only: cards and documents; can change only their own)|可查看全部学生（仅查看：卡片和文件；只能修改自己的学生）
+Открываю WeChat…|WeChat ашылып жатыр…|Opening WeChat…|正在打开微信…
+В первый раз WeChat покажет QR-код. На телефоне открой WeChat → «+» справа вверху → «Сканировать» и наведи камеру на код, потом подтверди вход на телефоне.|Алғаш рет WeChat QR-кодты көрсетеді. Телефонда WeChat ашып → оң жақ жоғарыдағы «+» → «Сканерлеу» басып, камераны кодқа бағытта, содан кейін кіруді телефонда раста.|The first time, WeChat shows a QR code. On your phone open WeChat → “+” at the top right → “Scan” and point the camera at the code, then confirm the sign-in on your phone.|第一次会显示二维码。在手机上打开微信 → 右上角“+” → “扫一扫”，对准二维码，然后在手机上确认登录。
+Если WeChat напишет, что этот аккаунт не может входить в веб-версию, — это ограничение самого WeChat, не программы.|Егер WeChat бұл аккаунт веб-нұсқаға кіре алмайды деп жазса — бұл бағдарламаның емес, WeChat-тың өз шектеуі.|If WeChat says this account can't sign in to the web version, that is WeChat's own restriction, not the program's.|如果微信提示此账号不能登录网页版，这是微信自身的限制，不是程序的问题。
 Как в Windows|Windows сияқты|Like Windows|跟随系统
 `;
 const I18N = new Map(), I18N_NUM = new Map();

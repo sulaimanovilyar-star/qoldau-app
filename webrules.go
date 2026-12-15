@@ -24,6 +24,22 @@ func waOwn(raw string) bool {
 	return hostIn(siteHost(raw), waSites) || l == "about:blank" || strings.HasPrefix(l, "blob:https://web.whatsapp.com/")
 }
 
+// wxSites: что открывается прямо во вкладке WeChat: веб-версия WeChat, вход по QR-коду, фото и файлы
+// из чатов. Остальные ссылки из чатов идут в браузер.
+var wxSites = []string{"wechat.com", "weixin.qq.com", "wx.qq.com", "wx2.qq.com", "wx8.qq.com", "qpic.cn", "qlogo.cn"}
+
+// wxOwn: адрес самого WeChat (остальное из вкладки WeChat открывается в браузере).
+func wxOwn(raw string) bool {
+	l := strings.ToLower(raw)
+	if l == "about:blank" {
+		return true
+	}
+	if strings.HasPrefix(l, "blob:") {
+		return hostIn(siteHost(raw[5:]), wxSites) // фото, которые показывает сам WeChat
+	}
+	return hostIn(siteHost(raw), wxSites)
+}
+
 // gptSites: что открывается прямо во вкладке ChatGPT: сам ChatGPT и страницы входа в аккаунт
 // (Google, Microsoft, Apple). Остальные ссылки из ответов ChatGPT идут во встроенный браузер.
 var gptSites = []string{"chatgpt.com", "openai.com", "oaistatic.com", "oaiusercontent.com", "accounts.google.com", "login.live.com", "login.microsoftonline.com", "appleid.apple.com"}
@@ -85,7 +101,7 @@ func webAddress(s string) string {
 	return "https://www.google.com/search?q=" + url.QueryEscape(s)
 }
 
-var webHome = map[string]string{"wa": "https://web.whatsapp.com/", "gpt": "https://chatgpt.com/", "web": "https://www.google.com/"}
+var webHome = map[string]string{"wa": "https://web.whatsapp.com/", "wx": "https://web.wechat.com/", "gpt": "https://chatgpt.com/", "web": "https://www.google.com/"}
 
 // normSites: «сайты по одному в строке» (можно через запятую, с http:// и www.) → список имён сайтов.
 // bad — то, что на сайт не похоже (например, написано кириллицей).

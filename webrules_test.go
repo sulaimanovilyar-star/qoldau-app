@@ -57,6 +57,29 @@ func TestWaOwn(t *testing.T) {
 	}
 }
 
+func TestWxOwn(t *testing.T) {
+	for u, want := range map[string]bool{
+		"https://web.wechat.com/":                 true,
+		"https://wx2.qq.com/?lang=ru":             true,
+		"https://login.weixin.qq.com/qrcode/abc":  true,
+		"https://mmbiz.qpic.cn/x.jpg":             true,
+		"blob:https://wx2.qq.com/abc":             true,
+		"about:blank":                             true,
+		"https://www.qq.com/":                     false,
+		"https://cucas.cn/":                       false,
+		"https://web.wechat.com.evil.com/":        false,
+		"blob:https://evil.com/abc":               false,
+		"https://www.google.com/url?q=wechat.com": false,
+	} {
+		if wxOwn(u) != want {
+			t.Errorf("%s: ждали %v", u, want)
+		}
+	}
+	if webHomeOK := webHome["wx"]; !wxOwn(webHomeOK) {
+		t.Errorf("стартовая страница WeChat %q не открывается во вкладке WeChat", webHomeOK)
+	}
+}
+
 func TestGptOwn(t *testing.T) {
 	for u, want := range map[string]bool{
 		"https://chatgpt.com/":                      true,
