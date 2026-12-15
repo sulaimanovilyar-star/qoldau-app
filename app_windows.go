@@ -211,6 +211,14 @@ func openWindow(find func() string, kiosk bool) bool {
 		w.Dispatch(func() { w.SetTitle(t) })
 	})
 	w.Bind("qoldauFind", func() string { return find() })
+	// кнопка «Ошибка»: снимок этого окна (bugreport.js)
+	w.Bind("qoldauShot", func() string {
+		s, err := captureWindowPNG(hwnd)
+		if err != nil {
+			return ""
+		}
+		return s
+	})
 	newWebHost(w, hwnd) // WhatsApp и браузер внутри окна (webpane_windows.go)
 	if kiosk {
 		w.Bind("qoldauPower", func(a string) { kioskPower(a) })

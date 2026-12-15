@@ -459,6 +459,7 @@ func routes() http.Handler {
 	d("GET /api/chats/pair", hChatPair)
 	a("DELETE /api/messages/{id}", hDeleteMsg)
 	a("POST /api/attachments", hUploadAttachment)
+	a("POST /api/bugreport", hBugReport) // кнопка «Ошибка»: отчёт со снимком экрана — админу
 	a("GET /api/attachments/{id}", hAttachment)
 	d("POST /api/comms/import", hCommsImport)
 	// зарплата и бонусы продажников (salespay_api.go): директор — всё, продажник — только своё

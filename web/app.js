@@ -294,11 +294,13 @@ function render() {
     <div class="mainw">${as ? `<div class="asbar"><span>Ты в учётке сотрудника <b>${esc(S.me.name)}</b>. Сотруднику пришло сообщение, что ты зашёл. Всё, что ты здесь делаешь, пишется в журнал от твоего имени.</span><button class="btn sm" id="asBack">Вернуться к себе</button></div>` : ''}
     <header class="top"><div class="crumb">${esc(title)}</div>
     <div class="who">${isDir ? '' : `<button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить работу</button>`}`}
+      ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам">🐞 Ошибка</button>'}
       <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn"><span class="av">${esc(initials(S.me.name))}</span>${esc(S.me.name)} ▾</button></span></div></header>
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindThemeButton();
+  if ($('#bugBtn')) $('#bugBtn').onclick = run(bugReportDialog);
   drawLive();
   const back = run(async () => { const r = await api('POST', '/api/login-as/back'); S.me = null; S.view = r.back ? 'users' : ''; boot(); });
   $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ['Сменить пароль', changePassword], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);

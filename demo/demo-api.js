@@ -893,6 +893,7 @@
     return { tasks: tkCounts(), msg_unread: msDmUnread() + msAllUnread(), dm_unread: msDmUnread(), chat_unread: msAllUnread(), feed_new: 0, tl: 0, ml: 0, fp: 0, fc: 0, task_events: [], msg_events: [], feed_events: [] };
   });
   route('POST', '/api/attachments', () => fail(400, 'В демо файлы не загружаются'));
+  route('POST', '/api/bugreport', () => fail(400, 'В демо отчёт об ошибке не отправляется: в программе он придёт администратору в «Сообщения»'));
   route('GET', '/api/attachments/{id}', () => fail(404, 'В демо файлы не открываются'));
   route('POST', '/api/comms/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
   // ---------- зарплата продаж: в демо пустой раздел (настоящие деньги — только на сервере, salespay.go) ----------
