@@ -43,7 +43,8 @@ func hLoginAs(w http.ResponseWriter, r *http.Request, u *User) {
 		who = "Администратор"
 	}
 	body := fmt.Sprintf("%s зашёл в твою учётку Qoldau в %s, чтобы посмотреть или помочь с работой. Это записано в журнал.", who, now().Format("15:04"))
-	db.Exec(`INSERT INTO messages(room,sender_id,recipient_id,body,important,created_at) VALUES('dm',?,?,?,0,?)`, u.ID, t.ID, body, nowS())
+	// sys=1: сотрудник его видит, а у директора этот человек не появляется в списке переписок
+	db.Exec(`INSERT INTO messages(room,sender_id,recipient_id,body,important,created_at,sys) VALUES('dm',?,?,?,0,?,1)`, u.ID, t.ID, body, nowS())
 	writeJSON(w, map[string]any{"ok": true, "name": t.Name})
 }
 

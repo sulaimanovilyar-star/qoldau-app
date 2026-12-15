@@ -179,7 +179,7 @@ func hChats(w http.ResponseWriter, r *http.Request, u *User) {
 	// последнее сообщение и непрочитанные по каждому собеседнику
 	rows, err = db.Query(`SELECT CASE WHEN sender_id=? THEN recipient_id ELSE sender_id END AS peer, MAX(id),
 		COALESCE(SUM(recipient_id=? AND read_at='' AND deleted_at=''),0)
-		FROM messages WHERE room='dm' AND (sender_id=? OR recipient_id=?) GROUP BY peer`, u.ID, u.ID, u.ID, u.ID)
+		FROM messages WHERE room='dm' AND (sender_id=? OR recipient_id=?) AND NOT (sys=1 AND sender_id=?) GROUP BY peer`, u.ID, u.ID, u.ID, u.ID, u.ID)
 	if err == nil {
 		type last struct {
 			peer, id int64
@@ -235,7 +235,7 @@ func pairKey(id sql.NullInt64, name string) string {
 func chatPairs(u *User, lb map[int64]string) []*chatPair {
 	out := []*chatPair{}
 	rows, err := db.Query(`SELECT sender_id,sender_name,recipient_id,recipient_name,COUNT(*),MAX(created_at) FROM messages
-		WHERE room='dm' AND IFNULL(sender_id,0)<>? AND IFNULL(recipient_id,0)<>? GROUP BY sender_id,sender_name,recipient_id,recipient_name`, u.ID, u.ID)
+		WHERE room='dm' AND sys=0 AND IFNULL(sender_id,0)<>? AND IFNULL(recipient_id,0)<>? GROUP BY sender_id,sender_name,recipient_id,recipient_name`, u.ID, u.ID)
 	if err != nil {
 		return out
 	}
@@ -324,7 +324,8 @@ func hChatDM(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Это ты")
 		return
 	}
-	l, more, err := msgPageOf(u, r, `room='dm' AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?))`, u.ID, peer, peer, u.ID)
+	// своё служебное «зашёл в твою учётку» отправитель не видит: он сам ничего не писал
+	l, more, err := msgPageOf(u, r, `room='dm' AND NOT (sys=1 AND sender_id=?) AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?))`, u.ID, u.ID, peer, peer, u.ID)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -344,7 +345,7 @@ func hChatPair(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неверная переписка")
 		return
 	}
-	l, more, err := msgPageOf(u, r, `room='dm' AND ((`+ca+` AND `+cb+`) OR (`+ca2+` AND `+cb2+`))`, va, vb, va2, vb2)
+	l, more, err := msgPageOf(u, r, `room='dm' AND sys=0 AND ((`+ca+` AND `+cb+`) OR (`+ca2+` AND `+cb2+`))`, va, vb, va2, vb2)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return

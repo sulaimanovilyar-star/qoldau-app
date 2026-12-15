@@ -95,6 +95,8 @@ span.fe-ava{cursor:default}
 .ms{display:grid;grid-template-columns:300px minmax(0,1fr);height:calc(100vh - 150px);min-height:440px;border:1px solid var(--line);border-radius:var(--r);background:var(--win);overflow:hidden}
 .ms-side{border-right:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column}
 .ms-side .srch{padding:8px;border-bottom:1px solid var(--line)}
+.ms-srch{display:flex;gap:6px;align-items:center}.ms-srch input{flex:1;min-width:0}.ms-srch .btn{white-space:nowrap}
+.ms-newl{max-height:55vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px}.ms-newl .ms-it:last-child{border-bottom:0}
 .ms-sec{padding:10px 12px 4px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 .ms-it{all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:center;width:100%;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 .ms-it:hover{background:var(--pan)}
@@ -842,10 +844,11 @@ async function viewMessages() {
   const isDir = tkIsDir();
   $('#main').innerHTML = `<div class="bar"><div><h1>Сообщения</h1><p class="sub">${isDir ? ' Ты видишь и переписку сотрудников (только читаешь, это пишется в журнал).' : ''}</p></div>
     <button class="btn sm" id="msMute">${tkMuted() ? ic('belloff') + ' Звук выключен' : ic('bell') + ' Звук включён'}</button></div>
-    <div class="ms"><div class="ms-side"><div class="srch"><input type="search" id="msQ" placeholder="Найти сотрудника" value="${esc(MS.q)}"></div><div id="msSide"></div></div>
+    <div class="ms"><div class="ms-side"><div class="srch ms-srch"><input type="search" id="msQ" placeholder="Найти сотрудника" value="${esc(MS.q)}"><button class="btn p sm" id="msNew" title="Начать переписку с сотрудником">${ic('edit')} Написать</button></div><div id="msSide"></div></div>
       <div class="ms-main" id="msMain"></div></div>`;
   $('#msMute').onclick = () => { try { localStorage.setItem('qoldau-mute', tkMuted() ? '0' : '1'); } catch (e) { } $('#msMute').innerHTML = tkMuted() ? ic('belloff') + ' Звук выключен' : ic('bell') + ' Звук включён'; };
   $('#msQ').oninput = e => { MS.q = e.target.value; msSide(); };
+  $('#msNew').onclick = msNew;
   msSide();
   await msChat(true);
 }
@@ -853,12 +856,18 @@ async function viewMessages() {
 function msSide() {
   const L = MS.list, el = $('#msSide'); if (!el || !L) return;
   const q = MS.q.trim().toLowerCase();
-  const cs = L.contacts.filter(c => !q || (c.label + ' ' + (c.name || '')).toLowerCase().includes(q))
+  const hit = c => !q || (c.label + ' ' + (c.name || '')).toLowerCase().includes(q);
+  // в списке только те, с кем есть переписка (и кого сейчас открыли); остальным — кнопка «Написать» или поиск
+  const talk = c => !!(c.last_at || c.unread || c.id === MS.sel);
+  const others = q ? L.contacts.filter(c => !talk(c) && hit(c)) : [];
+  const cs = L.contacts.filter(c => talk(c) && hit(c))
     .sort((a, b) => (b.unread > 0) - (a.unread > 0) || (b.last_at || '').localeCompare(a.last_at || '') || a.label.localeCompare(b.label, 'ru'));
   const it = (key, av, title, sub, unread) => `<button class="ms-it ${String(MS.sel) === String(key) ? 'on' : ''}" data-sel="${esc(key)}"><span class="av"${/^\d+$/.test(String(key)) ? ` data-uid="${key}"` : ''}>${av}</span><span class="t"><b class="${unread ? 'u' : ''}">${title}</b><span>${sub || '&nbsp;'}</span></span>${unread ? `<span class="cnt">${unread}</span>` : ''}</button>`;
   el.innerHTML = it('all', ic('comment'), 'Общий чат', esc(L.all.last_text || 'Пишут все сотрудники'), L.all.unread)
-    + `<div class="ms-sec">Сотрудники</div>`
-    + (cs.map(c => it(c.id, esc(initials(c.label)), esc(c.label) + (c.name && c.label.indexOf(c.name) < 0 ? ` <span class="sub">${esc(c.name)}</span>` : ''), esc(c.last_text), c.unread)).join('') || '<p class="sub" style="padding:8px 12px">Никого не найдено</p>')
+    + `<div class="ms-sec">Переписки</div>`
+    + (cs.map(c => it(c.id, esc(initials(c.label)), msWho(c), esc(c.last_text), c.unread)).join('')
+      || `<p class="sub" style="padding:8px 12px">${q ? (others.length ? 'Переписки нет' : 'Никого не найдено') : 'Пока ни с кем не переписывались. Нажмите «Написать».'}</p>`)
+    + (others.length ? `<div class="ms-sec">Написать новому</div>` + others.map(c => it(c.id, esc(initials(c.label)), msWho(c), 'Ещё не переписывались', 0)).join('') : '')
     + (L.pairs && L.pairs.length ? `<div class="ms-sec">Переписки сотрудников</div>` + L.pairs.map(p => it('pair:' + p.a + '|' + p.b, ic('eye'), esc(p.a_label) + ' ↔ ' + esc(p.b_label), `${p.count} ${plural(p.count, 'сообщение', 'сообщения', 'сообщений')} · ${tkAgo(p.last_at)}`, 0)).join('') : '');
   $$('[data-sel]', el).forEach(b => b.onclick = run(async () => {
     const v = b.dataset.sel;
@@ -866,6 +875,34 @@ function msSide() {
     msSide();
     await msChat(true);
   }));
+}
+
+const msWho = c => esc(c.label) + (c.name && c.label.indexOf(c.name) < 0 ? ` <span class="sub">${esc(c.name)}</span>` : '');
+
+// «Написать»: выбрать любого сотрудника и открыть переписку с ним
+function msNew() {
+  const L = MS.list; if (!L) return;
+  modal(`<h2>Написать</h2><p class="sub">Кому написать?</p>
+    <input type="search" id="msNewQ" placeholder="Найти сотрудника" style="width:100%;margin:6px 0 10px">
+    <div class="ms-newl" id="msNewL"></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    const draw = () => {
+      const q = $('#msNewQ', el).value.trim().toLowerCase();
+      const cs = L.contacts.filter(c => !q || (c.label + ' ' + (c.name || '')).toLowerCase().includes(q));
+      $('#msNewL', el).innerHTML = cs.map(c => `<button class="ms-it" data-to="${c.id}"><span class="av" data-uid="${c.id}">${esc(initials(c.label))}</span><span class="t"><b>${msWho(c)}</b><span>${c.last_at ? esc(c.last_text) : 'Ещё не переписывались'}</span></span></button>`).join('')
+        || '<p class="sub" style="padding:10px 12px">Никого не найдено</p>';
+      $$('[data-to]', el).forEach(b => b.onclick = run(async () => {
+        close();
+        MS.sel = +b.dataset.to; MS.files = []; MS.imp = false; MS.q = '';
+        if ($('#msQ')) $('#msQ').value = '';
+        msSide();
+        await msChat(true);
+      }));
+    };
+    $('#msNewQ', el).oninput = draw;
+    draw();
+    $('#msNewQ', el).focus();
+  });
 }
 
 function msURL(before) {

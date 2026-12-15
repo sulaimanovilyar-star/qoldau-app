@@ -611,6 +611,7 @@ var postSchema = []string{
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
 var addColumns = [][3]string{
+	{"messages", "sys", "INTEGER NOT NULL DEFAULT 0"},   // служебное: «зашёл в твою учётку» — у отправителя не считается перепиской (messages.go)
 	{"expenses", "account", "TEXT NOT NULL DEFAULT ''"}, // откуда заплатили: cash, kaspi, bank или пусто (finance.go)
 	{"users", "email", "TEXT NOT NULL DEFAULT ''"},      // «Мой профиль» (profile.go): почта и телефон видят сам и директор
 	{"users", "phone", "TEXT NOT NULL DEFAULT ''"},
@@ -692,6 +693,8 @@ func migrate() error {
 			return err
 		}
 	}
+	// уведомления «зашёл в твою учётку», записанные до 1.19.2 как обычные сообщения, — служебные
+	db.Exec(`UPDATE messages SET sys=1 WHERE sys=0 AND room='dm' AND body LIKE '% зашёл в твою учётку Qoldau в %, чтобы посмотреть или помочь с работой. Это записано в журнал.'`)
 	var n int
 	db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n)
 	if n == 0 {
