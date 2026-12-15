@@ -240,7 +240,6 @@ function nySync() {
     for (const [k, v] of [['tree', NY_TREE], ['hat', NY_HAT], ['cap', NY_CAP], ['wire', NY_WIRE], ['glow', NY_GLOW], ['drift', NY_DRIFT], ['flk-l', nyFlakes('rgba(70,120,190,.16)')], ['flk-d', nyFlakes('rgba(255,255,255,.07)')]]) root.style.setProperty('--ny-' + k, nyUrl(v));
     nySnow.start();
   } else nySnow.stop();
-  if (typeof applyFest === 'function') applyFest(); // 16 Желтоқсан не показываем поверх Нового года
 }
 function setNyMode(m) {
   if (S.meta) S.meta.ny = m;

@@ -111,8 +111,7 @@ function bindThemeButton() {
   const b = $('#themeBtn');
   if (b) b.onclick = () => {
     const cur = getTheme();
-    const fest = festDay() && !(typeof nyOn === 'function' && nyOn()) ? [[(festOn() ? '✓ ' : '') + 'Праздничное: 16 Желтоқсан', () => setFestOff(festOn())]] : []; // fest.js
-    menu(b, [...THEMES.map(([k, t]) => [(k === cur ? '✓ ' : '') + t, () => setTheme(k)]), ...fest]);
+    menu(b, [...THEMES.map(([k, t]) => [(k === cur ? '✓ ' : '') + t, () => setTheme(k)])]);
   };
 }
 applyTheme(getTheme());
@@ -144,7 +143,7 @@ function renderLogin(msg) {
   S.me = null; webProfile(); // вышел — его WhatsApp и браузер закрываются
   document.body.classList.remove('webv');
   $('#app').innerHTML = `<div class="login"><form id="lf">
-    <img class="login-logo" src="${LOGO}" alt="Qoldau Study">${typeof festLogin === "function" ? festLogin() : ""}${typeof nyLogin === "function" ? nyLogin() : ""}<div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
+    <img class="login-logo" src="${LOGO}" alt="Qoldau Study">${typeof nyLogin === "function" ? nyLogin() : ""}<div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
     <label class="f">Логин<input type="text" name="login" autocomplete="username" autofocus required></label>
     <label class="f">Пароль<input type="password" name="password" autocomplete="current-password" required></label>
     <div class="${/закончил|Хорошего/.test(msg || '') ? 'okmsg' : 'err'}">${esc(msg || '')}</div>
@@ -529,7 +528,7 @@ function render() {
       ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">' + ic('bug') + '<span class="lbl"> Ошибка</span></button>'}
       <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av" data-uid="${S.me.id}">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
-    ${festHero()}${typeof nyHero === 'function' ? nyHero() : ''}<div class="gtabs" id="gtabs" hidden></div>
+    ${typeof nyHero === 'function' ? nyHero() : ''}<div class="gtabs" id="gtabs" hidden></div>
     <main class="main enter" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindNavDrawer();
