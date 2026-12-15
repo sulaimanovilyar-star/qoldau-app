@@ -573,6 +573,17 @@ var schema = []string{
 		created_by INTEGER,
 		created_at TEXT NOT NULL)`,
 	`CREATE INDEX IF NOT EXISTS salary_payments_um ON salary_payments(user_id, month)`,
+	// Бухгалтерия (finance.go): остаток на счёте на начало и переводы между счетами (касса, Kaspi, банк)
+	`CREATE TABLE IF NOT EXISTS fin_moves(
+		id INTEGER PRIMARY KEY,
+		kind TEXT NOT NULL,
+		date TEXT NOT NULL,
+		from_acc TEXT NOT NULL DEFAULT '',
+		to_acc TEXT NOT NULL DEFAULT '',
+		amount INTEGER NOT NULL,
+		note TEXT NOT NULL DEFAULT '',
+		created_by INTEGER,
+		created_at TEXT NOT NULL)`,
 	// Личные настройки сотрудника, общие для всех компьютеров (вкладки браузера).
 	`CREATE TABLE IF NOT EXISTS user_prefs(
 		user_id INTEGER NOT NULL,
@@ -600,7 +611,8 @@ var postSchema = []string{
 
 // Новые колонки в старых таблицах (для тех, кто обновился с прошлой версии).
 var addColumns = [][3]string{
-	{"users", "email", "TEXT NOT NULL DEFAULT ''"}, // «Мой профиль» (profile.go): почта и телефон видят сам и директор
+	{"expenses", "account", "TEXT NOT NULL DEFAULT ''"}, // откуда заплатили: cash, kaspi, bank или пусто (finance.go)
+	{"users", "email", "TEXT NOT NULL DEFAULT ''"},      // «Мой профиль» (profile.go): почта и телефон видят сам и директор
 	{"users", "phone", "TEXT NOT NULL DEFAULT ''"},
 	{"users", "photo", "BLOB"}, // фото 256×256 JPEG, его видят все на аватарках
 	{"users", "photo_v", "INTEGER NOT NULL DEFAULT 0"},

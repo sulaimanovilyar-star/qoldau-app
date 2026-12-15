@@ -27,6 +27,7 @@ type Expense struct {
 	Vendor     string      `json:"vendor"` // получатель
 	Department string      `json:"department"`
 	Note       string      `json:"note"`
+	Account    string      `json:"account"` // откуда заплатили: cash, kaspi, bank или пусто
 	CreatedAt  string      `json:"created_at"`
 	UpdatedAt  string      `json:"updated_at"`
 	Receipts   []attachRef `json:"receipts"` // чек: фото или PDF (обязателен для нового расхода)
@@ -81,7 +82,7 @@ func expenseGroup(raw string) string {
 	return otherGroup
 }
 
-const expenseCols = `id,ext_id,date,period,category,item,amount,vendor,department,note,created_at,updated_at`
+const expenseCols = `id,ext_id,date,period,category,item,amount,vendor,department,note,account,created_at,updated_at`
 
 func loadExpenses(where string, args ...any) ([]*Expense, error) {
 	rows, err := db.Query(`SELECT `+expenseCols+` FROM expenses `+where, args...)
@@ -92,7 +93,7 @@ func loadExpenses(where string, args ...any) ([]*Expense, error) {
 	out := []*Expense{}
 	for rows.Next() {
 		e := &Expense{}
-		if err := rows.Scan(&e.ID, &e.ExtID, &e.Date, &e.Period, &e.Category, &e.Item, &e.Amount, &e.Vendor, &e.Department, &e.Note, &e.CreatedAt, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.ExtID, &e.Date, &e.Period, &e.Category, &e.Item, &e.Amount, &e.Vendor, &e.Department, &e.Note, &e.Account, &e.CreatedAt, &e.UpdatedAt); err != nil {
 			return nil, err
 		}
 		e.Group = expenseGroup(e.Category)
@@ -180,7 +181,7 @@ func hExpenses(w http.ResponseWriter, r *http.Request, u *User) {
 		month = now().Format("2006-01")
 	}
 	search := normName(q.Get("q"))
-	group, dept, noDate := q.Get("group"), q.Get("dept"), q.Get("nodate") == "1"
+	group, dept, noDate, acc := q.Get("group"), q.Get("dept"), q.Get("nodate") == "1", q.Get("acc")
 	minA, _ := strconv.ParseInt(q.Get("min"), 10, 64)
 	maxA, _ := strconv.ParseInt(q.Get("max"), 10, 64)
 
@@ -225,6 +226,9 @@ func hExpenses(w http.ResponseWriter, r *http.Request, u *User) {
 			continue
 		}
 		if minA > 0 && e.Amount < minA || maxA > 0 && e.Amount > maxA {
+			continue
+		}
+		if acc != "" && (acc == "-" && e.Account != "" || acc != "-" && e.Account != acc) {
 			continue
 		}
 		rows = append(rows, e)
@@ -285,9 +289,9 @@ func expensesCSV(w http.ResponseWriter, rows []*Expense) {
 	w.Write([]byte{0xEF, 0xBB, 0xBF}) // чтобы Excel открыл русский текст
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
-	cw.Write([]string{"Дата", "Категория", "Группа", "Что куплено", "Сумма", "Получатель", "Отдел", "Примечание"})
+	cw.Write([]string{"Дата", "Категория", "Группа", "Что куплено", "Сумма", "Получатель", "Отдел", "Откуда заплатили", "Примечание"})
 	for _, e := range rows {
-		cw.Write([]string{e.Date, csvSafe(e.Category), e.Group, csvSafe(e.Item), itoa64(e.Amount), csvSafe(e.Vendor), csvSafe(e.Department), csvSafe(e.Note)})
+		cw.Write([]string{e.Date, csvSafe(e.Category), e.Group, csvSafe(e.Item), itoa64(e.Amount), csvSafe(e.Vendor), csvSafe(e.Department), finAccName(e.Account), csvSafe(e.Note)})
 	}
 	cw.Flush()
 }
@@ -308,6 +312,7 @@ type expenseIn struct {
 	Vendor     *string `json:"vendor"`
 	Department *string `json:"department"`
 	Note       *string `json:"note"`
+	Account    *string `json:"account"`
 	Files      []int64 `json:"files"` // загруженные чеки (POST /api/attachments)
 }
 
@@ -353,6 +358,12 @@ func applyExpense(tx *sql.Tx, id int64, in *expenseIn, isNew bool) string {
 	}
 	if in.Note != nil {
 		set("note", clean(in.Note, 1000))
+	}
+	if in.Account != nil {
+		if !finAccOk(*in.Account) {
+			return "Счёт: касса, Kaspi или банк"
+		}
+		set("account", *in.Account)
 	}
 	set("updated_at", nowS())
 	set("edited", 1)

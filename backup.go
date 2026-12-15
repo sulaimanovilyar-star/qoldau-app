@@ -190,7 +190,7 @@ var editableSettings = map[string]string{
 	"dl_docs": "int", "dl_visa": "int", "dl_travel": "int", "limit_wc": "int", "forgot_days": "int", "limit_brk": "int",
 	"fine_late": "int", "fine_overdue": "int", "fine_break": "int", "overtime_coef": "float",
 	"backup_dir": "path", "backup_dir2": "path", "backup_hours": "int", "backup_keep": "int", "session_hours": "int", "company": "text",
-	"web_allow": "sites", "adv_week_limit": "int", "ny_decor": "nydecor",
+	"web_allow": "sites", "adv_week_limit": "int", "ny_decor": "nydecor", "fin_tax_pct": "float", "fin_acc_salary": "finacc", "fin_acc_bonus": "finacc", "fin_acc_refund": "finacc",
 	"warn_first_late": "bool", "warn_first_overdue": "bool", "warn_first_break": "bool", "salary_by_days": "bool",
 	"fine_order": "fineorder", "pay_day_to": "int", "pay_track_from": "month", "holidays": "days",
 }
@@ -243,6 +243,10 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		case "bool":
 			if v != "1" {
 				v = "0"
+			}
+		case "finacc":
+			if !finAccOk(v) {
+				v = ""
 			}
 		case "nydecor":
 			if v != "on" && v != "off" {

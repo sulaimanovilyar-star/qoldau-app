@@ -79,6 +79,8 @@ var auditNames = map[string]string{
 	"POST /api/expenses/import":                 "Перенёс расходы из Бугмашины",
 	"PATCH /api/expenses/{id}":                  "Изменил расход",
 	"DELETE /api/expenses/{id}":                 "Удалил расход",
+	"POST /api/finance/moves":                   "Записал остаток или перевод между счетами",
+	"DELETE /api/finance/moves/{id}":            "Удалил остаток или перевод между счетами",
 	"GET /api/admissions":                       "Смотрел поступление",
 	"POST /api/admissions/import":               "Перенёс поступление из Бугмашины",
 	"POST /api/advance":                         "Попросил аванс",

@@ -233,7 +233,7 @@ function navItems0() {
   // WhatsApp и браузер есть только в программе для Windows; директору под учёткой сотрудника они не открываются
   const web = hasWeb() && !S.me.as_by ? Object.entries(WEBV) : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
-  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Расходы'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
@@ -1671,7 +1671,7 @@ async function viewSummary() {
   $$('[data-go]').forEach(x => x.onclick = e => { e.preventDefault(); S.view = x.dataset.go; S.flt = x.dataset.fltGo || 'all'; S.q = ''; render(); });
   const openRep = k => {
     if (k === 'sales') S.sales = { mode: 'main', month: M, q: '', status: '', commission: '', manager: '', link: '' };
-    if (k === 'expenses') S.exp = { mode: 'month', month: M, from: '', to: '', q: '', group: '', dept: '', min: '', max: '', nodate: '' };
+    if (k === 'expenses') { S.exp = { mode: 'month', month: M, from: '', to: '', q: '', group: '', dept: '', min: '', max: '', nodate: '' }; finF().tab = 'list'; }
     if (k === 'pay') S.month = M;
     if (k === 'spay') S.spay = { tab: 'sheet', month: M };
     if (k === 'all') { S.flt = 'all'; S.q = ''; }
@@ -2795,7 +2795,130 @@ const monthLabel = ym => { const [y, m] = (ym || '').split('-'); return MONTHS_R
 const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const EXP_TABS = [['month', 'За месяц'], ['all', 'За всё время'], ['range', 'Свой период']];
 
+// ---------- Бухгалтерия (finance.go): отчёт за месяц, за год, расходы, счета ----------
+const FIN_TABS = [['month', 'Отчёт за месяц'], ['year', 'За год'], ['list', 'Расходы'], ['acc', 'Счета']];
+const FIN_ACCS = [['cash', 'Касса'], ['kaspi', 'Kaspi'], ['bank', 'Банк']];
+const MONTHS_SHORT = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+const finAccLabel = k => (FIN_ACCS.find(([x]) => x === k) || [, 'Не указано'])[1];
+const finAccOpts = (cur, none = true) => (none ? `<option value="" ${!cur ? 'selected' : ''}>не указано</option>` : '') + FIN_ACCS.map(([k, t]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${t}</option>`).join('');
+const finF = () => S.fin || (S.fin = { tab: 'month', month: thisMonth(), year: thisMonth().slice(0, 4) });
+const finHead = (extra = '') => `<div class="bar"><div><h1>Бухгалтерия</h1></div><div class="row">${extra}</div></div>
+  <div class="tabs" style="margin-bottom:12px;padding:0">${FIN_TABS.map(([k, t]) => `<button data-fint="${k}" class="${finF().tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+function finBindHead() { $$('[data-fint]').forEach(b => b.onclick = () => { finF().tab = b.dataset.fint; viewExpenses(); }); }
+const finTile = (cls, name, v, sub = '') => `<div class="tile ${cls}"><span class="sub">${name}</span><b>${money(v)}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
+const finCmp = (a, b, m) => b ? `${a >= b ? '+' : ''}${Math.round((a - b) * 100 / Math.abs(b))}% к ${monthLabel(shiftMonth(m, -1))}` : '';
+const finPct = p => String(p).replace('.', ',');
+
+async function viewFinMonth() {
+  const F = finF();
+  const d = await api('GET', '/api/finance/month?month=' + F.month), r = d.report, p = d.prev, ty = d.tax_year, pct = finPct(r.tax_pct);
+  const accs = [...FIN_ACCS, ['', 'Не указано']].filter(([k]) => r.income_by_acc[k]).map(([k, t]) => `<span>${t}</span> ${money(r.income_by_acc[k])}`).join(' · ');
+  $('#main').innerHTML = finHead(`<a class="btn" href="/api/finance/excel?month=${F.month}" download>Скачать в Excel</a>`) + `
+    <div class="row" style="margin-bottom:10px"><button class="btn" id="fmPrev" aria-label="Прошлый месяц" style="font-size:18px;line-height:1;padding:5px 13px">‹</button><input type="month" id="fmMonth" value="${F.month}" style="width:170px"><button class="btn" id="fmNext" aria-label="Следующий месяц" style="font-size:18px;line-height:1;padding:5px 13px">›</button></div>
+    <div class="tiles">${finTile('ok', 'Пришло от клиентов', r.income, finCmp(r.income, p.income, F.month))}${finTile('', 'Расходы', r.expenses, finCmp(r.expenses, p.expenses, F.month))}${finTile('warn', `Налог ${pct}%`, r.tax_accrued, 'от прихода минус возвраты')}${finTile(r.profit >= 0 ? 'ok' : 'bad', r.profit >= 0 ? 'Прибыль' : 'Убыток', r.profit, 'после налога')}</div>
+    ${r.skipped.length ? `<div class="banner"><b>${r.skipped.map(esc).join(', ')}</b> — за этот месяц уже записаны в расходах вручную, поэтому программа не добавила их сама: так ничего не посчитано дважды.</div>` : ''}
+    <div class="fin2"><div class="panel"><h3>Отчёт за ${esc(monthLabel(F.month))}</h3>
+      <table class="fintbl"><tr class="fsum"><td>Пришло от клиентов</td><td class="n">${money(r.income)}</td></tr>
+        ${accs ? `<tr><td class="sub" colspan="2">${accs}</td></tr>` : ''}
+        <tr class="fhead"><td colspan="2">Расходы</td></tr>
+        ${r.lines.map(l => `<tr><td>${esc(l.name)}${l.auto ? ' <span class="tag" title="Программа добавила сама: из «Зарплаты», «Аванса», «Зарплаты продаж» и возвратов в «Продажах»">сама</span>' : ''}</td><td class="n">${money(l.amount)}</td></tr>`).join('') || '<tr><td class="sub" colspan="2">Расходов нет</td></tr>'}
+        <tr class="fsum"><td>Расходы всего</td><td class="n">${money(r.expenses)}</td></tr>
+        <tr><td>Прибыль до налога</td><td class="n">${money(r.profit_before)}</td></tr>
+        <tr><td>Налог ${pct}% <span class="sub"><span>от суммы</span> ${money(r.tax_base)}</span></td><td class="n">${money(-r.tax_accrued)}</td></tr>
+        <tr class="fsum"><td>${r.profit >= 0 ? 'Прибыль' : 'Убыток'} после налога</td><td class="n ${r.profit >= 0 ? 'okc' : 'badc'}">${money(r.profit)}</td></tr></table>
+      <p class="sub">«Сама» — программа добавила сама из других разделов. Если зарплату, бонусы или возвраты за месяц записать в расходы вручную, программа их сама добавлять не будет.</p></div>
+    <div><div class="panel"><h3>Налог с начала года</h3>
+        <div class="finkv"><span>Начислено</span><b>${money(ty.accrued)}</b><span>Уплачено</span><b>${money(ty.paid)}</b><span>${ty.left >= 0 ? 'Осталось заплатить' : 'Переплата'}</span><b class="${ty.left > 0 ? 'warnc' : 'okc'}">${money(Math.abs(ty.left))}</b></div>
+        <p class="sub">Когда платите налог, запишите расход с категорией «Налог 4%»: программа зачтёт его здесь и не посчитает расходом второй раз.</p></div>
+      <div class="panel"><h3>По отделам</h3>
+        <table class="fintbl"><tr><th>Отдел</th><th class="n">Пришло</th><th class="n">Расходы</th><th class="n">Итог</th></tr>
+        ${r.depts.map(x => `<tr><td>${esc(x.name)}</td><td class="n">${x.income ? money(x.income) : '—'}</td><td class="n">${money(x.expense)}</td><td class="n ${x.result >= 0 ? 'okc' : 'badc'}">${money(x.result)}</td></tr>`).join('') || '<tr><td colspan="4" class="sub">Пусто</td></tr>'}</table>
+        <p class="sub">Отдел расхода — как записан в расходе; зарплата и авансы — по должности сотрудника.</p></div></div></div>`;
+  finBindHead();
+  const go = m => { F.month = m; viewExpenses(); };
+  $('#fmPrev').onclick = () => go(shiftMonth(F.month, -1));
+  $('#fmNext').onclick = () => go(shiftMonth(F.month, 1));
+  $('#fmMonth').onchange = e => e.target.value && go(e.target.value);
+}
+
+async function viewFinYear() {
+  const F = finF();
+  const d = await api('GET', '/api/finance/year?year=' + F.year), ms = d.months;
+  const names = [...new Set(ms.flatMap(m => m.lines.map(l => l.name)))].sort((a, b) => a.localeCompare(b, 'ru'));
+  const row = (title, get, cls = '', col = false) => {
+    const vals = ms.map(get), t = vals.reduce((a, v) => a + v, 0);
+    return `<tr class="${cls}"><td>${title}</td>${vals.map(v => `<td class="n ${col ? (v >= 0 ? 'okc' : 'badc') : ''}">${v ? money(v) : '—'}</td>`).join('')}<td class="n"><b>${money(t)}</b></td></tr>`;
+  };
+  const xl = F.year === thisMonth().slice(0, 4) ? thisMonth() : F.year + '-12';
+  $('#main').innerHTML = finHead(`<a class="btn" href="/api/finance/excel?month=${xl}&year=${F.year}" download>Скачать в Excel</a>`) + `
+    <div class="row" style="margin-bottom:10px"><button class="btn" id="fyPrev" aria-label="Прошлый год" style="font-size:18px;line-height:1;padding:5px 13px">‹</button><b style="font-size:18px">${esc(F.year)}</b><button class="btn" id="fyNext" aria-label="Следующий год" style="font-size:18px;line-height:1;padding:5px 13px">›</button></div>
+    <div class="tiles">${finTile('ok', 'Пришло за год', ms.reduce((a, m) => a + m.income, 0))}${finTile('', 'Расходы за год', ms.reduce((a, m) => a + m.expenses, 0))}${finTile('warn', 'Налог за год', ms.reduce((a, m) => a + m.tax_accrued, 0))}${(p => finTile(p >= 0 ? 'ok' : 'bad', p >= 0 ? 'Прибыль за год' : 'Убыток за год', p, 'после налога'))(ms.reduce((a, m) => a + m.profit, 0))}</div>
+    <div class="tablewrap"><table class="fintbl finyear"><tr><th></th>${ms.map((m, i) => `<th class="n"><a href="#" data-fmon="${m.month}">${MONTHS_SHORT[i]}</a></th>`).join('')}<th class="n">Итого</th></tr>
+      ${row('Пришло от клиентов', m => m.income, 'fsum')}
+      <tr class="fhead"><td colspan="14">Расходы</td></tr>
+      ${names.map(n => row(esc(n), m => m.lines.filter(l => l.name === n).reduce((a, l) => a + l.amount, 0))).join('')}
+      ${row('Расходы всего', m => m.expenses, 'fsum')}
+      ${row('Прибыль до налога', m => m.profit_before)}
+      ${row('Налог', m => m.tax_accrued)}
+      ${row('Прибыль после налога', m => m.profit, 'fsum', true)}
+      ${row('Налог уплачен', m => m.tax_paid)}</table></div>
+    <p class="sub">Нажми на месяц, чтобы открыть его отчёт.</p>`;
+  finBindHead();
+  const go = y => { F.year = String(y); viewExpenses(); };
+  $('#fyPrev').onclick = () => go(+F.year - 1);
+  $('#fyNext').onclick = () => go(+F.year + 1);
+  $$('[data-fmon]').forEach(a => a.onclick = e => { e.preventDefault(); F.month = a.dataset.fmon; F.tab = 'month'; viewExpenses(); });
+}
+
+async function viewFinAcc() {
+  const d = await api('GET', '/api/finance/accounts'), none = d.accounts.find(a => !a.key) || { in: 0, out: 0 }, s = d.settings;
+  $('#main').innerHTML = finHead(`<button class="btn" id="faOpen">Остаток на начало</button><button class="btn p" id="faMove">Перевод между счетами</button>`) + `
+    <div class="tiles">${d.accounts.filter(a => a.key).map(a => `<div class="tile ${a.balance < 0 ? 'bad' : ''}"><span class="sub">${esc(a.name)}</span><b>${money(a.balance)}</b><span class="sub">${a.open_date ? `<span>остаток на</span> ${fd(a.open_date)}: ${money(a.open)}` : 'остаток на начало не записан'}</span></div>`).join('')}</div>
+    ${none.in || none.out ? `<div class="banner warn"><b>Не указано, на какой счёт:</b> <span>пришло</span> ${money(none.in)} · <span>ушло</span> ${money(none.out)}. <span>Укажите «Откуда заплатили» в расходах и способ оплаты в сделках, а ниже — откуда обычно платите зарплату, бонусы и возвраты.</span></div>` : ''}
+    <div class="fin2"><div class="panel"><h3>Как считаются остатки</h3>
+        <p class="sub">Остаток = остаток на начало + всё, что пришло на счёт, − всё, что ушло, начиная с даты остатка. Оплаты клиентов идут на счёт по способу оплаты в сделке: Kaspi — на Kaspi, наличные — в кассу, карта и банк — в банк. Расходы — по полю «Откуда заплатили». Аванс — как его выдали: наличными или на Kaspi.</p>
+        <form id="faSet"><div class="grid2">
+          <label class="f">Зарплату обычно платим из<select name="fin_acc_salary">${finAccOpts(s.fin_acc_salary)}</select></label>
+          <label class="f">Бонусы продажников — из<select name="fin_acc_bonus">${finAccOpts(s.fin_acc_bonus)}</select></label>
+          <label class="f">Возвраты клиентам — из<select name="fin_acc_refund">${finAccOpts(s.fin_acc_refund)}</select></label>
+          <label class="f">Налог, % от прихода<input name="fin_tax_pct" value="${esc(s.fin_tax_pct)}" inputmode="decimal" maxlength="5"></label></div>
+          <div class="row" style="margin-top:10px"><button class="btn p">Сохранить</button></div></form></div>
+      <div class="panel"><h3>Остатки и переводы</h3>
+        <table class="fintbl"><tr><th>Дата</th><th>Что</th><th class="n">Сумма</th><th></th></tr>
+        ${d.moves.map(m => `<tr><td>${fd(m.date)}</td><td>${m.kind === 'open' ? `<span>Остаток на начало:</span> ${esc(finAccLabel(m.to))}` : `${esc(finAccLabel(m.from))} → ${esc(finAccLabel(m.to))}`}${m.note ? `<br><span class="sub">${esc(m.note)}</span>` : ''}</td><td class="n">${money(m.amount)}</td><td class="n"><button class="btn sm" data-mvdel="${m.id}" aria-label="Удалить" title="Удалить">✕</button></td></tr>`).join('') || '<tr><td colspan="4" class="sub">Пока пусто. Запишите остаток на начало по каждому счёту: сколько денег было в кассе, на Kaspi и в банке в какой-то день.</td></tr>'}</table></div></div>`;
+  finBindHead();
+  $('#faSet').onsubmit = run(async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    await api('POST', '/api/settings', Object.fromEntries(['fin_acc_salary', 'fin_acc_bonus', 'fin_acc_refund', 'fin_tax_pct'].map(k => [k, String(f.get(k) || '').trim()])));
+    toast('Сохранено'); viewExpenses();
+  });
+  const moveDialog = kind => modal(`<h2>${kind === 'open' ? 'Остаток на начало' : 'Перевод между счетами'}</h2>
+    ${kind === 'open' ? '<p class="sub">Сколько денег было на счёте в этот день. Всё, что раньше этой даты, программа для этого счёта не считает.</p>' : '<p class="sub">Например, сдали наличные из кассы в банк или перевели с Kaspi на счёт в банке.</p>'}
+    <form id="mvF" style="display:grid;gap:10px;grid-template-columns:1fr 1fr">
+      ${kind === 'open' ? `<label class="f">Счёт<select name="to">${finAccOpts('', false)}</select></label>` : `<label class="f">Откуда<select name="from">${finAccOpts('cash', false)}</select></label><label class="f">Куда<select name="to">${finAccOpts('bank', false)}</select></label>`}
+      <label class="f">Дата<input type="date" name="date" value="${today()}" required></label>
+      <label class="f">Сумма, ₸<input type="number" name="amount" ${kind === 'open' ? '' : 'min="1"'} step="1" required></label>
+      <label class="f" style="grid-column:1/-1">Заметка<input name="note" maxlength="300"></label>
+      <div class="row" style="grid-column:1/-1"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    $('#mvF', el).onsubmit = run(async e => {
+      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+      await api('POST', '/api/finance/moves', { kind, date: f.date, from: f.from || '', to: f.to, amount: Math.round(+f.amount), note: f.note || '' });
+      close(); toast('Сохранено'); viewExpenses();
+    });
+  });
+  $('#faOpen').onclick = () => moveDialog('open');
+  $('#faMove').onclick = () => moveDialog('move');
+  $$('[data-mvdel]').forEach(b => b.onclick = run(async () => {
+    if (!confirm('Удалить эту запись?')) return;
+    await api('DELETE', '/api/finance/moves/' + b.dataset.mvdel); toast('Удалено'); viewExpenses();
+  }));
+}
+
 async function viewExpenses() {
+  const FT = finF();
+  if (FT.tab === 'month') return viewFinMonth();
+  if (FT.tab === 'year') return viewFinYear();
+  if (FT.tab === 'acc') return viewFinAcc();
   const F = S.exp || (S.exp = { mode: 'month', month: thisMonth(), from: '', to: '', q: '', group: '', dept: '', min: '', max: '', nodate: '' });
   const qs = new URLSearchParams(Object.entries(F).filter(([, v]) => v !== ''));
   const d = await api('GET', '/api/expenses?' + qs);
@@ -2806,11 +2929,10 @@ async function viewExpenses() {
   const cash = d.cash ? d.cash.received - d.cash.refunded : null;
   const tiles = tile('', `Потратили · ${esc(period)}`, money(d.total), cmp || `${d.count} записей`)
     + (cash != null ? tile('ok', 'Пришло от клиентов', money(cash), 'минус возвраты') + tile(cash - d.total >= 0 ? 'ok' : 'bad', cash - d.total >= 0 ? 'Осталось' : 'Потратили больше, чем пришло', money(cash - d.total), 'пришло − потратили') : '');
-  const moreOn = !!(F.dept || F.min || F.max);
+  const moreOn = !!(F.dept || F.min || F.max || F.acc);
   const groups = d.by_group.map(g => `<div class="exg" data-grp="${esc(g.group)}" title="Показать только «${esc(g.group)}»"><span>${esc(g.group)}</span><span class="exbar"><i style="width:${Math.max(g.pct, 1)}%"></i></span><b>${money(g.sum)}</b><span class="sub">${g.pct}%</span></div>`).join('');
   const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Расходы</h1></div>
-    <div class="row"><a class="btn" href="/api/expenses?${qs}&csv=1" download>Скачать для Excel</a><button class="btn p" id="exAdd">+ Расход</button></div></div>
+  $('#main').innerHTML = `${finHead(`<a class="btn" href="/api/expenses?${qs}&csv=1" download>Скачать для Excel</a><button class="btn p" id="exAdd">+ Расход</button>`)}
     <div class="tabs" style="margin-bottom:12px;padding:0">${EXP_TABS.map(([k, t]) => `<button data-em="${k}" class="${F.mode === k && !F.nodate ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${F.mode === 'month' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><button class="btn" id="exPrev" aria-label="Прошлый месяц" style="font-size:18px;line-height:1;padding:5px 13px">‹</button><input type="month" id="exMonth" value="${esc(F.month)}" style="width:170px"><button class="btn" id="exNext" style="font-size:18px;line-height:1;padding:5px 13px" aria-label="Следующий месяц">›</button></div>` : ''}
     ${F.mode === 'range' && !F.nodate ? `<div class="row" style="margin-bottom:10px"><label class="row sub" style="gap:4px">с <input type="date" id="exFrom" value="${esc(F.from)}"></label><label class="row sub" style="gap:4px">по <input type="date" id="exTo" value="${esc(F.to)}"></label></div>` : ''}
@@ -2828,15 +2950,16 @@ async function viewExpenses() {
       ${F.q || F.group || moreOn ? '<button type="button" class="btn" id="exReset">Сбросить</button>' : ''}</div>
       <div class="row slmore" id="exMoreBox" ${moreOn ? '' : 'hidden'}>
         <label class="f">Отдел<select name="dept"><option value="">Все отделы</option>${opt('-', F.dept, 'Без отдела')}${d.departments.map(x => opt(x, F.dept)).join('')}</select></label>
+        <label class="f">Откуда заплатили<select name="acc"><option value="">Все счета</option>${opt('-', F.acc || '', 'Не указано')}${FIN_ACCS.map(([k, t]) => opt(k, F.acc || '', t)).join('')}</select></label>
         <label class="f">Сумма от<input type="number" name="min" value="${esc(F.min)}" min="0" step="1"></label>
         <label class="f">Сумма до<input type="number" name="max" value="${esc(F.max)}" min="0" step="1"></label>
         <button class="btn">Показать</button></div></form>
-    <div class="tablewrap"><table><tr><th>Дата</th><th>На что</th><th>Что куплено</th><th>Кому заплатили</th><th>Отдел</th><th class="n">Сумма</th><th>Заметка</th></tr>
+    <div class="tablewrap"><table><tr><th>Дата</th><th>На что</th><th>Что куплено</th><th>Кому заплатили</th><th>Отдел</th><th>Откуда</th><th class="n">Сумма</th><th>Заметка</th></tr>
     ${d.rows.map(e => `<tr data-exp="${e.id}" style="cursor:pointer"><td>${e.date ? fd(e.date) : '<span class="tag bad">нет даты</span>'}</td>
       <td><b>${esc(e.category)}</b>${e.group !== e.category ? `<br><span class="sub">${esc(e.group)}</span>` : ''}</td><td>${esc(e.item || '')}</td><td>${esc(e.vendor || '')}</td>
-      <td>${e.department ? esc(e.department) : '<span class="sub">без отдела</span>'}</td><td class="n"><b>${money(e.amount)}</b></td><td class="sub">${(e.receipts || []).length ? '<span class="tag ok" title="Чек прикреплён">чек</span> ' : ''}${esc(e.note || '')}</td></tr>`).join('')
-      || `<tr><td colspan="7" class="sub">${d.months.length ? `Расходов ${F.mode === 'month' ? 'за ' + esc(monthLabel(F.month)) : ''} нет. Измени фильтр или нажми «+ Расход».` : 'Расходов пока нет. Нажми «+ Расход» или «Перенести из Бугмашины».'}</td></tr>`}
-    ${d.rows.length ? `<tr><td colspan="5"><b>Итого по фильтру</b></td><td class="n"><b>${money(d.total)}</b></td><td></td></tr>` : ''}</table></div>`;
+      <td>${e.department ? esc(e.department) : '<span class="sub">без отдела</span>'}</td><td>${e.account ? esc(finAccLabel(e.account)) : '<span class="sub">—</span>'}</td><td class="n"><b>${money(e.amount)}</b></td><td class="sub">${(e.receipts || []).length ? '<span class="tag ok" title="Чек прикреплён">чек</span> ' : ''}${esc(e.note || '')}</td></tr>`).join('')
+      || `<tr><td colspan="8" class="sub">${d.months.length ? `Расходов ${F.mode === 'month' ? 'за ' + esc(monthLabel(F.month)) : ''} нет. Измени фильтр или нажми «+ Расход».` : 'Расходов пока нет. Нажми «+ Расход» или «Перенести из Бугмашины».'}</td></tr>`}
+    ${d.rows.length ? `<tr><td colspan="6"><b>Итого по фильтру</b></td><td class="n"><b>${money(d.total)}</b></td><td></td></tr>` : ''}</table></div>`;
   const go = ch => { Object.assign(F, ch); viewExpenses(); };
   $$('[data-em]').forEach(b => b.onclick = () => go({ mode: b.dataset.em, nodate: '' }));
   $$('[data-mon]').forEach(b => b.onclick = () => go({ mode: 'month', month: b.dataset.mon, nodate: '' }));
@@ -2845,14 +2968,15 @@ async function viewExpenses() {
   if ($('#exFrom')) { $('#exFrom').onchange = e => go({ from: e.target.value }); $('#exTo').onchange = e => go({ to: e.target.value }); }
   if ($('#exNoDate')) $('#exNoDate').onclick = e => { e.preventDefault(); go({ nodate: '1' }); };
   if ($('#exAll')) $('#exAll').onclick = e => { e.preventDefault(); go({ nodate: '' }); };
-  const exApply = () => { const f = new FormData($('#exF')); go(Object.fromEntries(['q', 'group', 'dept', 'min', 'max'].map(k => [k, (f.get(k) || '').trim()]))); };
+  const exApply = () => { const f = new FormData($('#exF')); go(Object.fromEntries(['q', 'group', 'dept', 'acc', 'min', 'max'].map(k => [k, (f.get(k) || '').trim()]))); };
   $('#exF').onsubmit = e => { e.preventDefault(); exApply(); };
   $$('#exF select').forEach(s => s.onchange = exApply);
   let exT; $('#exF [name=q]').oninput = () => { clearTimeout(exT); exT = setTimeout(exApply, 600); };
   if (F.q && document.activeElement === document.body) { const q = $('#exF [name=q]'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   $('#exMore').onclick = () => { const b = $('#exMoreBox'); b.hidden = !b.hidden; };
   if ($('#exGrpAll')) $('#exGrpAll').onclick = () => go({ group: '' });
-  if ($('#exReset')) $('#exReset').onclick = () => go({ q: '', group: '', dept: '', min: '', max: '', nodate: '' });
+  if ($('#exReset')) $('#exReset').onclick = () => go({ q: '', group: '', dept: '', acc: '', min: '', max: '', nodate: '' });
+  finBindHead();
   $('#exAdd').onclick = () => expenseDialog(null, d);
   if ($('#exImp')) $('#exImp').onclick = () => importExpensesDialog();
   $$('[data-exp]').forEach(r => r.onclick = () => expenseDialog(d.rows.find(x => x.id === +r.dataset.exp), d));
@@ -2860,7 +2984,7 @@ async function viewExpenses() {
 
 function expenseDialog(e, d) {
   const v = e || { date: today(), category: '', item: '', amount: '', vendor: '', department: '', note: '', receipts: [] };
-  const cats = [...new Set([...d.groups, ...d.categories])];
+  const cats = [...new Set([...d.groups, ...d.categories, 'Налог 4%'])];
   const have = v.receipts || [], files = []; // чеки уже есть / загружаются сейчас
   modal(`<h2>${e ? 'Изменить расход' : 'Новый расход'}</h2><form id="exD" style="display:grid;gap:10px;grid-template-columns:1fr 1fr">
     <label class="f">Дата *<input type="date" name="date" value="${esc(v.date)}" required></label>
@@ -2871,6 +2995,7 @@ function expenseDialog(e, d) {
     <label class="f">Получатель<input type="text" name="vendor" value="${esc(v.vendor)}" maxlength="200"></label>
     <label class="f">Отдел<input type="text" name="department" value="${esc(v.department)}" list="exDeps" placeholder="пусто — общий расход" maxlength="100"></label>
     <datalist id="exDeps">${d.departments.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label class="f">Откуда заплатили<select name="account">${finAccOpts(v.account || '')}</select></label>
     <label class="f" style="grid-column:1/-1">Примечание<textarea name="note" rows="2" maxlength="1000">${esc(v.note)}</textarea></label>
     <div class="f" style="grid-column:1/-1"><span>Чек${e ? '' : ' *'} <span class="sub">(фото или PDF)</span></span>
       <div class="row" style="margin-top:4px"><label class="btn sm upl">${ic('clip')} ${have.length ? 'Добавить ещё чек' : 'Прикрепить чек'}<input type="file" id="exFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label><span id="exChips" class="fe-chips"></span></div>
@@ -2889,7 +3014,7 @@ function expenseDialog(e, d) {
       ev.preventDefault(); const f = new FormData(ev.target);
       if (files.some(x => !x.id)) throw new Error('Подожди, чек ещё загружается');
       if (!e && !files.length) throw new Error('Прикрепи чек: фото или PDF. Без чека расход не сохраняется');
-      const body = Object.fromEntries(['date', 'category', 'item', 'vendor', 'department', 'note'].map(k => [k, (f.get(k) || '').trim()]));
+      const body = Object.fromEntries(['date', 'category', 'item', 'vendor', 'department', 'note', 'account'].map(k => [k, (f.get(k) || '').trim()]));
       body.amount = Math.round(+f.get('amount'));
       body.files = files.map(x => x.id);
       await api(e ? 'PATCH' : 'POST', e ? `/api/expenses/${e.id}` : '/api/expenses', body);

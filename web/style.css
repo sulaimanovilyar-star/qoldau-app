@@ -596,3 +596,15 @@ button.dsd:hover{background:var(--pan)}
 a[data-open]:not(.btn),a[data-jdeal],a[data-deal],a[data-nsdeal],a[data-person],a[data-tcard],a[data-loose],a.fe-name{color:inherit;text-decoration:none;font-weight:600;cursor:pointer}
 a[data-open]:not(.btn):hover,a[data-jdeal]:hover,a[data-deal]:hover,a[data-nsdeal]:hover,a[data-person]:hover,a[data-tcard]:hover,a[data-loose]:hover,a.fe-name:hover{color:var(--acct)}
 a.btn{text-decoration:none;color:inherit}
+
+/* ---------- Бухгалтерия (finance.go) ---------- */
+.fin2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1200px){.fin2{grid-template-columns:minmax(0,1fr)}}
+.fintbl{width:100%;border-collapse:collapse}
+.fintbl td,.fintbl th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.fintbl .n{text-align:right;white-space:nowrap}
+.fintbl .fsum td{font-weight:700}
+.fintbl .fhead td{padding-top:14px;font-weight:600;color:var(--mut);border-bottom:0}
+.finyear td:first-child,.finyear th:first-child{position:sticky;left:0;background:var(--win);min-width:190px}
+.finkv{display:grid;grid-template-columns:1fr auto;gap:8px 16px;margin-bottom:8px}
+.okc{color:var(--ok)}.badc{color:var(--bad)}.warnc{color:var(--warn)}
