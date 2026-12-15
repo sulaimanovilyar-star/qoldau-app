@@ -622,6 +622,29 @@ const I18N_SRC = `
 Открываю WeChat…|WeChat ашылып жатыр…|Opening WeChat…|正在打开微信…
 В первый раз WeChat покажет QR-код. На телефоне открой WeChat → «+» справа вверху → «Сканировать» и наведи камеру на код, потом подтверди вход на телефоне.|Алғаш рет WeChat QR-кодты көрсетеді. Телефонда WeChat ашып → оң жақ жоғарыдағы «+» → «Сканерлеу» басып, камераны кодқа бағытта, содан кейін кіруді телефонда раста.|The first time, WeChat shows a QR code. On your phone open WeChat → “+” at the top right → “Scan” and point the camera at the code, then confirm the sign-in on your phone.|第一次会显示二维码。在手机上打开微信 → 右上角“+” → “扫一扫”，对准二维码，然后在手机上确认登录。
 Если WeChat напишет, что этот аккаунт не может входить в веб-версию, — это ограничение самого WeChat, не программы.|Егер WeChat бұл аккаунт веб-нұсқаға кіре алмайды деп жазса — бұл бағдарламаның емес, WeChat-тың өз шектеуі.|If WeChat says this account can't sign in to the web version, that is WeChat's own restriction, not the program's.|如果微信提示此账号不能登录网页版，这是微信自身的限制，不是程序的问题。
+# день до Нового года|Жаңа жылға # күн қалды|# day until New Year|距离新年还有 # 天
+# дня до Нового года|Жаңа жылға # күн қалды|# days until New Year|距离新年还有 # 天
+# дней до Нового года|Жаңа жылға # күн қалды|# days until New Year|距离新年还有 # 天
+До Нового года # ч # мин|Жаңа жылға # сағ # мин қалды|# h # min until New Year|距离新年还有 # 小时 # 分钟
+С Новым # годом!|# жылыңыз құтты болсын!|Happy New Year #!|# 新年快乐！
+С наступающим Новым годом!|Келе жатқан Жаңа жылыңызбен!|Happy New Year!|新年快乐！
+Вся команда Qoldau Study — с наступающим!|Qoldau Study ұжымын келе жатқан Жаңа жылмен құттықтаймыз!|Happy holidays, Qoldau Study team!|Qoldau Study 全体同仁，新年快乐！
+Вся команда Qoldau Study — с праздником!|Qoldau Study ұжымы, мерекеңіз құтты болсын!|Happy New Year, Qoldau Study team!|Qoldau Study 全体同仁，节日快乐！
+Пусть все визы одобрят с первого раза!|Барлық визалар бірінші реттен мақұлдансын!|May every visa be approved the first time!|愿每份签证一次通过！
+Пусть каждый студент поступит в университет мечты!|Әр студент арман университетіне түссін!|May every student get into their dream university!|愿每位学生都考入理想的大学！
+Меньше дедлайнов, больше подарков!|Дедлайн азайып, сыйлық көбейсін!|Fewer deadlines, more presents!|少一点截止日期，多一点礼物！
+Пусть документы собираются сами!|Құжаттар өздігінен жиналсын!|May the documents collect themselves!|愿文件自己就能收齐！
+Пусть клиенты платят вовремя!|Клиенттер уақытында төлесін!|May every client pay on time!|愿客户都按时付款！
+Пусть перелёты будут без задержек!|Ұшақтар кешікпесін!|May every flight be on time!|愿每趟航班都准点！
+Тёплых праздников вам и вашим близким!|Сізге және жақындарыңызға жылы мерекелер!|Warm holidays to you and your loved ones!|祝您和家人节日温馨！
+Новогоднее оформление|Жаңа жылдық безендіру|New Year decorations|新年装饰
+Снег, гирлянда, ёлка и поздравление — у всех сотрудников. Сами они его не выключат.|Қар, гирлянда, шырша және құттықтау — барлық қызметкерлерде. Олар оны өздері өшіре алмайды.|Snow, lights, a tree and a greeting for all staff. Staff can't turn it off themselves.|所有员工都会看到雪花、彩灯、圣诞树和祝福，员工自己无法关闭。
+Само: с # декабря по # января|Өздігінен: # желтоқсаннан # қаңтарға дейін|Automatic: Dec # – Jan #|自动：12月#日至1月#日
+Включено|Қосулы|On|开启
+Выключено|Өшірулі|Off|关闭
+Сейчас: включено|Қазір: қосулы|Now: on|当前：开启
+Сейчас: выключено|Қазір: өшірулі|Now: off|当前：关闭
+Новый год|Жаңа жыл|New Year|新年
 Как в Windows|Windows сияқты|Like Windows|跟随系统
 `;
 const I18N = new Map(), I18N_NUM = new Map();

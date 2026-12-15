@@ -395,11 +395,10 @@ tr.total td{background:var(--pan);border-top:2px solid var(--line);font-weight:6
 .fh-text p{margin:0;color:#D6E3F2;text-shadow:0 1px 6px rgba(0,0,0,.5)}
 .fh-text .fh-date{margin-top:6px;color:#A8B6CD;font-size:13px}
 .fh-flag{position:absolute;right:18px;top:18px;width:104px;height:52px;border-radius:3px;transform:rotate(-3deg);box-shadow:0 4px 14px rgba(0,0,0,.55),0 0 0 1px rgba(229,182,75,.6)}
-.fh-credit{position:absolute;right:10px;bottom:12px;font-size:10px;color:rgba(255,255,255,.7);text-shadow:0 1px 3px #000}
 .festlogin{display:flex;align-items:center;justify-content:center;gap:8px;margin:-4px 0 10px;text-align:center;color:var(--mut);font-size:14px}.festlogin img{width:36px;height:18px;border-radius:2px;flex:none}.festlogin b{color:var(--ink)}
 @media (max-width:1350px){.fb-t small{display:none}}
 @media (max-width:1150px){.fb-t{display:none}}
-@media (max-width:600px){.festbadge{display:none}.festhero{min-height:0;padding:16px}.fh-text h2{font-size:17px}.fh-text p{font-size:13px}.festhero{padding-bottom:26px}.fh-credit{font-size:9px;bottom:8px}}
+@media (max-width:600px){.festbadge{display:none}.festhero{min-height:0;padding:16px}.fh-text h2{font-size:17px}.fh-text p{font-size:13px}.festhero{padding-bottom:26px}}
 @media (max-width:900px){.festwrap{padding:12px 12px 0}.festhero{background:linear-gradient(90deg,rgba(10,26,58,.92),rgba(10,26,58,.7)),url(fest/astana-night.jpg) right 36%/cover no-repeat,#0A1A3A}.fh-text{max-width:100%}.fh-text h2{font-size:20px}.fh-flag{display:none}}
 /* «Продажи»: главный ряд фильтров и «Ещё фильтры» (app.js viewSales) */
 .slf{margin-bottom:14px}.slf>.row{align-items:center}

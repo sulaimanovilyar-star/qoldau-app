@@ -111,7 +111,7 @@ function bindThemeButton() {
   const b = $('#themeBtn');
   if (b) b.onclick = () => {
     const cur = getTheme();
-    const fest = festDay() ? [[(festOn() ? '✓ ' : '') + 'Праздничное: 16 Желтоқсан', () => setFestOff(festOn())]] : []; // fest.js
+    const fest = festDay() && !(typeof nyOn === 'function' && nyOn()) ? [[(festOn() ? '✓ ' : '') + 'Праздничное: 16 Желтоқсан', () => setFestOff(festOn())]] : []; // fest.js
     menu(b, [...THEMES.map(([k, t]) => [(k === cur ? '✓ ' : '') + t, () => setTheme(k)]), ...fest]);
   };
 }
@@ -144,7 +144,7 @@ function renderLogin(msg) {
   S.me = null; webProfile(); // вышел — его WhatsApp и браузер закрываются
   document.body.classList.remove('webv');
   $('#app').innerHTML = `<div class="login"><form id="lf">
-    <img class="login-logo" src="${LOGO}" alt="Qoldau Study">${typeof festLogin === "function" ? festLogin() : ""}<div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
+    <img class="login-logo" src="${LOGO}" alt="Qoldau Study">${typeof festLogin === "function" ? festLogin() : ""}${typeof nyLogin === "function" ? nyLogin() : ""}<div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
     <label class="f">Логин<input type="text" name="login" autocomplete="username" autofocus required></label>
     <label class="f">Пароль<input type="password" name="password" autocomplete="current-password" required></label>
     <div class="${/закончил|Хорошего/.test(msg || '') ? 'okmsg' : 'err'}">${esc(msg || '')}</div>
@@ -523,13 +523,13 @@ function render() {
     <div class="navbg" id="navbg"></div>
     <div class="mainw">${as ? `<div class="asbar"><span>Ты в учётке сотрудника <b>${esc(S.me.name)}</b>. Сотруднику пришло сообщение, что ты зашёл. Всё, что ты здесь делаешь, пишется в журнал от твоего имени.</span><button class="btn sm" id="asBack">Вернуться к себе</button></div>` : ''}
     <header class="top"><button class="btn ic hamb" id="hamb" aria-label="Меню" aria-controls="side" aria-expanded="false">${HAMB_ICON}<span class="cnt" id="hambCnt" hidden></span></button>
-    <div class="crumb">${esc(title)}</div>${sb}${sb ? `<button class="btn ic gsbtn" id="gsBtn" aria-label="Поиск" title="Поиск">${SEARCH_ICON}</button>` : ''}
+    <div class="crumb">${esc(title)}</div>${typeof nyChip === 'function' ? nyChip() : ''}${sb}${sb ? `<button class="btn ic gsbtn" id="gsBtn" aria-label="Поиск" title="Поиск">${SEARCH_ICON}</button>` : ''}
     <div class="who">${isDir ? '' : `<span class="wt"><button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить<span class="lbl"> работу</span></button>`}</span>`}
       ${isDir && S.meta.update && !as ? `<button class="btn p updpill" id="updPill" title="Вышла новая версия ${esc(S.meta.update)}">Обновить<span class="lbl"> до ${esc(S.meta.update)}</span></button>` : ''}
       ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">' + ic('bug') + '<span class="lbl"> Ошибка</span></button>'}
       <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av" data-uid="${S.me.id}">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
-    ${festHero()}<div class="gtabs" id="gtabs" hidden></div>
+    ${festHero()}${typeof nyHero === 'function' ? nyHero() : ''}<div class="gtabs" id="gtabs" hidden></div>
     <main class="main enter" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindNavDrawer();
@@ -2440,7 +2440,10 @@ async function viewSettings() {
   const sec = S.setSec = secs.some(([k]) => k === S.setSec) ? S.setSec : (upd.available ? 'main' : 'work');
   $('#main').innerHTML = `<div class="bar"><div><h1>Настройки</h1></div></div>
     <div class="chips" style="margin-bottom:14px">${secs.map(([k, t]) => `<button class="chip ${k === sec ? 'on' : ''}" data-sec-go="${k}">${t}${k === 'main' && upd.available ? ' •' : ''}</button>`).join('')}</div>
-    <div data-sec="main"><div class="panel"><h3>Язык</h3>${langButtons()}</div>${updatePanel(upd)}
+    <div data-sec="main"><div class="panel"><h3>Язык</h3>${langButtons()}</div>
+    <div class="panel"><h3>Новогоднее оформление</h3><p class="sub">Снег, гирлянда, ёлка и поздравление — у всех сотрудников. Сами они его не выключат.</p>
+      <div class="chips">${[['auto', 'Само: с 18 декабря по 14 января'], ['on', 'Включено'], ['off', 'Выключено']].map(([k, t]) => `<button class="chip ${nyMode() === k ? 'on' : ''}" data-ny="${k}">${t}</button>`).join('')}</div>
+      <p class="sub">${nyOn() ? 'Сейчас: включено' : 'Сейчас: выключено'}</p></div>${updatePanel(upd)}
     <div class="panel"><h3>Как поставить программу сотруднику</h3><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
       ${d.addresses.length ? `<p><b>Поставить программу сотруднику:</b> на его компьютере нажмите вместе клавиши <b>Windows</b> и <b>R</b>, наберите строку ниже и нажмите Enter. Программа скачается с этого сервера и спросит «Это компьютер сотрудника?» — ответьте «Да».</p>
       ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}</div></div>
@@ -2477,6 +2480,7 @@ async function viewSettings() {
       <p class="sub">Пусто — можно все сайты. WhatsApp, ChatGPT (в своей вкладке) и Google (поиск, почта, вход в аккаунт) открыты всегда. Настройки общего аккаунта Google (пароль, телефон, выгрузка данных) сотрудникам закрыты всегда. На тебя ограничения не действуют. Сайт открывается вместе со всеми его разделами: cucas.cn — это и www.cucas.cn, и apply.cucas.cn.</p>
       <p class="sub">Общий аккаунт Google: на каждом компьютере сотрудника открой «Браузер» под его входом в Qoldau и войди в Google сам. Пароль сотрудникам не говори: браузер его не запоминает, а вход сохраняется.</p></div>
     <div class="setsave" data-sec="work fines safe web"><button class="btn p">Сохранить</button></div></form>`;
+  $$('[data-ny]').forEach(b => b.onclick = run(async () => { await api('POST', '/api/settings', { ny_decor: b.dataset.ny }); setNyMode(b.dataset.ny); render(); toast('Сохранено'); }));
   const showSec = k => { S.setSec = k; $$('[data-sec]').forEach(el => el.hidden = !el.dataset.sec.split(' ').includes(k)); $$('[data-sec-go]').forEach(b => b.classList.toggle('on', b.dataset.secGo === k)); };
   showSec(sec);
   $$('[data-sec-go]').forEach(b => b.onclick = () => showSec(b.dataset.secGo));

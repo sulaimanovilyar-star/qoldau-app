@@ -3,7 +3,7 @@
 // Тёмно-синий фон, золото и цвета флага; вверху значок праздника, на «Ленте» и «Сводке» — поздравление.
 // Каждый может выключить его у себя: кнопка «Оформление» → «Праздничное: 16 Желтоқсан» (хранится на этом компьютере, до следующего года).
 // Фото ночной Астаны с Байтереком и флаг — с Wikimedia Commons, свободные лицензии: web/fest/CREDITS.txt.
-// Автора фото по лицензии CC BY-SA нужно указывать — подпись стоит в углу поздравления.
+// Автора фото по лицензии CC BY-SA нужно указывать: он во всплывающей подсказке на поздравлении (наводишь мышку) и в CREDITS.txt.
 
 const FEST = { from: '12-15', to: '12-17', year: 1991 };
 const FEST_DAYS = ['жексенбі', 'дүйсенбі', 'сейсенбі', 'сәрсенбі', 'бейсенбі', 'жұма', 'сенбі'];
@@ -14,7 +14,7 @@ function festDay(d = new Date()) {
   return md >= FEST.from && md <= FEST.to;
 }
 function festOff() { try { return localStorage.getItem('qoldau-fest-off') === String(new Date().getFullYear()); } catch (e) { return false; } }
-function festOn() { return festDay() && !festOff(); }
+function festOn() { return festDay() && !festOff() && !(typeof nyOn === 'function' && nyOn()); } // Новый год важнее
 function setFestOff(off) {
   try { if (off) localStorage.setItem('qoldau-fest-off', String(new Date().getFullYear())); else localStorage.removeItem('qoldau-fest-off'); } catch (e) { }
   applyFest();
@@ -34,12 +34,11 @@ function festBadge() {
 function festHero() {
   if (!festOn() || !['feed', 'summary'].includes(S.view)) return '';
   const d = new Date();
-  return `<div class="festwrap"><section class="festhero" aria-label="Тәуелсіздік күні">
+  return `<div class="festwrap"><section class="festhero" aria-label="Тәуелсіздік күні" title="Фото: Matti Blume, CC BY-SA 4.0, Wikimedia Commons">
     <img class="fh-flag" src="${FEST_FLAG}" alt="Флаг Казахстана">
     <div class="fh-text"><h2><span class="fh-orn"></span><span class="g">16 Желтоқсан —</span> Қазақстан Республикасының Тәуелсіздік күні!</h2>
       <p>Тәуелсіздікке ${d.getFullYear() - FEST.year} жыл! Мерекеңіз құтты болсын! · С Днём Независимости Республики Казахстан!</p>
-      <p class="fh-date">${FEST_DAYS[d.getDay()]}, ${d.getDate()} желтоқсан</p></div>
-    <span class="fh-credit">Фото: Matti Blume, CC BY-SA 4.0, Wikimedia Commons</span></section></div>`;
+      <p class="fh-date">${FEST_DAYS[d.getDay()]}, ${d.getDate()} желтоқсан</p></div></section></div>`;
 }
 
 // строка поздравления на экране входа

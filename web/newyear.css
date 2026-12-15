@@ -1,0 +1,74 @@
+/* Новогоднее оформление (newyear.js). Всё работает только при html.ny — директор включает в «Настройках».
+   Картинки — переменные --ny-* (рисунки SVG из newyear.js). */
+.nychip,.nywrap,.nylogin{display:none}
+html.ny body{background-image:var(--ny-flk-l);background-size:180px 180px;background-attachment:fixed}
+:root.ny[data-theme=night] body{background-image:var(--ny-flk-d)}
+@media (prefers-color-scheme:dark){:root.ny:not([data-theme]) body{background-image:var(--ny-flk-d)}}
+
+/* снег поверх страницы: под шапкой и меню, под окнами */
+.nysnow{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:19}
+
+/* гирлянда под шапкой: провод с лампочками и бегущие огоньки */
+html.ny .top::before,html.ny .top::after{content:"";position:absolute;left:0;right:0;bottom:-15px;height:18px;pointer-events:none;background-repeat:repeat-x;background-size:96px 18px;z-index:1}
+html.ny .top::after{background-image:var(--ny-wire)}
+html.ny .top::before{background-image:var(--ny-glow);animation:nychase 1.4s steps(1) infinite}
+@keyframes nychase{50%{background-position-x:24px}}
+
+/* шапка на логотипе и на аватарках */
+html.ny .brand{position:relative}
+html.ny .brand::before{content:"";position:absolute;left:3px;top:-9px;width:31px;height:25px;background:var(--ny-hat) no-repeat center/contain;transform:rotate(-18deg);pointer-events:none}
+html.ny :is(.me .av,.fe-ava,.ava,.prof-ava){position:relative}
+html.ny :is(.me .av,.fe-ava,.ava,.prof-ava)::after{content:"";position:absolute;top:-36%;right:-30%;width:78%;height:62%;background:var(--ny-hat) no-repeat center/contain;transform:rotate(22deg);pointer-events:none}
+
+/* сугроб со снеговиком и ёлочками внизу меню */
+html.ny .side::after{content:"";flex:none;height:70px;margin:6px -8px -12px;background:var(--ny-drift) no-repeat center bottom/100% auto;pointer-events:none}
+html.ny .snav button.on::after{content:"";flex:none;width:14px;height:16px;background:var(--ny-tree) no-repeat center/contain}
+
+/* снег на карточках, плитках, окнах и на входе */
+html.ny :is(.panel,.tile,.login form,.modal>div){position:relative}
+html.ny :is(.panel,.tile,.login form)::before{content:"";position:absolute;left:12px;right:12px;top:-7px;height:15px;border-radius:8px;background:var(--ny-cap) repeat-x 0 0/60px 15px;filter:drop-shadow(0 1px 1px rgba(60,90,130,.5)) drop-shadow(0 0 1px rgba(60,90,130,.4));pointer-events:none;z-index:1}
+html.ny .modal>div::before{content:"";position:absolute;left:14px;right:14px;top:0;height:11px;background:var(--ny-cap) repeat-x 0 0/60px 11px;filter:drop-shadow(0 1px 1px rgba(60,90,130,.35));pointer-events:none}
+
+/* ёлочка у названия каждой страницы */
+html.ny .bar h1::after{content:"";display:inline-block;width:22px;height:24px;margin-left:10px;vertical-align:-3px;background:var(--ny-tree) no-repeat center/contain}
+
+/* вверху: сколько дней до Нового года */
+html.ny .nychip{display:flex;align-items:center;gap:6px;flex:none;padding:4px 12px 4px 6px;border-radius:999px;background:linear-gradient(90deg,#b71c1c,#e53935);color:#fff;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 1px 6px rgba(183,28,28,.35)}
+.nyico{display:inline-block;width:20px;height:22px;flex:none;background:var(--ny-tree) no-repeat center/contain}
+
+/* большое поздравление на «Ленте» и «Сводке» */
+html.ny .nywrap{display:block;width:100%;max-width:1600px;margin:0 auto;padding:20px 20px 0}
+.nyhero{position:relative;overflow:hidden;min-height:176px;display:flex;align-items:center;padding:22px 28px 34px;border-radius:14px;color:#fff;box-shadow:var(--sh);
+  background:radial-gradient(circle at 74% 22%,#fff8e1 0 17px,rgba(255,248,225,.16) 18px 34px,transparent 35px),linear-gradient(165deg,#0a1836 0%,#11295a 55%,#1b4380 100%)}
+.nyhero::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.75;animation:nystars 3s ease-in-out infinite alternate;background-size:170px 90px;
+  background-image:radial-gradient(1.3px 1.3px at 20px 18px,#fff 60%,transparent 64%),radial-gradient(1px 1px at 92px 40px,#fff 60%,transparent 64%),radial-gradient(1.5px 1.5px at 140px 12px,#fff 60%,transparent 64%),radial-gradient(1px 1px at 60px 70px,#cfe3ff 60%,transparent 64%)}
+.nyhero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.9;animation:nyfall 9s linear infinite;background-size:220px 200px;
+  background-image:radial-gradient(2.2px 2.2px at 30px 40px,#fff 60%,transparent 66%),radial-gradient(1.6px 1.6px at 120px 10px,#fff 60%,transparent 66%),radial-gradient(2.6px 2.6px at 170px 130px,#fff 60%,transparent 66%),radial-gradient(1.4px 1.4px at 70px 160px,#fff 60%,transparent 66%),radial-gradient(2px 2px at 200px 80px,#fff 60%,transparent 66%),radial-gradient(1.8px 1.8px at 10px 120px,#fff 60%,transparent 66%)}
+@keyframes nyfall{to{background-position:0 200px}}
+@keyframes nystars{to{opacity:.3}}
+.nyh-mnt{position:absolute;left:0;bottom:0;width:100%;height:58%;pointer-events:none}
+.nyh-tree{position:absolute;right:36px;bottom:2px;height:158px;width:auto;pointer-events:none;z-index:1}
+.nyl{animation:nyblink 1.8s ease-in-out infinite}
+@keyframes nyblink{50%{opacity:.2}}
+.nyh-star{transform-origin:75px 16px;animation:nystar 2.4s ease-in-out infinite}
+@keyframes nystar{50%{transform:scale(1.15);filter:drop-shadow(0 0 6px #ffe082)}}
+.nyh-text{position:relative;z-index:2;max-width:min(62%,780px)}
+.nyh-text h2{margin:0 0 6px;font-size:25px;line-height:1.25;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.45)}
+.nyhero .g{color:#ffd54f}
+.nyhero p{margin:3px 0;color:#e3edff;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.nyhero .nyh-ct{display:inline-block;margin:4px 0 8px;padding:4px 12px;border-radius:999px;background:rgba(229,57,53,.92);color:#fff;font-weight:700;font-size:15px;text-shadow:none}
+.nyhero .nyh-wish{font-style:italic;color:#bfe0ff}
+
+/* экран входа */
+html.ny .nylogin{display:flex;align-items:center;justify-content:center;gap:8px;margin:-4px 0 4px;color:light-dark(#c62828,#ff8a80);font-weight:600}
+
+/* после «Сохранено»: снежинка в сообщении и маленький салют */
+html.ny .toast:not(.err)::before{content:"❄";margin-right:8px}
+.nyburst{position:fixed;width:0;height:0;z-index:91;pointer-events:none}
+.nyburst i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:var(--c);font-style:normal;font-size:15px;line-height:8px;text-align:center;color:var(--c);animation:nyb 1.1s cubic-bezier(.2,.7,.3,1) forwards}
+.nyburst i:not(:empty){background:none}
+@keyframes nyb{0%{transform:translate(0,0) scale(.5);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
+
+@media (max-width:1100px){html.ny .nychip{display:none}}
+@media (max-width:700px){html.ny .nywrap{padding:12px 12px 0}.nyhero{min-height:150px;padding:16px 16px 30px}.nyh-tree{height:100px;right:6px}.nyh-text{max-width:68%}.nyh-text h2{font-size:18px}.nyhero p{font-size:13px}}
+@media print{.nysnow,.nyburst,.nychip,.nywrap,.nylogin{display:none!important}html.ny .top::before,html.ny .top::after,html.ny .side::after,html.ny .bar h1::after{display:none}html.ny body{background-image:none}}

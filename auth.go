@@ -514,7 +514,7 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{
 		"stages": StageNames, "stageRole": StageRole, "roles": RoleNames, "cols": StageCols,
 		"slots": Slots, "checks": Checks, "away": AwayKinds, "violations": ViolationNames,
-		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "adv_pending": advPending, "update": upd,
+		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "ny": setting("ny_decor"), "adv_pending": advPending, "update": upd,
 		"work":   map[string]string{"start": setting("work_start"), "end": setting("work_end"), "lunch_start": setting("lunch_start"), "lunch_end": setting("lunch_end"), "late_after": setting("late_after")},
 		"limits": map[string]int{"wc": settingInt("limit_wc"), "brk": settingInt("limit_brk"), "dl_docs": settingInt("dl_docs"), "dl_visa": settingInt("dl_visa"), "dl_travel": settingInt("dl_travel")},
 	})
