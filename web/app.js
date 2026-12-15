@@ -2442,8 +2442,14 @@ async function viewSettings() {
     <div class="chips" style="margin-bottom:14px">${secs.map(([k, t]) => `<button class="chip ${k === sec ? 'on' : ''}" data-sec-go="${k}">${t}${k === 'main' && upd.available ? ' •' : ''}</button>`).join('')}</div>
     <div data-sec="main"><div class="panel"><h3>Язык</h3>${langButtons()}</div>
     <div class="panel"><h3>Новогоднее оформление</h3><p class="sub">Снег, гирлянда, ёлка и поздравление — у всех сотрудников. Сами они его не выключат.</p>
-      <div class="chips">${[['auto', 'Само: с 18 декабря по 14 января'], ['on', 'Включено'], ['off', 'Выключено']].map(([k, t]) => `<button class="chip ${nyMode() === k ? 'on' : ''}" data-ny="${k}">${t}</button>`).join('')}</div>
-      <p class="sub">${nyOn() ? 'Сейчас: включено' : 'Сейчас: выключено'}</p></div>${updatePanel(upd)}
+      <div class="chips">${[['auto', 'Само: с 18 декабря по 14 января'], ['on', 'Включено'], ['off', 'Выключено']].map(([k, t]) => `<button class="chip ${nyMode() === k ? 'on' : ''}" data-ny="${k}" ${S.meta.ny_edit ? '' : 'disabled'}>${t}</button>`).join('')}</div>
+      <p class="sub">${nyOn() ? 'Сейчас: включено' : 'Сейчас: выключено'}${S.meta.ny_edit ? '' : ' · <span>Менять может только администратор</span>'}</p>
+      <h4 style="margin:16px 0 4px">Поздравление на весь экран</h4>
+      <p class="sub">Каждый сотрудник увидит его один раз, когда зайдёт в программу в первый новогодний день, и ещё раз после 1 января.</p>
+      <div class="row nyg-set">${S.meta.ny_photo ? `<img class="nyg-thumb" src="/api/ny/photo?v=${encodeURIComponent(S.meta.ny_photo)}" alt="Фото поздравления">` : ''}
+        ${S.meta.ny_edit ? `<label class="btn upl">${S.meta.ny_photo ? 'Заменить фото' : 'Поставить фото'}<input type="file" id="nyPh" accept="image/*"></label>${S.meta.ny_photo ? '<button class="btn" id="nyPhDel">Убрать фото</button>' : ''}` : ''}
+        <button class="btn" id="nyPrev">Посмотреть поздравление</button></div>
+      ${S.meta.ny_edit ? '<p class="sub">Если поставить новое фото, поздравление покажется всем ещё раз.</p>' : ''}</div>${updatePanel(upd)}
     <div class="panel"><h3>Как поставить программу сотруднику</h3><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
       ${d.addresses.length ? `<p><b>Поставить программу сотруднику:</b> на его компьютере нажмите вместе клавиши <b>Windows</b> и <b>R</b>, наберите строку ниже и нажмите Enter. Программа скачается с этого сервера и спросит «Это компьютер сотрудника?» — ответьте «Да».</p>
       ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}</div></div>
@@ -2481,6 +2487,9 @@ async function viewSettings() {
       <p class="sub">Общий аккаунт Google: на каждом компьютере сотрудника открой «Браузер» под его входом в Qoldau и войди в Google сам. Пароль сотрудникам не говори: браузер его не запоминает, а вход сохраняется.</p></div>
     <div class="setsave" data-sec="work fines safe web"><button class="btn p">Сохранить</button></div></form>`;
   $$('[data-ny]').forEach(b => b.onclick = run(async () => { await api('POST', '/api/settings', { ny_decor: b.dataset.ny }); setNyMode(b.dataset.ny); render(); toast('Сохранено'); }));
+  if ($('#nyPh')) $('#nyPh').onchange = run(async e => { const f = e.target.files[0]; if (!f) return; S.meta.ny_photo = await nyPhotoUpload(f); try { localStorage.setItem('qoldau-nygreet-' + S.me.id, nyGreetTag()); } catch (e) { } render(); toast('Фото поставлено'); }); // кто поставил, тому не показываем сразу: для этого есть «Посмотреть поздравление»
+  if ($('#nyPhDel')) $('#nyPhDel').onclick = run(async () => { await api('DELETE', '/api/ny/photo'); S.meta.ny_photo = ''; render(); toast('Фото убрано'); });
+  if ($('#nyPrev')) $('#nyPrev').onclick = () => nyGreet();
   const showSec = k => { S.setSec = k; $$('[data-sec]').forEach(el => el.hidden = !el.dataset.sec.split(' ').includes(k)); $$('[data-sec-go]').forEach(b => b.classList.toggle('on', b.dataset.secGo === k)); };
   showSec(sec);
   $$('[data-sec-go]').forEach(b => b.onclick = () => showSec(b.dataset.secGo));

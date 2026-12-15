@@ -43,6 +43,8 @@ var auditNames = map[string]string{
 	"POST /api/me/profile":                      "Изменил почту или телефон в профиле",
 	"POST /api/me/photo":                        "Поставил фото в профиле",
 	"DELETE /api/me/photo":                      "Убрал фото из профиля",
+	"POST /api/ny/photo":                        "Поставил фото в новогоднее поздравление",
+	"DELETE /api/ny/photo":                      "Убрал фото из новогоднего поздравления",
 	"POST /api/me/gpt-chat":                     "Начал свой чат ChatGPT",
 	"DELETE /api/users/{id}/gpt-chat":           "Дал сотруднику новый чат ChatGPT",
 	"GET /api/payroll":                          "Смотрел зарплаты и премии",

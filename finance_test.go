@@ -29,7 +29,9 @@ func TestFinance(t *testing.T) {
 	dir.ok("POST", "/api/expenses", map[string]any{"date": "2026-11-25", "category": "Налог 4%", "amount": 20_000, "account": "bank", "files": []int64{receipt(dir)}})
 	dir.no("POST", "/api/expenses", map[string]any{"date": "2026-11-25", "category": "Аренда", "amount": 1, "account": "сейф", "files": []int64{receipt(dir)}})
 
-	month := func() map[string]any { return dir.ok("GET", "/api/finance/month?month=2026-11", nil)["report"].(map[string]any) }
+	month := func() map[string]any {
+		return dir.ok("GET", "/api/finance/month?month=2026-11", nil)["report"].(map[string]any)
+	}
 	line := func(rep map[string]any, name string) int64 {
 		for _, x := range rep["lines"].([]any) {
 			if l := x.(map[string]any); l["name"] == name {

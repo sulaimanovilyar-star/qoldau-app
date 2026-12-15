@@ -209,6 +209,10 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неверные данные")
 		return
 	}
+	if v, ok := in["ny_decor"]; ok && v != setting("ny_decor") && !nyEditor(u) {
+		fail(w, 403, nyEditorOnly)
+		return
+	}
 	// сначала проверяем всё, потом сохраняем: ошибка в одном поле не должна сохранить половину настроек
 	save := map[string]string{}
 	for k, v := range in {

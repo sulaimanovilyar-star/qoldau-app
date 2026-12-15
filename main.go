@@ -353,6 +353,9 @@ func routes() http.Handler {
 	a("POST /api/me/profile", hSetMyProfile)
 	a("POST /api/me/photo", hSetMyPhoto)
 	a("DELETE /api/me/photo", hDeleteMyPhoto)
+	a("GET /api/ny/photo", hNYPhoto)     // фото новогоднего поздравления (nygreet.go)
+	d("POST /api/ny/photo", hNYPhotoPut) // меняет только администратор: проверка внутри
+	d("DELETE /api/ny/photo", hNYPhotoDelete)
 	a("GET /api/users/{id}/photo", hUserPhoto)
 	a("GET /api/me/prefs/{key}", hGetPref) // вкладки браузера (prefs.go)
 	a("POST /api/me/prefs/{key}", hPutPref)

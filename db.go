@@ -584,6 +584,11 @@ var schema = []string{
 		note TEXT NOT NULL DEFAULT '',
 		created_by INTEGER,
 		created_at TEXT NOT NULL)`,
+	// фото для новогоднего поздравления на весь экран (nygreet.go): одно на всю программу
+	`CREATE TABLE IF NOT EXISTS ny_photo(
+		id INTEGER PRIMARY KEY CHECK(id=1),
+		data BLOB NOT NULL,
+		v TEXT NOT NULL)`,
 	// Личные настройки сотрудника, общие для всех компьютеров (вкладки браузера).
 	`CREATE TABLE IF NOT EXISTS user_prefs(
 		user_id INTEGER NOT NULL,

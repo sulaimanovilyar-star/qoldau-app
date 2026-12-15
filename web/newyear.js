@@ -75,6 +75,7 @@ function nyScene() {
 function nyChip() {
   nySync();
   if (!nyOn()) return '';
+  setTimeout(nyGreetMaybe, 700); // поздравление на весь экран — один раз (ниже)
   return `<div class="nychip"><span class="nyico"></span><span class="nyct">${esc(nyCountText())}</span></div>`;
 }
 function nyHero() {
@@ -168,6 +169,67 @@ function nyBurst() {
 }
 const nyToast0 = toast;
 toast = function (msg, err) { nyToast0(msg, err); if (!err && nyOn()) nyBurst(); }; // eslint-disable-line no-func-assign
+
+// ---------- поздравление на весь экран (nygreet.go) ----------
+// Каждый сотрудник видит его один раз: в первый новогодний день, когда зайдёт в программу, и ещё раз
+// после 1 января. Администратор поставил новое фото — поздравление покажется всем ещё раз.
+function nyGreetTag() { return `${nyYear()}-${nyLeftDec() ? 'pre' : 'new'}-${(S.meta && S.meta.ny_photo) || 0}`; }
+function nyGreetMaybe() {
+  if (!nyOn() || !S.me || S.me.as_by || !S.meta || $('.nygreet')) return; // под чужой учёткой не показываем
+  const key = 'qoldau-nygreet-' + S.me.id;
+  try { if (localStorage.getItem(key) === nyGreetTag()) return; } catch (e) { return; }
+  nyGreet(() => { try { localStorage.setItem(key, nyGreetTag()); } catch (e) { } });
+}
+function nyGreet(onClose) {
+  if ($('.nygreet')) return;
+  const pre = nyLeftDec(), y = nyYear(), ph = S.meta && S.meta.ny_photo, wish = NY_WISH[Math.floor(Math.random() * NY_WISH.length)];
+  const flakes = Array.from({ length: 48 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;--s:${(4 + Math.random() * 9).toFixed(0)}px;--t:${(7 + Math.random() * 9).toFixed(1)}s;--d:-${(Math.random() * 15).toFixed(1)}s;--x:${(Math.random() * 80 - 40).toFixed(0)}px"></i>`).join('');
+  const box = document.createElement('div');
+  box.className = 'nygreet';
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Новогоднее поздравление');
+  box.innerHTML = `<div class="nyg-snow" aria-hidden="true">${flakes}</div><div class="nyg-garland" aria-hidden="true"></div>
+    <div class="nyg-card">
+      <div class="nyg-photo">${ph ? `<img class="nyg-bg" src="/api/ny/photo?v=${encodeURIComponent(ph)}" alt="" aria-hidden="true"><img class="nyg-img" src="/api/ny/photo?v=${encodeURIComponent(ph)}" alt="">` : `<div class="nyhero nyg-art">${nyScene()}</div>`}</div>
+      <div class="nyg-text">
+        <img class="nyg-logo" src="logo.png" alt="Qoldau Study">
+        <p class="nyg-kk" translate="no">Жаңа жылыңыз құтты болсын!</p>
+        <h1>${pre ? `С наступающим Новым ${y} годом!` : `С Новым ${y} годом!`}</h1>
+        <p class="nyg-ct nyct">${esc(nyCountText())}</p>
+        <p><b>Дорогая команда Qoldau Study!</b></p>
+        <p>${pre ? 'Спасибо за этот год: за каждого студента, который поедет учиться в Китай, за собранные документы, визы, звонки родителям и ваше терпение.'
+          : 'Спасибо за прошлый год: за каждого студента, который поехал учиться в Китай, за документы, визы, звонки родителям и ваше терпение.'}</p>
+        <p>Пусть новый год принесёт здоровье, тепло в семье, много довольных клиентов и только одобренные визы!</p>
+        <p class="nyg-wish">${esc(wish)}</p>
+        <button class="btn p nyg-go">${pre ? 'Спасибо! С наступающим!' : 'Спасибо! С Новым годом!'}</button>
+      </div></div>`;
+  document.body.appendChild(box);
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const close = () => {
+    if (box.classList.contains('out')) return;
+    document.removeEventListener('keydown', onKey);
+    box.classList.add('out'); setTimeout(() => box.remove(), 350);
+    if (onClose) onClose();
+    toast(pre ? 'С наступающим!' : 'С Новым годом!');
+  };
+  document.addEventListener('keydown', onKey);
+  $('.nyg-go', box).onclick = close;
+  setTimeout(() => { const b = $('.nyg-go', box); if (b) b.focus(); }, 60);
+}
+// фото для поздравления: страница сама уменьшает его до 1600 точек и сохраняет как JPG (подойдёт и WEBP)
+async function nyPhotoUpload(file) {
+  let img;
+  try { img = await createImageBitmap(file); } catch (e) { throw new Error('Это не фото. Подойдёт JPG, PNG или WEBP'); }
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', .88));
+  let r;
+  try { r = await fetch('/api/ny/photo', { method: 'POST', headers: { 'X-Qoldau': '1', 'Content-Type': 'image/jpeg' }, credentials: 'same-origin', body: blob }); }
+  catch (e) { throw new Error('Нет связи с сервером. Проверь сеть или что сервер включён.'); }
+  let d = null; try { d = await r.json(); } catch (e) { }
+  if (!r.ok) throw new Error((d && d.error) || 'Ошибка ' + r.status);
+  return d.photo;
+}
 
 // ---------- включить / выключить ----------
 function nySync() {

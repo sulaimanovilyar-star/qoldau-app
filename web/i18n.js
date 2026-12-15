@@ -750,6 +750,30 @@ const I18N_SRC = `
 Ещё не переписывались|Әлі хат алмаспадыңыздар|No messages yet|尚无消息
 Кому написать?|Кімге жазу керек?|Who do you want to write to?|要写给谁？
 Начать переписку с сотрудником|Қызметкермен хат алмасуды бастау|Start a conversation with a colleague|与同事开始对话
+Новогоднее поздравление|Жаңа жылдық құттықтау|New Year greeting|新年祝福
+С наступающим Новым # годом!|Келе жатқан # жылыңызбен!|Happy New Year #!|# 新年快乐！
+Дорогая команда Qoldau Study!|Qoldau Study-дің қымбатты командасы!|Dear Qoldau Study team!|亲爱的 Qoldau Study 团队！
+Спасибо за этот год: за каждого студента, который поедет учиться в Китай, за собранные документы, визы, звонки родителям и ваше терпение.|Осы жыл үшін рахмет: Қытайға оқуға баратын әр студент үшін, жиналған құжаттар, визалар, ата-аналарға қоңыраулар және сабырлылығыңыз үшін.|Thank you for this year: for every student who will go to study in China, for the documents, visas, calls to parents and your patience.|感谢这一年：为每一位即将赴华留学的学生，为整理的文件、签证、与家长的通话以及你们的耐心。
+Спасибо за прошлый год: за каждого студента, который поехал учиться в Китай, за документы, визы, звонки родителям и ваше терпение.|Өткен жыл үшін рахмет: Қытайға оқуға аттанған әр студент үшін, құжаттар, визалар, ата-аналарға қоңыраулар және сабырлылығыңыз үшін.|Thank you for the past year: for every student who went to study in China, for the documents, visas, calls to parents and your patience.|感谢过去的一年：为每一位赴华留学的学生，为文件、签证、与家长的通话以及你们的耐心。
+Пусть новый год принесёт здоровье, тепло в семье, много довольных клиентов и только одобренные визы!|Жаңа жыл денсаулық, отбасына жылулық, көп риза клиент және тек мақұлданған визалар әкелсін!|May the new year bring health, warmth at home, lots of happy clients and only approved visas!|愿新的一年带来健康、家庭温暖、众多满意的客户，签证全部获批！
+Спасибо! С наступающим!|Рахмет! Келе жатқан мерекеңізбен!|Thank you! Happy holidays!|谢谢！节日快乐！
+Спасибо! С Новым годом!|Рахмет! Жаңа жылыңызбен!|Thank you! Happy New Year!|谢谢！新年快乐！
+С наступающим!|Келе жатқан мерекеңізбен!|Happy holidays!|节日快乐！
+С Новым годом!|Жаңа жылыңызбен!|Happy New Year!|新年快乐！
+Менять может только администратор|Тек әкімші өзгерте алады|Only the administrator can change this|只有管理员可以更改
+Поздравление на весь экран|Толық экранды құттықтау|Full-screen greeting|全屏祝福
+Каждый сотрудник увидит его один раз, когда зайдёт в программу в первый новогодний день, и ещё раз после # января.|Әр қызметкер оны бір рет көреді: бағдарламаға алғашқы жаңа жылдық күні кіргенде және # қаңтардан кейін тағы бір рет.|Each employee sees it once when they open the program on the first holiday day, and once more after January #.|每位员工在新年装饰开始的第一天进入程序时看到一次，# 月 1 日后再看到一次。
+Заменить фото|Фотоны ауыстыру|Replace photo|更换照片
+Посмотреть поздравление|Құттықтауды көру|Preview greeting|预览祝福
+Фото поздравления|Құттықтау фотосы|Greeting photo|祝福照片
+Если поставить новое фото, поздравление покажется всем ещё раз.|Жаңа фото қойсаңыз, құттықтау барлығына тағы көрсетіледі.|If you add a new photo, everyone will see the greeting again.|更换照片后，所有人会再次看到祝福。
+Новогоднее оформление меняет только администратор|Жаңа жылдық безендіруді тек әкімші өзгертеді|Only the administrator changes the New Year decoration|只有管理员可以更改新年装饰
+Это не фото. Подойдёт JPG, PNG или WEBP|Бұл фото емес. JPG, PNG немесе WEBP келеді|This is not a photo. Use JPG, PNG or WEBP|这不是照片。请使用 JPG、PNG 或 WEBP
+Это не фото. Подойдёт JPG или PNG|Бұл фото емес. JPG немесе PNG келеді|This is not a photo. Use JPG or PNG|这不是照片。请使用 JPG 或 PNG
+Фото больше # МБ|Фото # МБ-тан үлкен|Photo is larger than # MB|照片大于 # MB
+Фото не дошло, попробуйте ещё раз|Фото жетпеді, қайта көріңіз|The photo didn't arrive, please try again|照片未上传成功，请重试
+Фото слишком маленькое или слишком большое|Фото тым кішкентай немесе тым үлкен|The photo is too small or too large|照片太小或太大
+Фото испорчено|Фото бүлінген|The photo is damaged|照片已损坏
 Как в Windows|Windows сияқты|Like Windows|跟随系统
 `;
 const I18N = new Map(), I18N_NUM = new Map();
