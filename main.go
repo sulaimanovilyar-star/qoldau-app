@@ -363,6 +363,15 @@ func routes() http.Handler {
 	a("POST /api/me/gpt-chat", hSetMyGptChat)
 	d("DELETE /api/users/{id}/gpt-chat", hResetGptChat)
 	a("POST /api/login-as/back", hLoginAsBack) // директор возвращается из учётки сотрудника (loginas.go)
+	// «Экран сотрудника» (screen.go): директор и администратор смотрят экран сотрудника и управляют им;
+	// окно сотрудника присылает снимки и получает нажатия. Права проверяются внутри.
+	a("POST /api/screen/{id}/start", hScreenStart)
+	a("POST /api/screen/{id}/stop", hScreenStop)
+	a("GET /api/screen/{id}", hScreenState)
+	a("GET /api/screen/{id}/frame", hScreenFrame)
+	a("POST /api/screen/{id}/input", hScreenInput)
+	a("GET /api/screen/poll", hScreenPoll)
+	a("POST /api/screen/frame", hScreenPush)
 
 	// только директор
 	d("POST /api/students/{id}/move", hMove)

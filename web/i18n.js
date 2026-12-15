@@ -780,6 +780,22 @@ const I18N_SRC = `
 Удалить всю переписку этих сотрудников? Она удалится у обоих вместе с фото и файлами. Вернуть нельзя.|Осы қызметкерлердің бүкіл хат алмасуын өшіру керек пе? Ол екеуінде де фото мен файлдарымен бірге өшеді. Қайтару мүмкін емес.|Delete the whole conversation between these employees? It will be deleted for both, with photos and files. This cannot be undone.|删除这两位员工的全部对话？双方的对话连同照片和文件都会被删除，无法恢复。
 Удалить всю переписку с этим сотрудником? Она удалится и у вас, и у него вместе с фото и файлами. Вернуть нельзя.|Осы қызметкермен бүкіл хат алмасуды өшіру керек пе? Ол сізде де, онда да фото мен файлдарымен бірге өшеді. Қайтару мүмкін емес.|Delete the whole conversation with this employee? It will be deleted for both of you, with photos and files. This cannot be undone.|删除与该员工的全部对话？你们双方的对话连同照片和文件都会被删除，无法恢复。
 Ошибка в программе|Бағдарламада қате|Program error|程序出错
+Экран сотрудника|Қызметкердің экраны|Employee screen|员工屏幕
+Экран сотрудника: смотреть и управлять|Қызметкердің экраны: қарау және басқару|Employee screen: view and control|员工屏幕：查看和控制
+смотрит экран этого компьютера|осы компьютердің экранын көріп отыр|is viewing this computer's screen|正在查看这台电脑的屏幕
+Экран|Экран|Screen|屏幕
+Управлять|Басқару|Control|控制
+Нажимать и печатать на компьютере сотрудника|Қызметкердің компьютерінде басу және теру|Click and type on the employee's computer|在员工电脑上点击和输入
+Подключаюсь к компьютеру сотрудника…|Қызметкердің компьютеріне қосылып жатырмын…|Connecting to the employee's computer…|正在连接员工的电脑…
+Ждём окно программы у сотрудника. Если долго ничего нет: у него закрыта программа Qoldau или выключен компьютер.|Қызметкердегі бағдарлама терезесін күтудеміз. Ұзақ уақыт ештеңе болмаса: оның Qoldau бағдарламасы жабық немесе компьютері өшірулі.|Waiting for the program window on the employee's computer. If nothing appears for a while, Qoldau is closed there or the computer is off.|正在等待员工电脑上的程序窗口。如果长时间没有画面：对方的 Qoldau 已关闭或电脑已关机。
+Сотрудник открыл Qoldau не в окне программы (в браузере или в старом окне), так экран не виден. Окно программы обновится само в течение пары минут.|Қызметкер Qoldau-ды бағдарлама терезесінде емес (браузерде немесе ескі терезеде) ашқан, сондықтан экран көрінбейді. Бағдарлама терезесі бірнеше минутта өзі жаңарады.|The employee opened Qoldau outside the program window (in a browser or an old window), so the screen is not visible. The program window will update itself within a couple of minutes.|员工没有在程序窗口中打开 Qoldau（而是在浏览器或旧窗口中），因此看不到屏幕。程序窗口会在几分钟内自动更新。
+Видно вживую|Тікелей көрінеді|Live|实时画面
+Сотрудник видит вверху красную полосу, что вы смотрите его экран. Начало и конец показа записываются в «Журнал».|Қызметкер жоғарыда сіз оның экранын көріп отырғаныңыз туралы қызыл жолақты көреді. Көрсетудің басы мен соңы «Журналға» жазылады.|The employee sees a red bar at the top saying you are viewing their screen. The start and the end are recorded in the Log.|员工会在顶部看到红色提示条，表明您正在查看其屏幕。开始和结束都会记录在“日志”中。
+Чтобы управлять: включите «Управлять», нажмите на экран и печатайте. Вставить свой текст: Ctrl+V.|Басқару үшін: «Басқару» белгісін қойып, экранды басып, теріңіз. Өз мәтініңізді қою: Ctrl+V.|To control: turn on «Control», click the screen and type. To paste your own text: Ctrl+V.|要控制：开启“控制”，点击屏幕并输入。粘贴您自己的文字：Ctrl+V。
+Показ закончен|Көрсету аяқталды|Viewing has ended|查看已结束
+Экран сотрудника может смотреть только директор или администратор|Қызметкердің экранын тек директор немесе әкімші көре алады|Only the director or an administrator can view an employee's screen|只有主管或管理员可以查看员工屏幕
+Смотреть можно только экран работающего сотрудника (не директора и не администратора)|Тек жұмыс істейтін қызметкердің экранын көруге болады (директордың немесе әкімшінің емес)|You can only view the screen of an active employee (not a director or an administrator)|只能查看在职员工的屏幕（不能查看主管或管理员）
+Показ экрана закончен|Экранды көрсету аяқталды|Screen viewing has ended|屏幕查看已结束
 Как в Windows|Windows сияқты|Like Windows|跟随系统
 `;
 const I18N = new Map(), I18N_NUM = new Map();

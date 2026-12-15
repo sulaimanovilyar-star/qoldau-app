@@ -221,6 +221,7 @@ func openWindow(find func() string, kiosk bool) bool {
 		}
 		return s
 	})
+	bindScreen(w)       // «Экран сотрудника»: снимок экрана и нажатия директора (screen_windows.go)
 	newWebHost(w, hwnd) // WhatsApp и браузер внутри окна (webpane_windows.go)
 	if kiosk {
 		w.Bind("qoldauPower", func(a string) { kioskPower(a) })

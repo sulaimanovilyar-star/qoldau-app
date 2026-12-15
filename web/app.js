@@ -241,8 +241,9 @@ function navItems() {
 }
 function navItems0() {
   const r = S.me.role;
-  // WhatsApp и браузер есть только в программе для Windows; директору под учёткой сотрудника они не открываются
-  const web = hasWeb() && !S.me.as_by ? Object.entries(WEBV) : [];
+  // WhatsApp и браузер есть только в программе для Windows. Директору под учёткой сотрудника вместо них —
+  // «Экран сотрудника»: его WhatsApp и всё остальное живут на его компьютере, там их и видно (web/screen.js)
+  const web = S.me.as_by ? [['screen', 'Экран сотрудника']] : hasWeb() ? Object.entries(WEBV) : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
   if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
@@ -320,6 +321,7 @@ function drawTabs() {
 
 // значки меню слева (рисуются линией, цвет берут от текста)
 const NAV_ICON = {
+  screen: 'M3 4h18v12H3zM8 20h8M12 16v4',
   summary: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   all: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z', mine: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
   collected: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
@@ -2346,9 +2348,12 @@ async function viewUsers() {
     if (!confirm(`Дать сотруднику «${u.name}» новый чат ChatGPT? Старый чат останется в аккаунте, но у сотрудника открываться больше не будет.`)) return;
     await api('DELETE', `/api/users/${u.id}/gpt-chat`); toast('Готово: со следующего вопроса у сотрудника начнётся новый чат');
   });
+  // экран компьютера сотрудника: его WhatsApp и всё, что открыто (web/screen.js)
+  const scrU = run(async u => { await scrOpen(u.id, u.name); });
   // карточка сотрудника: всё, что с ним можно сделать, крупными кнопками
   const cardU = u => {
     const acts = locked(u) ? [] : [['Изменить: имя, должность, оклад', 'p', editU], ['Новый пароль', '', passU],
+      ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Экран сотрудника: смотреть и управлять', 'p', scrU]] : []),
       ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Войти как этот сотрудник', '', asU]] : []),
       ...(!fullRole(u.role) ? [['Новый чат ChatGPT', '', gptU]] : []),
       ...(u.role === 'director' || u.id === S.me.id ? [] : [['Удалить учётку', 'bad', delU]])];
@@ -3187,7 +3192,7 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { profile: viewProfile, mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
+const VIEWS = { profile: viewProfile, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();
