@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -42,21 +45,175 @@ func maybeBackup() {
 	}
 	if err := doBackup(); err != nil {
 		log.Printf("Резервная копия не сделана: %v", err)
+		return
+	}
+	// копии из прежних версий лежат открытыми: шифруем их в фоне, по одной, не задерживая работу
+	go encryptOldBackups()
+}
+
+var oldBackupsMu sync.Mutex // шифрование старых копий идёт только одно
+
+// encryptOldBackups шифрует копии базы из версий до шифрования копий (qoldau-….db) в обеих папках,
+// в том числе на флешке, и удаляет открытые. Каждая копия — под backupMu: очередная копия
+// ждёт не дольше одного файла. Что не получилось (флешку вынули, места нет), повторится после следующей копии.
+func encryptOldBackups() {
+	if fileKey == nil || !oldBackupsMu.TryLock() {
+		return
+	}
+	defer oldBackupsMu.Unlock()
+	done, failed := 0, 0
+	var lastErr error
+	for _, d := range []string{backupDir(), strings.TrimSpace(setting("backup_dir2"))} {
+		if d == "" {
+			continue
+		}
+		dbDir := filepath.Join(d, "db")
+		backupMu.Lock()
+		removeStaleTmp(dbDir)
+		backupMu.Unlock()
+		for _, n := range listBackups(dbDir) {
+			if !strings.HasSuffix(n, backupExtPlain) {
+				continue
+			}
+			backupMu.Lock()
+			ok, err := encryptOldBackup(filepath.Join(dbDir, n))
+			backupMu.Unlock()
+			if err != nil {
+				failed++
+				lastErr = fmt.Errorf("%s: %v", n, err)
+			} else if ok {
+				done++
+			}
+		}
+	}
+	if done > 0 {
+		log.Printf("Зашифровано старых копий базы: %d", done)
+	}
+	if failed > 0 {
+		log.Printf("Не удалось зашифровать старых копий базы: %d (последняя ошибка %v), попробую после следующей копии", failed, lastErr)
 	}
 }
 
-func backupTo(dir, name string, fromDB bool) (string, int, error) {
+// encryptOldBackup шифрует одну старую копию qoldau-….db в qoldau-….db.enc. Открытую удаляет,
+// только когда зашифрованная расшифровывается точно в такой же файл. true — открытой больше нет.
+func encryptOldBackup(plain string) (bool, error) {
+	if _, err := os.Stat(plain); err != nil {
+		return false, nil // её уже убрала чистка
+	}
+	want, err := contentHash(plain)
+	if err != nil {
+		return false, err
+	}
+	enc := strings.TrimSuffix(plain, backupExtPlain) + backupExtEnc
+	if _, err := os.Stat(enc); err == nil {
+		// зашифрованная копия той же минуты уже есть: прошлый раз прервался перед удалением
+		// открытой, или копию сделали дважды за минуту. Открытую удаляем, только если это та же копия.
+		if got, err := contentHash(enc); err == nil && bytes.Equal(got, want) {
+			return true, os.Remove(plain)
+		}
+		return false, nil // другая копия той же минуты: открытую уберёт обычная чистка
+	}
+	if err := encryptCopy(plain, enc); err != nil {
+		return false, err
+	}
+	if got, err := contentHash(enc); err != nil || !bytes.Equal(got, want) {
+		os.Remove(enc)
+		if err == nil {
+			err = errors.New("зашифрованная копия не совпала с открытой, открытая оставлена")
+		}
+		return false, err
+	}
+	return true, os.Remove(plain)
+}
+
+// contentHash: SHA-256 содержимого файла; зашифрованный сначала расшифровывается.
+func contentHash(p string) ([]byte, error) {
+	r, _, c, err := openDoc(p)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return nil, err
+	}
+	return h.Sum(nil), nil
+}
+
+// removeStaleTmp удаляет обрывки записи копий (служба остановилась посреди копии).
+// Вызывать под backupMu: тогда никакая копия в эту папку сейчас не пишется.
+func removeStaleTmp(dbDir string) {
+	entries, _ := os.ReadDir(dbDir)
+	for _, e := range entries {
+		if n := e.Name(); !e.IsDir() && strings.HasPrefix(n, backupPrefix) && strings.HasSuffix(n, ".tmp") {
+			os.Remove(filepath.Join(dbDir, n))
+		}
+	}
+}
+
+// Имена копий базы: qoldau-2026-12-15_10-00.db.enc — зашифрованная (так делаются все новые),
+// qoldau-2026-12-15_10-00.db — старая, из версий до шифрования копий. Восстановить можно обе.
+const (
+	backupPrefix   = "qoldau-"
+	backupExtEnc   = ".db.enc"
+	backupExtPlain = ".db"
+)
+
+// backupStamp: «qoldau-2026-12-15_10-00.db.enc» → «2026-12-15_10-00»; не копия базы → "".
+func backupStamp(name string) string {
+	if !strings.HasPrefix(name, backupPrefix) {
+		return ""
+	}
+	s := name[len(backupPrefix):]
+	switch {
+	case strings.HasSuffix(s, backupExtEnc):
+		s = strings.TrimSuffix(s, backupExtEnc)
+	case strings.HasSuffix(s, backupExtPlain):
+		s = strings.TrimSuffix(s, backupExtPlain)
+	default:
+		return ""
+	}
+	if len(s) < len("2006-01-02") {
+		return ""
+	}
+	return s
+}
+
+// listBackups: копии базы в папке, сверху самая новая (зашифрованные и старые вперемешку, по времени).
+func listBackups(dbDir string) []string {
+	entries, _ := os.ReadDir(dbDir)
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && backupStamp(e.Name()) != "" {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Slice(names, func(i, j int) bool {
+		a, b := backupStamp(names[i]), backupStamp(names[j])
+		if a != b {
+			return a > b
+		}
+		return names[i] > names[j]
+	})
+	return names
+}
+
+// backupTo кладёт копию базы в dir\db и новые документы в dir\files.
+// from = "" — копия снимается с работающей базы; иначе в папку копируется готовая копия from (вторая папка).
+func backupTo(dir, from string) (string, int, error) {
 	dbDir := filepath.Join(dir, "db")
 	if err := os.MkdirAll(dbDir, 0o755); err != nil {
 		return "", 0, fmt.Errorf("не могу создать папку %s: %v", dir, err)
 	}
-	target := filepath.Join(dbDir, filepath.Base(name))
-	os.Remove(target)
-	if fromDB {
-		if _, err := db.Exec(`VACUUM INTO ?`, target); err != nil {
-			return "", 0, fmt.Errorf("копия базы: %v", err)
-		}
-	} else if err := copyFile(name, target); err != nil {
+	var target string
+	var err error
+	if from == "" {
+		target, err = writeDBCopy(dbDir)
+	} else {
+		target = filepath.Join(dbDir, filepath.Base(from))
+		err = copyFile(from, target)
+	}
+	if err != nil {
 		return "", 0, fmt.Errorf("копия базы: %v", err)
 	}
 	copied, err := mirrorFiles(filesDir, filepath.Join(dir, "files"))
@@ -67,11 +224,34 @@ func backupTo(dir, name string, fromDB bool) (string, int, error) {
 	return target, copied, nil
 }
 
+// writeDBCopy снимает копию с работающей базы в папку dbDir и шифрует её ключом документов
+// (data\secret.key): кто унесёт флешку или папку с копиями, базу не откроет.
+// Открытая копия пишется рядом с самой базой (в data), а не в папку копий,
+// поэтому на флешке не остаётся даже удалённого незашифрованного файла.
+func writeDBCopy(dbDir string) (string, error) {
+	stamp := now().Format("2006-01-02_15-04")
+	if fileKey == nil {
+		// ключ не загружен (директор уже видит предупреждение): шифровать нечем, а без копий
+		// оставаться нельзя. Обычная копия — только в первую папку, вторую doBackup пропускает.
+		target := filepath.Join(dbDir, backupPrefix+stamp+backupExtPlain)
+		os.Remove(target)
+		_, err := db.Exec(`VACUUM INTO ?`, target)
+		return target, err
+	}
+	plain := filepath.Join(dataDir, "backup.tmp")
+	os.Remove(plain)
+	defer os.Remove(plain)
+	if _, err := db.Exec(`VACUUM INTO ?`, plain); err != nil {
+		return "", err
+	}
+	target := filepath.Join(dbDir, backupPrefix+stamp+backupExtEnc)
+	return target, encryptCopy(plain, target)
+}
+
 func doBackup() error {
 	backupMu.Lock()
 	defer backupMu.Unlock()
-	name := "qoldau-" + now().Format("2006-01-02_15-04") + ".db"
-	main, copied, err := backupTo(backupDir(), name, true)
+	main, copied, err := backupTo(backupDir(), "")
 	if err != nil {
 		setSetting("last_backup_error", now().Format("02.01.2006 15:04")+": "+err.Error())
 		return err
@@ -81,7 +261,12 @@ func doBackup() error {
 	setSetting("last_backup_error", "")
 	// вторая копия: другой диск, флешка или папка на другом компьютере
 	if d2 := strings.TrimSpace(setting("backup_dir2")); d2 != "" {
-		if _, _, err := backupTo(d2, main, false); err != nil {
+		if !strings.HasSuffix(main, backupExtEnc) {
+			// незашифрованную копию на флешку или чужой компьютер не кладём
+			msg := "ключ шифрования не загружен, а без шифрования копию во вторую папку не кладём"
+			setSetting("last_backup2_error", now().Format("02.01.2006 15:04")+": "+msg)
+			log.Printf("Вторая копия не сделана: %s", msg)
+		} else if _, _, err := backupTo(d2, main); err != nil {
 			setSetting("last_backup2_error", now().Format("02.01.2006 15:04")+": "+err.Error())
 			log.Printf("Вторая копия не сделана: %v", err)
 		} else {
@@ -140,25 +325,16 @@ func pruneBackups(dir string, keepDays int) {
 	if keepDays <= 0 {
 		keepDays = 30
 	}
-	entries, _ := os.ReadDir(dir)
-	var names []string
-	for _, e := range entries {
-		n := e.Name()
-		if strings.HasPrefix(n, "qoldau-") && strings.HasSuffix(n, ".db") && len(n) >= len("qoldau-2006-01-02.db") {
-			names = append(names, n)
-		}
-	}
-	sort.Strings(names)
+	names := listBackups(dir) // сверху самая новая; старые .db и новые .db.enc вместе
 	cut := now().AddDate(0, 0, -keepDays).Format("2006-01-02")
 	recent := now().Add(-48 * time.Hour).Format("2006-01-02_15-04")
 	seenDay := map[string]bool{}
 	// идём от новых к старым: последние 3 копии и копии за 2 суток не трогаем,
 	// дальше оставляем самую позднюю копию каждого дня
-	for i := len(names) - 1; i >= 0; i-- {
-		n := names[i]
-		stamp := strings.TrimSuffix(n[len("qoldau-"):], ".db")
+	for i, n := range names {
+		stamp := backupStamp(n)
 		day := stamp[:10]
-		keep := i >= len(names)-3 || stamp >= recent
+		keep := i < 3 || stamp >= recent
 		if !keep && day >= cut && !seenDay[day] {
 			keep = true
 		}
@@ -172,7 +348,7 @@ func pruneBackups(dir string, keepDays int) {
 func lastBackupInfo() map[string]any {
 	return map[string]any{"last": setting("last_backup"), "error": setting("last_backup_error"), "dir": backupDir(),
 		"dir2": setting("backup_dir2"), "last2": setting("last_backup2"), "error2": setting("last_backup2_error"),
-		"key_saved": setting("key_saved") == "1", "key_error": keyErr}
+		"key_saved": setting("key_saved") == "1", "key_error": keyErr, "enc": fileKey != nil}
 }
 
 func hBackupNow(w http.ResponseWriter, r *http.Request, u *User) {

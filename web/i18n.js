@@ -797,6 +797,19 @@ const I18N_SRC = `
 Смотреть можно только экран работающего сотрудника (не директора и не администратора)|Тек жұмыс істейтін қызметкердің экранын көруге болады (директордың немесе әкімшінің емес)|You can only view the screen of an active employee (not a director or an administrator)|只能查看在职员工的屏幕（不能查看主管或管理员）
 Показ экрана закончен|Экранды көрсету аяқталды|Screen viewing has ended|屏幕查看已结束
 Как в Windows|Windows сияқты|Like Windows|跟随系统
+Копии зашифрованы.|Көшірмелер шифрланған.|Backups are encrypted.|备份已加密。
+База и документы в копиях открываются только ключом шифрования. Кто унесёт флешку или папку с копиями, ничего не прочитает.|Көшірмелердегі база мен құжаттар тек шифрлау кілтімен ашылады. Флешканы немесе көшірмелер қалтасын алып кеткен адам ештеңе оқи алмайды.|The database and documents in backups open only with the encryption key. Anyone who takes the USB stick or the backup folder cannot read anything.|备份中的数据库和文件只能用加密密钥打开。拿走U盘或备份文件夹的人什么也读不到。
+Копии сейчас не шифруются:|Көшірмелер қазір шифрланбайды:|Backups are not encrypted right now:|备份目前未加密：
+ключ шифрования не загружен. Копия делается только в первую папку, во вторую не кладётся, пока ключ не вернут.|шифрлау кілті жүктелмеген. Кілт қайтарылғанша көшірме тек бірінші қалтаға жасалады, екіншісіне салынбайды.|the encryption key is not loaded. Until the key is back, backups go only to the first folder, not to the second.|加密密钥未加载。在密钥恢复之前，备份只保存到第一个文件夹，不会放入第二个文件夹。
+Без ключа копию не открыть.|Кілтсіз көшірмені ашу мүмкін емес.|A backup cannot be opened without the key.|没有密钥无法打开备份。
+Если сервер сломается, данные из копии вернутся только с записанным ключом.|Сервер бұзылса, көшірмедегі деректер тек жазып алынған кілтпен қайтарылады.|If the server breaks, data can be restored from a backup only with the written-down key.|如果服务器损坏，只有用抄下的密钥才能从备份恢复数据。
+✓ Ключ записан.|✓ Кілт жазып алынған.|✓ Key written down.|✓ 密钥已抄下。
+Ключ ещё не записан. Запиши его ниже, в «Ключ шифрования документов и копий», и храни на бумаге отдельно от сервера.|Кілт әлі жазылмаған. Оны төменде, «Құжаттар мен көшірмелерді шифрлау кілті» бөлімінде жазып алып, қағазда серверден бөлек сақта.|The key is not written down yet. Write it down below, in "Encryption key for documents and backups", and keep the paper away from the server.|密钥尚未抄下。请在下方“文件和备份的加密密钥”中抄下，并将纸张与服务器分开保存。
+Ключ шифрования документов и копий|Құжаттар мен көшірмелерді шифрлау кілті|Encryption key for documents and backups|文件和备份的加密密钥
+Документы на сервере, а в резервных копиях и база, и документы хранятся в зашифрованном виде. Кто скопирует папку с документами или копиями, ничего не сможет открыть.|Сервердегі құжаттар, ал сақтық көшірмелерде база да, құжаттар да шифрланған күйде сақталады. Құжаттар немесе көшірмелер қалтасын көшіріп алған адам ештеңе аша алмайды.|Documents on the server, and both the database and documents in backups, are stored encrypted. Anyone who copies the documents or backup folder cannot open anything.|服务器上的文件以及备份中的数据库和文件都以加密形式保存。复制文件或备份文件夹的人什么也打不开。
+Важно:|Маңызды:|Important:|重要：
+если сервер сломается и ключ потеряется, ни документы, ни копии базы не открыть. Перепиши ключ на бумагу и храни в сейфе, отдельно от сервера.|сервер бұзылып, кілт жоғалса, құжаттарды да, база көшірмелерін де ашу мүмкін емес. Кілтті қағазға көшіріп, сейфте серверден бөлек сақта.|if the server breaks and the key is lost, neither documents nor database backups can be opened. Copy the key onto paper and keep it in a safe, away from the server.|如果服务器损坏且密钥丢失，文件和数据库备份都无法打开。请把密钥抄在纸上，与服务器分开存放在保险柜里。
+Запиши ключ шифрования на бумагу: без него не открыть ни документы, ни резервные копии.|Шифрлау кілтін қағазға жазып ал: онсыз құжаттарды да, сақтық көшірмелерді де ашу мүмкін емес.|Write the encryption key on paper: without it neither documents nor backups can be opened.|请把加密密钥抄在纸上：没有它，文件和备份都无法打开。
 `;
 const I18N = new Map(), I18N_NUM = new Map();
 if (LANG !== 'ru') {
