@@ -183,6 +183,7 @@ func run(stop <-chan struct{}) {
 
 	go backgroundLoop()
 	go minuteLoop()
+	crmRemoveSamples()                // пример данных CRM в общей базе не нужен: удаляется один раз (crmsample.go)
 	go crmLeadsStart()                // заявки из соцсетей → сделки CRM (crmleads.go)
 	go serveDiscovery(stop, cfg.Port) // приложения сотрудников находят сервер сами (discover.go)
 

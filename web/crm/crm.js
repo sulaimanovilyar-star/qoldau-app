@@ -186,7 +186,7 @@ function render(){
 const ready=()=>mode==='local'||loaded.size===COLS.length;
 const periodSel=()=>`<select id="per" aria-label="Период"><option value="all">За всё время</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="month">Этот месяц</option><option value="custom">Свой период</option></select>${period==='custom'?`<input type="date" id="pf" value="${esc(pFrom)}" aria-label="С даты" style="width:auto"><input type="date" id="pt" value="${esc(pTo)}" aria-label="По дату" style="width:auto">`:''}`;
 function nextTask(id,key){return vals('tasks').filter(t=>!t.done&&t[key]===id).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1)[0]}
-const emptyBox=()=>ready()&&!S.deals.size&&!S.clients.size&&!S.tasks.size&&!q?`<div class="empty"><h2>Начните с первой сделки</h2><p>Добавьте сделку или контакт кнопками сверху. Можно загрузить пример: компании, контакты, товары, сделки, задачи и историю — и удалить его, когда разберётесь.</p><button data-act="sample">Загрузить пример</button></div>`:'';
+const emptyBox=()=>ready()&&!S.deals.size&&!S.clients.size&&!S.tasks.size&&!q?`<div class="empty"><h2>Начните с первой сделки</h2><p>Добавьте сделку или контакт кнопками сверху.${EMB?'</p>':' Можно загрузить пример: компании, контакты, товары, сделки, задачи и историю — и удалить его, когда разберётесь.</p><button data-act="sample">Загрузить пример</button>'}</div>`:'';
 
 /* ---- рабочий стол ---- */
 function renderDesk(){
@@ -1501,7 +1501,7 @@ document.addEventListener('click',e=>{
   else if(act==='jump')openDr(col,id,null,cur_);
   else if(act==='del')del(col,id);
   else if(act==='mv'){const d=S.deals.get(id);if(!d)return;const a=allSt(pipeOf(d));const i=a.findIndex(s=>s.id===stOf(d));const n=a[Math.max(0,Math.min(a.length-1,i+ +b.dataset.d))];moveDeal(id,n.id)}
-  else if(act==='sample')sample();
+  else if(act==='sample'&&!EMB)sample();
   else if(act==='dview'){dview=b.dataset.v;setPref('crm-dview',dview);render()}
   else if(act==='tv'){tv=b.dataset.v;setPref('crm-tv',tv);render()}
   else if(act==='wk'){wk=+b.dataset.d===0?0:wk+ +b.dataset.d;render()}
