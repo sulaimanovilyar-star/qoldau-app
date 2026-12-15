@@ -100,9 +100,9 @@ func contractBusyMsg(no string, owner int64, full bool) string {
 	}
 	switch {
 	case d.Terminated():
-		msg += ". Она в «Продажи» → «Архив возвратов»"
+		msg += ". Она в «Продажи» → «Сделки» → «Показать: Возвраты»"
 	case d.Archived():
-		msg += ". Она в «Продажи» → «Архив 4+6 / 6+6»"
+		msg += ". Она в «Продажи» → «Сделки» → «Показать: 4+6 и 6+6»"
 	}
 	return msg + ". Поставь другой номер или исправь ту сделку"
 }

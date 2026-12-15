@@ -1013,7 +1013,7 @@ func hContractFile(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	d := &cDoc{t: t, lang: lang, req: loadRequisites()}
 	if miss := reqMissing(d.req, lang); len(miss) > 0 {
-		fail(w, 400, "Не заполнены реквизиты ИП: "+strings.Join(miss, ", ")+". Раздел «Договоры» → «Реквизиты ИП».")
+		fail(w, 400, "Не заполнены реквизиты ИП: "+strings.Join(miss, ", ")+". «Продажи» → «Договоры» → «Реквизиты ИП».")
 		return
 	}
 	if json.Unmarshal([]byte(fields), &d.f) != nil {

@@ -241,6 +241,63 @@ function navItems() {
   return n;
 }
 
+// ---------- меню директора и админа: пункты по группам, внутри некоторых пунктов вкладки ----------
+// navItems() — все разделы (по ним проверяются права и подписи); слева у директора их меньше:
+// бывшие отдельные пункты стали вкладками над разделом (#gtabs). Третий элемент вкладки — режим «Продаж».
+const NAV_TABS = {
+  all: [['all', 'Студенты'], ['admissions', 'Поступление'], ['groups', 'Группы вылета'], ['archive', 'Архив']],
+  sales: [['sales', 'Сделки', 'deals'], ['sales', 'Оплаты по графику', 'due'], ['contracts', 'Договоры'], ['sales', 'Проверка', 'control']],
+  pay: [['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс']],
+  users: [['users', 'Список'], ['time', 'Рабочее время'], ['audit', 'Журнал']],
+  settings: [['settings', 'Настройки'], ['partners', 'Вузы-партнёры']],
+};
+const grouped = () => !!S.me && fullRole(S.me.role);
+const salesF = () => S.sales || (S.sales = { mode: 'main', month: thisMonth(), q: '', status: '', commission: '', manager: '', link: '' });
+const SALES_DEAL_MODES = ['main', 'archive', 'refunds', 'all'];
+const salesTab = () => { const m = salesF().mode; return m === 'due' || m === 'control' ? m : 'deals'; };
+function navMenu() {
+  const items = navItems();
+  if (!grouped()) return [['', items]];
+  const label = { all: 'Студенты', pay: 'Зарплата', users: 'Сотрудники' };
+  const pick = keys => keys.filter(k => items.some(([x]) => x === k)).map(k => [k, label[k] || items.find(([x]) => x === k)[1]]);
+  return [
+    ['Каждый день', pick(['feed', 'summary', 'tasks', 'messages'])],
+    ['Клиенты', pick(['all', 'sales', 'teaching', 'doclib'])],
+    ['Деньги', pick(['pay', 'expenses'])],
+    ['Программы', items.filter(([k]) => WEBV[k])],
+    ['Управление', pick(['users', 'settings'])],
+  ].filter(([, l]) => l.length);
+}
+// navGroupOf: пункт меню, под которым лежит раздел (Поступление → Студенты)
+function navGroupOf(v) {
+  if (!grouped()) return v;
+  for (const [g, tabs] of Object.entries(NAV_TABS)) if (tabs.some(t => t[0] === v)) return g;
+  return v;
+}
+const tabOn = ([v, , sub]) => S.view === v && (!sub || salesTab() === sub);
+const tabBadge = ([v, , sub]) => sub ? (sub === 'due' ? S.badges.sales || 0 : 0) : (S.badges[v] || 0);
+function goTab([v, , sub]) {
+  if (sub) { const F = salesF(); F.mode = sub === 'deals' ? (SALES_DEAL_MODES.includes(F.mode) ? F.mode : 'main') : sub; F.status = ''; }
+  S.view = v; S.flt = 'all'; S.q = ''; render();
+}
+function navTitle() {
+  const g = navGroupOf(S.view), tabs = grouped() && NAV_TABS[g];
+  if (tabs) {
+    const t = tabs.find(tabOn), gl = (navMenu().flatMap(([, l]) => l).find(([k]) => k === g) || [])[1] || '';
+    return t ? (gl && gl !== t[1] ? gl + ' · ' + t[1] : t[1]) : gl;
+  }
+  return (navItems().find(([k]) => k === S.view) || [])[1] || (S.view === 'mytime' ? 'Моё время' : '');
+}
+// вкладки над разделом: Студенты · Поступление · Группы вылета · Архив и т. п.
+function drawTabs() {
+  const el = $('#gtabs'); if (!el) return;
+  const tabs = grouped() && NAV_TABS[navGroupOf(S.view)];
+  el.hidden = !tabs;
+  if (!tabs) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="tabs" role="tablist">${tabs.map((t, i) => { const n = tabBadge(t); return `<button data-gt="${i}" role="tab" aria-selected="${tabOn(t)}" class="${tabOn(t) ? 'on' : ''}">${esc(t[1])}${n ? ` <span class="cnt">${n}</span>` : ''}</button>`; }).join('')}</div>`;
+  $$('[data-gt]', el).forEach(b => b.onclick = () => goTab(tabs[+b.dataset.gt]));
+}
+
 // значки меню слева (рисуются линией, цвет берут от текста)
 const NAV_ICON = {
   summary: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -272,20 +329,24 @@ const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 // красные счётчики в меню: разделы сами обновляют своё число, когда загружают данные
 S.badges = {};
 function navBadge(k) {
-  const n = k === 'mine' ? S.returns.filter(x => x.incoming).length + (S.badges.mine || 0) : (S.badges[k] || 0);
+  const tabs = grouped() && NAV_TABS[k]; // у пункта с вкладками — сумма их счётчиков
+  const n = k === 'mine' ? S.returns.filter(x => x.incoming).length + (S.badges.mine || 0) : tabs ? tabs.reduce((a, t) => a + tabBadge(t), 0) : (S.badges[k] || 0);
   return n ? `<span class="cnt">${n}</span>` : '';
 }
 function drawNav() {
   const nav = $('#nav'); if (!nav) return;
-  nav.innerHTML = navItems().map(([k, t]) => `<button data-nav="${k}" class="${S.view === k ? 'on' : ''}"><span class="nl">${navIcon(k)}<span>${t}</span></span>${navBadge(k)}</button>`).join('');
+  const cur = navGroupOf(S.view);
+  nav.innerHTML = navMenu().map(([h, list]) => (h ? `<div class="nhead">${esc(h)}</div>` : '')
+    + list.map(([k, t]) => `<button data-nav="${k}" class="${cur === k ? 'on' : ''}"><span class="nl">${navIcon(k)}<span>${t}</span></span>${navBadge(k)}</button>`).join('')).join('');
   $$('[data-nav]', nav).forEach(b => b.onclick = () => { S.view = b.dataset.nav; S.flt = 'all'; S.q = ''; render(); });
+  drawTabs();
 }
 const setBadge = (k, n) => { if ((S.badges[k] || 0) !== n) { S.badges[k] = n; drawNav(); } };
 const initials = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
 
 function render() {
   const isDir = fullRole(S.me.role), as = !!S.me.as_by;
-  const title = (navItems().find(([k]) => k === S.view) || [])[1] || (S.view === 'mytime' ? 'Моё время' : '');
+  const title = navTitle();
   document.body.classList.toggle('webv', !!WEBV[S.view]);
   $('#app').innerHTML = `<div class="shell"><aside class="side">
       <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b><small>${salesRole(S.me.role) ? 'Отдел продаж' : S.me.role === 'marketing' ? 'Отдел маркетинга' : 'Отдел исполнения'}</small></span></div>
@@ -297,6 +358,7 @@ function render() {
       ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам">🐞 Ошибка</button>'}
       <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn"><span class="av">${esc(initials(S.me.name))}</span>${esc(S.me.name)} ▾</button></span></div></header>
+    <div class="gtabs" id="gtabs" hidden></div>
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
   bindThemeButton();
@@ -1898,17 +1960,16 @@ const payTag = st => st ? `<span class="tag ${PAY_TAG[st] || ''}">${PAY_NAME[st]
 const PAY_METHODS = [['', '—'], ['kaspi', 'Kaspi'], ['cash', 'Наличные'], ['card', 'Карта'], ['bank', 'Банк'], ['installment', 'Рассрочка'], ['other', 'Другое']];
 const methodName = m => (PAY_METHODS.find(([k]) => k === m) || [, m || ''])[1];
 const PROGRAMS = ['1', '4+1', '4+6', '6+6', 'Бакалавриат'];
-const SALES_TABS = [['main', 'Активные'], ['archive', 'Архив 4+6 / 6+6'], ['refunds', 'Архив возвратов'], ['all', 'Все сделки'], ['due', 'Оплаты по графику'], ['register', 'Реестр договоров'], ['control', 'Контроль данных']];
+const SALES_SHOW = [['main', 'Активные'], ['archive', '4+6 и 6+6'], ['refunds', 'Возвраты'], ['all', 'Все сделки']];
 const debtText = deals => { if (!deals || !deals.length) return ''; const n = deals.reduce((a, x) => a + x.left, 0); return n ? money(n) : 'нет'; };
 const dealName = d =>esc(d.client || 'без клиента') + (d.contract_no ? ` <span class="sub">№${esc(d.contract_no)}</span>` : '');
 
 async function viewSales() {
-  const F = S.sales || (S.sales = { mode: 'main', month: thisMonth(), q: '', status: '', commission: '', manager: '', link: '' });
-  const head = `<div class="bar"><div><h1>Продажи</h1><p class="sub">Сделки, оплаты и долги клиентов. Видит только директор. 4+6/6+6 и договоры, расторгнутые возвратом, — в своих архивах и в обычные итоги не входят.</p></div>
-    <div class="row"><button class="btn" id="slImp">Перенести из Бугмашины</button><button class="btn p" id="slAdd">+ Сделка</button></div></div>
-    <div class="tabs" style="margin-bottom:12px;padding:0">${SALES_TABS.map(([k, t]) => `<button data-sm="${k}" class="${F.mode === k ? 'on' : ''}">${t}<span class="sub" data-cnt="${k}"></span></button>`).join('')}</div>`;
+  const F = salesF();
+  if (F.mode === 'register') { F.mode = 'main'; ctrState().tab = 'reg'; S.view = 'contracts'; return render(); } // реестр переехал в «Договоры»
+  const head = `<div class="bar"><div><h1>Продажи</h1><p class="sub">Сделки, оплаты и долги клиентов. Видит только директор. 4+6/6+6 и договоры, расторгнутые возвратом, в обычные итоги не входят: их видно через «Показать».</p></div>
+    <div class="row"><button class="btn" id="slImp">Перенести из Бугмашины</button><button class="btn p" id="slAdd">+ Сделка</button></div></div>`;
   const bindHead = () => {
-    $$('[data-sm]').forEach(b => b.onclick = () => { F.mode = b.dataset.sm; F.status = ''; viewSales(); });
     $('#slAdd').onclick = () => newDealDialog();
     $('#slImp').onclick = () => importDealsDialog();
   };
@@ -1927,8 +1988,9 @@ async function viewSales() {
     ${['4+6', '6+6'].map(k => { const a = d.archive[k]; return `<tr><td><b>${k}</b></td><td class="n">${a.count}</td><td class="n">${a.clients}</td><td class="n">${money(a.amount)}</td><td class="n">${money(a.paid)}</td><td class="n">${money(a.left)}</td></tr>`; }).join('')}</table></div>` : '';
   const stOpts = [['', 'Любой статус'], ['debt', 'Есть долг'], ['overdue', 'Просрочен график'], ...Object.entries(PAY_NAME)];
   $('#main').innerHTML = head + `<form id="slF" class="row" style="margin-bottom:12px">
+      <select name="mode" id="slMode" style="width:200px" title="Какие сделки показать">${SALES_SHOW.map(([k, v]) => `<option value="${k}" ${k === F.mode ? 'selected' : ''}>Показать: ${v}${d.counts[k] != null ? ` (${d.counts[k]})` : ''}</option>`).join('')}</select>
       ${arch ? '' : `<input type="month" name="month" value="${esc(F.month)}" style="width:170px" title="Месяц продажи"><label class="row sub" style="gap:4px"><input type="checkbox" name="allm" ${F.month ? '' : 'checked'}> все месяцы</label>`}
-      <input type="text" name="q" value="${esc(F.q)}" placeholder="№ договора, клиент, телефон — во всех месяцах" title="Поиск идёт по всем месяцам. Число на вкладке — сколько нашлось там" style="width:300px">
+      <input type="text" name="q" value="${esc(F.q)}" placeholder="№ договора, клиент, телефон — во всех месяцах" title="Поиск идёт по всем месяцам. Число в списке «Показать» — сколько нашлось там" style="width:300px">
       <select name="status" style="width:170px">${stOpts.map(([k, v]) => `<option value="${k}" ${k === F.status ? 'selected' : ''}>${v}${k && d.by_status[k] ? ` (${d.by_status[k]})` : ''}</option>`).join('')}</select>
       <select name="manager" style="width:170px"><option value="">Все менеджеры</option>${d.managers.map(m => `<option ${m === F.manager ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
       <select name="commission" style="width:170px">${[['', 'Комиссия: все'], ['no', 'Без комиссии'], ['yes', 'С комиссией']].map(([k, v]) => `<option value="${k}" ${k === F.commission ? 'selected' : ''}>${v}</option>`).join('')}</select>
@@ -1942,7 +2004,7 @@ async function viewSales() {
       <td>${esc(x.program || '—')}</td><td>${esc(x.manager || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
       <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td></tr>`).join('') || `<tr><td colspan="9" class="sub">${d.counts.all ? 'Ничего не найдено. Измени фильтр или выбери «все месяцы».' : 'Сделок пока нет. Нажми «+ Сделка» или «Перенести из Бугмашины».'}</td></tr>`}</table></div>`;
   bindHead();
-  for (const [k, n] of Object.entries(d.counts)) { const c = $(`[data-cnt="${k}"]`); if (c) c.textContent = ' ' + n; }
+  $('#slMode').onchange = e => { F.mode = e.target.value; F.status = ''; viewSales(); };
   $('#slF').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target);
     if (!arch) F.month = f.get('allm') ? '' : (f.get('month') || thisMonth());
@@ -1973,14 +2035,15 @@ async function salesDue(head, bindHead) {
 }
 
 async function salesControl(head, bindHead) {
-  const checks = await api('GET', '/api/deals/control');
+  const [checks, ns] = await Promise.all([api('GET', '/api/deals/control'), api('GET', '/api/deals/noseller')]);
   const bad = checks.filter(c => c.items.length);
-  $('#main').innerHTML = head + `<p class="sub">Только проверка: программа подсвечивает, что посмотреть руками, и сама суммы не исправляет.</p>
+  $('#main').innerHTML = head + nsHTML(ns) + `<h3>Другие проверки</h3><p class="sub">Только проверка: программа подсвечивает, что посмотреть руками, и сама суммы не исправляет.</p>
     ${bad.length ? '' : '<div class="banner">Всё чисто: замечаний нет.</div>'}
     ${bad.map(c => `<div class="panel"><b>${esc(c.title)}: ${c.items.length}</b> <span class="sub">${esc(c.hint)}</span>
       <div style="margin-top:6px">${c.items.slice(0, 50).map(i => `<div><a href="#" data-deal="${i.deal_id}">${esc(i.label)}</a>${i.detail ? ` <span class="sub">— ${esc(i.detail)}</span>` : ''}</div>`).join('')}${c.items.length > 50 ? `<p class="sub">и ещё ${c.items.length - 50}</p>` : ''}</div></div>`).join('')}`;
   bindHead();
   $$('[data-deal]').forEach(a => a.onclick = e => { e.preventDefault(); dealDialog(+a.dataset.deal, viewSales); });
+  nsBind(ns, viewSales);
 }
 
 // поле «студент» в форме сделки: создать нового, выбрать из списка или не связывать
@@ -2063,7 +2126,7 @@ function dealDialog(id, after) {
         <div class="panel"><b>Возвраты</b><table style="margin:8px 0">${d.refunds.map(r => row([fd(r.date) || '<span class="tag warn">без даты</span>', money(r.amount), esc(r.reason), del('refund', r.id)])).join('') || '<tr><td class="sub">Возвратов не было</td></tr>'}</table>
           <form id="dlRef" class="row"><input type="date" name="date" value="${today()}" required style="width:160px"><input type="number" name="amount" min="1" step="1" placeholder="Сумма" required style="width:140px"><input name="note" placeholder="Причина" style="width:200px">
           ${d.student_id && !d.student_archived ? '<label class="row sub" style="gap:4px"><input type="checkbox" name="arch" checked> убрать студента в архив</label>' : ''}<button class="btn bad">+ Возврат</button></form>
-          <p class="sub" style="margin:6px 0 0">Возврат расторгает договор: сделка уходит в «Архив возвратов», долга больше нет. Если договор продолжается — после возврата выбери «Частичный возврат, договор действует».</p></div>
+          <p class="sub" style="margin:6px 0 0">Возврат расторгает договор: сделка уходит в возвраты («Сделки» → «Показать: Возвраты»), долга больше нет. Если договор продолжается — после возврата выбери «Частичный возврат, договор действует».</p></div>
         <div class="row"><button class="btn" data-close>Закрыть</button></div>`;
       $('#dlF', el).onsubmit = run(async e => {
         e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));

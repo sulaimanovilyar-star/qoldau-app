@@ -5,34 +5,38 @@ NAV_ICON.salesteam = NAV_ICON.users;
 
 async function viewSalesTeam() {
   const F = S.team || (S.team = { month: thisMonth(), seller: 0, showHidden: false });
-  const d = S.teamData = await api('GET', '/api/team/sales?month=' + F.month);
+  const all = !F.month; // «все месяцы»: все договоры отдела, зарплата — только по месяцам
+  const d = S.teamData = await api('GET', '/api/team/sales?month=' + (all ? 'all' : F.month));
+  const gone = x => x.gone ? ' <span class="tag" title="Сотрудник удалён. Его договоры остаются видны">ушёл</span>' : '';
   const nHidden = d.sellers.filter(s => s.hidden).length;
   const sellers = d.sellers.filter(s => F.showHidden || !s.hidden); // скрытые (старые сотрудники) не мешают
   const sum = k => sellers.filter(s => !s.hidden).reduce((a, s) => a + (s[k] || 0), 0);
   const deals = d.deals.filter(x => (F.showHidden || !x.hidden) && (!F.seller || x.seller_id === F.seller));
   const clients = d.clients.filter(c => F.showHidden || !c.hidden);
   const pay = (s, k) => s.pay ? money(s.pay[k] || 0) : '—';
-  $('#main').innerHTML = `<div class="bar"><div><h1>Отдел продаж</h1><p class="sub">${esc(d.dept)} · ${monthLabel(d.month)}. Только просмотр: исправить сделку или оплату может директор.</p></div>
-    <div class="row"><input type="month" id="tmM" value="${esc(F.month)}" style="width:170px"></div></div>
+  $('#main').innerHTML = `<div class="bar"><div><h1>Отдел продаж</h1><p class="sub">${esc(d.dept)} · ${all ? 'все месяцы' : monthLabel(d.month)}. Только просмотр: исправить сделку или оплату может директор.</p></div>
+    <div class="row"><input type="month" id="tmM" value="${esc(F.month || thisMonth())}" style="width:170px" ${all ? 'disabled' : ''}><label class="row sub" style="gap:4px"><input type="checkbox" id="tmAll" ${all ? 'checked' : ''}> все месяцы</label></div></div>
     <div class="tiles">${spTile('', 'Сделок', sum('deals'))}${spTile('', 'Сумма договоров', money(sum('amount')))}${spTile('ok', 'Оплачено', money(sum('paid')))}${spTile(sum('left') ? 'warn' : '', 'Долг клиентов', money(sum('left')))}${spTile(sum('overdue') ? 'bad' : '', 'Сделок с просрочкой', sum('overdue'))}</div>
     <h3>Продажники</h3>
     <div class="tablewrap"><table><tr><th>Продажник</th><th class="n">Сделок</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th class="n">Просрочки</th><th class="n">В бонусе</th><th class="n">Оклад</th><th class="n">Бонус</th><th class="n">Начислено</th><th class="n">Выплачено</th><th class="n">Осталось</th></tr>
-    ${sellers.map(s => `<tr class="click" data-tms="${s.id}" style="${s.hidden ? 'opacity:.55;' : ''}${F.seller === s.id ? 'background:var(--sel,rgba(37,99,235,.08))' : ''}"><td><b>${esc(s.name)}</b>${s.me ? ' <span class="tag">это ты</span>' : ''}<br><span class="sub">${esc(s.kind || '')}</span>${s.me ? '' : `<br><button class="btn sm" style="margin-top:4px" data-hide="${s.id}" data-h="${s.hidden ? 0 : 1}" title="${s.hidden ? 'Вернуть в список' : 'Старый сотрудник: убрать из списка'}">${s.hidden ? 'Вернуть' : 'Скрыть'}</button>`}</td>
+    ${all ? '<tr><td colspan="12" class="sub" style="padding:6px 10px">Оклад, бонус и выплаты — по месяцам: сними галочку «все месяцы» и выбери месяц.</td></tr>' : ''}
+    ${sellers.map(s => `<tr class="click" data-tms="${s.id}" style="${s.hidden ? 'opacity:.55;' : ''}${F.seller === s.id ? 'background:var(--sel,rgba(37,99,235,.08))' : ''}"><td><b>${esc(s.name)}</b>${s.me ? ' <span class="tag">это ты</span>' : ''}${gone(s)}<br><span class="sub">${esc(s.kind || '')}</span>${s.me ? '' : `<br><button class="btn sm" style="margin-top:4px" data-hide="${s.id}" data-h="${s.hidden ? 0 : 1}" title="${s.hidden ? 'Вернуть в список' : 'Старый сотрудник: убрать из списка'}">${s.hidden ? 'Вернуть' : 'Скрыть'}</button>`}</td>
       <td class="n">${s.deals || '—'}</td><td class="n">${money(s.amount)}</td><td class="n">${money(s.paid)}</td><td class="n">${s.left ? money(s.left) : '—'}</td>
       <td class="n">${s.overdue ? `<span class="tag bad">${s.overdue}</span>` : '—'}</td><td class="n">${s.eligible || '—'}</td>
       <td class="n">${pay(s, 'salary')}</td><td class="n">${pay(s, 'sales_bonus')}</td><td class="n"><b>${pay(s, 'gross')}</b></td><td class="n">${pay(s, 'paid_total')}</td><td class="n">${pay(s, 'remaining')}</td></tr>`).join('') || '<tr><td colspan="12" class="sub">В отделе пока никого нет. Директор ставит отдел в «Зарплата продаж → Сотрудники».</td></tr>'}</table></div>
     <div class="row" style="margin-top:6px"><span class="sub">Нажми на продажника, чтобы оставить только его сделки. Ещё раз — показать всех. «Скрыть» убирает старого сотрудника только из этого списка: в зарплате и у директора ничего не меняется.</span>${nHidden ? `<label class="row sub" style="gap:4px;margin-left:auto"><input type="checkbox" id="tmHid" ${F.showHidden ? 'checked' : ''}> показать скрытых (${nHidden})</label>` : ''}</div>
     <h3 style="margin-top:16px">Сделки${F.seller ? ': ' + esc((d.sellers.find(s => s.id === F.seller) || {}).name || '') : ''}</h3>
     <div class="tablewrap"><table><tr><th>Дата</th><th>Клиент</th><th>Продажник</th><th>Программа</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th><th>Бонус</th></tr>
-    ${deals.map(x => `<tr class="click" data-tmd="${x.id}"><td>${fd(x.date)}</td><td><b>${dealName(x)}</b></td><td>${esc(x.seller)}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
+    ${deals.map(x => `<tr class="click" data-tmd="${x.id}"><td>${fd(x.date)}</td><td><b>${dealName(x)}</b></td><td>${esc(x.seller)}${gone(x)}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
       <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td>
-      <td>${x.eligible ? '<span class="tag ok">в бонусе</span>' : '<span class="sub">ждёт оплаты</span>'}</td></tr>`).join('') || '<tr><td colspan="9" class="sub">В этом месяце сделок нет.</td></tr>'}</table></div>
+      <td>${x.eligible ? '<span class="tag ok">в бонусе</span>' : '<span class="sub">ждёт оплаты</span>'}</td></tr>`).join('') || `<tr><td colspan="9" class="sub">${all ? 'Сделок нет.' : 'В этом месяце сделок нет.'}</td></tr>`}</table></div>
     <h3 style="margin-top:16px">Клиенты продажников</h3>
     <div class="tablewrap"><table><tr><th>Клиент</th><th>Продажник</th><th>Сделка</th><th>Файлы</th><th>Где сейчас</th></tr>
     ${clients.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.seller)}</td><td>${c.deal ? esc(c.deal) : '<span class="sub">не выбрана</span>'}</td>
       <td>${c.has_contract ? '<span class="tag ok">договор</span>' : '<span class="tag warn">нет договора</span>'} ${c.receipts ? `<span class="tag ok">чеков: ${c.receipts}</span>` : '<span class="tag warn">нет чека</span>'}</td>
       <td>${c.sent_at ? `<span class="tag">${esc(c.stage || '—')}</span><br><span class="sub">отправлен ${fd(c.sent_at.slice(0, 10))}</span>` : `<span class="tag warn">черновик</span><br><span class="sub">с ${fd(c.created_at.slice(0, 10))}</span>`}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Клиентов пока нет.</td></tr>'}</table></div>`;
   $('#tmM').onchange = e => { F.month = e.target.value || thisMonth(); viewSalesTeam(); };
+  $('#tmAll').onchange = e => { F.month = e.target.checked ? '' : ($('#tmM').value || thisMonth()); viewSalesTeam(); };
   $$('[data-hide]').forEach(b => b.onclick = run(async e => {
     e.stopPropagation();
     await api('POST', '/api/team/hide', { staff_id: +b.dataset.hide, hidden: b.dataset.h === '1' });
@@ -47,7 +51,7 @@ async function viewSalesTeam() {
 function teamDealDialog(x) {
   if (!x) return;
   modal(`<h2 style="margin-bottom:4px">${dealName(x)}</h2>
-    <div class="row" style="margin-bottom:10px">${payTag(x.status)}${x.refund ? `<span class="tag bad">возврат ${money(x.refund)}</span>` : ''}${x.eligible ? '<span class="tag ok">в бонусе</span>' : ''}<span class="sub">продажник: ${esc(x.seller)}</span></div>
+    <div class="row" style="margin-bottom:10px">${payTag(x.status)}${x.refund ? `<span class="tag bad">возврат ${money(x.refund)}</span>` : ''}${x.eligible ? '<span class="tag ok">в бонусе</span>' : ''}<span class="sub">продажник: ${esc(x.seller)}${x.gone ? ' (ушёл)' : ''}</span></div>
     <div class="tiles">${spTile('', 'Сумма договора', money(x.amount))}${spTile('ok', 'Оплачено', money(x.paid))}${spTile(x.left ? 'warn' : '', 'Долг', money(x.left))}</div>
     <p class="sub">${fd(x.date)}${x.program ? ' · ' + esc(x.program) : ''}${x.phone ? ' · ' + esc(x.phone) : ''} · неделя ${weekLabel(x.week)}, месяц ${monthLabel(x.month)}</p>
     <h3>Оплаты</h3><div class="tablewrap"><table><tr><th>Дата</th><th class="n">Сумма</th><th>Способ</th><th>Заметка</th></tr>

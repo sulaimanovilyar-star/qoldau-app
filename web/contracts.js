@@ -11,7 +11,7 @@ const CTR_FORMS = { both: 'Наличными / переводом', cash: 'На
 const CTR_LANG = { ru: 'Русский', kk: 'Қазақша' };
 
 function ctrState() {
-  return S.ctr || (S.ctr = { tab: 'new', template: 'lang1', lang: 'ru', id: 0, deal_id: null, deal: '', fields: CTR_EMPTY(), q: '' });
+  return S.ctr || (S.ctr = { tab: 'reg', template: 'lang1', lang: 'ru', id: 0, deal_id: null, deal: '', fields: CTR_EMPTY(), q: '' });
 }
 
 // contractFromDeal: открыть «Договоры» с полями из сделки (kind: contract или receipt).
@@ -31,9 +31,13 @@ async function viewContracts() {
   const F = ctrState();
   if (!S.ctrMeta) S.ctrMeta = await api('GET', '/api/contracts/templates');
   const tpls = S.ctrMeta.templates;
-  const head = `<div class="bar"><div><h1>Договоры</h1><p class="sub">Договор или квитанция по шаблону: заполни поля и скачай файл Word. Видит только директор.</p></div>
+  const head = `<div class="bar"><div><h1>Договоры</h1><p class="sub">Реестр всех договоров по номерам и составление договора или квитанции по шаблону (файл Word). Видит только директор.</p></div>
     <div class="row"><button class="btn" id="ctNew">Новый договор</button></div></div>
-    <div class="tabs" style="margin:12px 0 0;padding:0"><button data-ctt="new" class="${F.tab === 'new' ? 'on' : ''}">${F.id ? 'Исправление договора' : 'Составить'}</button><button data-ctt="hist" class="${F.tab === 'hist' ? 'on' : ''}">История</button><button data-ctt="req" class="${F.tab === 'req' ? 'on' : ''}">Реквизиты ИП${S.ctrMeta.req_missing.length ? ' <span class="tag warn">не заполнены</span>' : ''}</button></div>`;
+    <div class="tabs" style="margin:12px 0 0;padding:0"><button data-ctt="reg" class="${F.tab === 'reg' ? 'on' : ''}">Реестр договоров</button><button data-ctt="new" class="${F.tab === 'new' ? 'on' : ''}">${F.id ? 'Исправление договора' : 'Составить'}</button><button data-ctt="hist" class="${F.tab === 'hist' ? 'on' : ''}">История</button><button data-ctt="req" class="${F.tab === 'req' ? 'on' : ''}">Реквизиты ИП${S.ctrMeta.req_missing.length ? ' <span class="tag warn">не заполнены</span>' : ''}</button></div>`;
+  if (F.tab === 'reg') return salesRegister(head + '<div style="height:12px"></div>', () => {
+    $$('[data-ctt]').forEach(b => b.onclick = () => { F.tab = b.dataset.ctt; viewContracts(); });
+    $('#ctNew').onclick = () => { Object.assign(F, { tab: 'new', id: 0, deal_id: null, deal: '', fields: CTR_EMPTY() }); viewContracts(); };
+  });
   if (F.tab === 'hist') return ctrHistory(head);
   if (F.tab === 'req') return ctrRequisites(head);
   if (!tpls.length) { $('#main').innerHTML = head + '<p class="sub">Шаблонов договоров нет.</p>'; return; }

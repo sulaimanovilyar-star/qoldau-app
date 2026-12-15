@@ -30,6 +30,7 @@ type teamSeller struct {
 	Eligible int            `json:"eligible"` // сделок в бонусе
 	Pay      map[string]any `json:"pay,omitempty"`
 	Hidden   bool           `json:"hidden"` // РОП скрыл у себя (старый сотрудник)
+	Gone     bool           `json:"gone"`   // ушёл (удалён): виден, пока у него есть сделки за выбранное время
 }
 
 type teamDeal struct {
@@ -37,6 +38,7 @@ type teamDeal struct {
 	Seller   string `json:"seller"`
 	SellerID int64  `json:"seller_id"`
 	Hidden   bool   `json:"hidden"`
+	Gone     bool   `json:"gone"` // продажник ушёл: договор остаётся виден с пометкой
 }
 
 type teamClient struct {
@@ -77,7 +79,7 @@ func teamOf(sw *spWorld, me *SpStaff) []*SpStaff {
 	return out
 }
 
-// GET /api/team/sales?month=ГГГГ-ММ
+// GET /api/team/sales?month=ГГГГ-ММ (или month=all — все месяцы сразу, без зарплаты)
 func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.Role != "rop" {
 		fail(w, 403, "Раздел для руководителя отдела продаж")
@@ -88,20 +90,23 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	month := r.URL.Query().Get("month")
-	if !spMonthOK(month) {
+	all := month == "all" // все договоры отдела за всё время; зарплата — только по месяцам
+	if !all && !spMonthOK(month) {
 		month = now().Format("2006-01")
 	}
 	today := todayS()
 	team := teamOf(sw, me)
-	rows := sw.rows(month)
+	var rows map[int64]*SpRow
+	if !all {
+		rows = sw.rows(month)
+	}
 	hidden := teamHidden(u.ID)
 	sellers := map[int64]*teamSeller{}
 	list := []*teamSeller{}
 	for _, s := range team {
-		if s.ArchivedFrom != "" && s.ArchivedFrom <= month {
-			continue
-		}
-		t := &teamSeller{ID: s.ID, Name: s.Name, Kind: SpKindNames[s.Kind], Me: s.ID == me.ID, Hidden: hidden[s.ID] && s.ID != me.ID}
+		// ушедший (удалённый) продажник остаётся, только если у него есть сделки за это время (см. ниже)
+		gone := s.ArchivedFrom != "" && (all || s.ArchivedFrom <= month)
+		t := &teamSeller{ID: s.ID, Name: s.Name, Kind: SpKindNames[s.Kind], Me: s.ID == me.ID, Hidden: hidden[s.ID] && s.ID != me.ID, Gone: gone}
 		if row := rows[s.ID]; row != nil {
 			t.Pay = sellerPay(row, month)
 		}
@@ -113,11 +118,11 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 		d := sw.deals[i]
 		t := sellers[d.Seller]
 		pm := payMonthOfDay(d.Date, sw.ov)
-		if t == nil || pm != month {
+		if t == nil || (!all && pm != month) {
 			continue
 		}
 		x := myDealOf(d, sw.byID[d.Seller], pm, today)
-		deals = append(deals, teamDeal{myDeal: x, Seller: t.Name, SellerID: t.ID, Hidden: t.Hidden})
+		deals = append(deals, teamDeal{myDeal: x, Seller: t.Name, SellerID: t.ID, Hidden: t.Hidden, Gone: t.Gone})
 		t.Deals++
 		if !d.Terminated() {
 			t.Amount += d.Amount
@@ -131,6 +136,14 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 			t.Eligible++
 		}
 	}
+	keep := list[:0]
+	for _, t := range list {
+		if t.Gone && t.Deals == 0 && t.Pay == nil {
+			continue // ушёл и за это время ничего не продал — в списке не нужен
+		}
+		keep = append(keep, t)
+	}
+	list = keep
 	sort.SliceStable(list, func(i, j int) bool {
 		if list[i].Amount != list[j].Amount {
 			return list[i].Amount > list[j].Amount
@@ -177,6 +190,9 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 	dept := "Все отделы продаж"
 	if me.DeptID != nil && sw.depts[*me.DeptID] != nil {
 		dept = sw.depts[*me.DeptID].Name
+	}
+	if all {
+		month = "all"
 	}
 	writeJSON(w, map[string]any{"month": month, "dept": dept, "sellers": list, "deals": deals, "clients": clients,
 		"months": spMonthsList(sw), "status_names": PayStatusNames})

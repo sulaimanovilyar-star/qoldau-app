@@ -38,12 +38,19 @@ h3{font-size:15px;margin:0}
 .btn.me{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 4px}
 .av{width:26px;height:26px;flex:none;border-radius:50%;background:var(--acc);color:#fff;display:inline-grid;place-items:center;font-size:11px;font-weight:700}
 .main{width:100%;max-width:1600px;margin:0 auto;padding:18px 20px 60px}
+/* меню директора по группам: заголовок группы и вкладки над разделом (app.js NAV_TABS) */
+.snav .nhead{padding:14px 12px 4px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.snav .nhead:first-child{padding-top:4px}
+.gtabs{width:100%;max-width:1600px;margin:0 auto;padding:10px 20px 0}
+.gtabs .tabs{padding:0}.gtabs .tabs .cnt{margin-left:4px}
+.gtabs:not([hidden]) + .main{padding-top:14px}
 @media (max-width:900px){
   .shell{grid-template-columns:1fr}
   .side{height:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:6px;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:none}
   .snav{flex-direction:row}.snav button{flex:none}.snav button.on{box-shadow:inset 0 -3px var(--acc)}
   .brand{padding:0 8px}.brand small,.side .sp,.sfoot,.crumb{display:none}
   .top{position:static;justify-content:flex-end}.main{padding:14px 12px 50px}
+  .snav .nhead{display:none}.gtabs{padding:8px 12px 0}
 }
 
 /* элементы */

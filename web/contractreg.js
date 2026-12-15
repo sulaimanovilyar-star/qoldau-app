@@ -1,13 +1,13 @@
 'use strict';
-// «Продажи» → «Реестр договоров»: все номера по порядку с №1. Новый договор попадает сюда сам,
+// «Продажи» → «Договоры» → «Реестр договоров»: все номера по порядку с №1. Новый договор попадает сюда сам,
 // как только у сделки есть номер. «Не найден» — номер, для которого в программе нет сделки.
 
 const REG_FILE = { student: 'в документах студента', client: 'прикрепил продажник', made: 'составлен в программе' };
-const REG_WHERE = { archive: 'Архив 4+6 / 6+6', refunds: 'Архив возвратов' };
+const REG_WHERE = { archive: '4+6 и 6+6', refunds: 'Возвраты' };
 const REG_SHOW = [['', 'Все'], ['gaps', 'Не найдены'], ['nofile', 'Без файла договора'], ['dups', 'Номер повторяется']];
 
 async function salesRegister(head, bindHead) {
-  const F = S.sales, d = await api('GET', '/api/deals/register');
+  const F = salesF(), d = await api('GET', '/api/deals/register');
   const show = F.reg || '';
   const nums = { gaps: d.gaps, nofile: d.no_file, dups: d.dups };
   const rows = d.rows.filter(r => !show
@@ -39,8 +39,9 @@ async function salesRegister(head, bindHead) {
     <div class="tablewrap"><table><tr><th>№</th><th>Дата</th><th>Клиент</th><th>Менеджер</th><th>Программа</th><th class="n">Сумма</th><th>Файл договора</th><th>Где</th></tr>
     ${html || `<tr><td colspan="8" class="sub">${d.rows.length ? 'По этому фильтру ничего нет.' : 'Пока нет ни одной сделки с номером договора.'}</td></tr>`}</table></div>`;
   bindHead();
-  $$('[data-reg]').forEach(b => b.onclick = () => { F.reg = b.dataset.reg; viewSales(); });
-  $$('[data-deal]').forEach(r => r.onclick = e => { if (e.target.closest('a,button')) return; dealDialog(+r.dataset.deal, viewSales); });
+  const again = () => (VIEWS[S.view] || viewSales)(); // реестр открыт в «Продажи → Договоры»
+  $$('[data-reg]').forEach(b => b.onclick = () => { F.reg = b.dataset.reg; again(); });
+  $$('[data-deal]').forEach(r => r.onclick = e => { if (e.target.closest('a,button')) return; dealDialog(+r.dataset.deal, again); });
   $$('[data-loose]').forEach(a => a.onclick = e => {
     e.preventDefault();
     Object.assign(dlState(), { tab: 'docs', owner: 'none', q: a.dataset.loose, slot: '', group: '', status: '', exp: '', all: '', dup: '', offset: 0 });

@@ -388,6 +388,8 @@ func routes() http.Handler {
 	d("GET /api/deals/register", hContractRegister) // реестр договоров с №1
 	d("GET /api/deals/due", hDealsDue)
 	d("GET /api/deals/control", hDealsControl)
+	d("GET /api/deals/noseller", hDealsNoSeller)           // договоры без продажника
+	d("POST /api/deals/assign-seller", hDealsAssignSeller) // закрепить их за продажником
 	d("POST /api/deals/import", hDealsImport)
 	d("GET /api/deals/{id}", hDeal)
 	d("PATCH /api/deals/{id}", hUpdateDeal)
