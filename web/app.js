@@ -67,6 +67,18 @@ function toast(msg, err) {
   clearTimeout(toastT);
   toastT = setTimeout(() => t.remove(), err ? 6000 : 3000);
 }
+// Ошибка в программе (например, кнопка не сработала): показываем её внизу красным, с файлом и строкой.
+// Сотрудник или директор присылает снимок, и причину видно сразу. Не чаще раза в 5 секунд.
+let pageErrAt = 0;
+function pageError(msg, file, line) {
+  msg = String(msg || '');
+  if (!msg || /ResizeObserver loop|Script error\.?$/.test(msg) || Date.now() - pageErrAt < 5000) return;
+  pageErrAt = Date.now();
+  const where = file ? ` (${String(file).split('/').pop().split('?')[0]}${line ? ':' + line : ''})` : '';
+  toast(T('Ошибка в программе') + ': ' + msg + where, true);
+}
+window.addEventListener('error', e => pageError(e.message, e.filename, e.lineno));
+window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && r.name === 'AbortError') return; pageError(r && r.message || r); });
 // run: обработчик кнопки или формы. Пока он работает, повторное нажатие ничего не делает
 // (двойной щелчок не создаёт две выплаты, два расхода или две задачи). Повторная отправка формы
 // всё равно отменяется, иначе браузер отправит её сам и перезагрузит страницу.

@@ -779,6 +779,7 @@ const I18N_SRC = `
 Переписка удалена|Хат алмасу өшірілді|Conversation deleted|对话已删除
 Удалить всю переписку этих сотрудников? Она удалится у обоих вместе с фото и файлами. Вернуть нельзя.|Осы қызметкерлердің бүкіл хат алмасуын өшіру керек пе? Ол екеуінде де фото мен файлдарымен бірге өшеді. Қайтару мүмкін емес.|Delete the whole conversation between these employees? It will be deleted for both, with photos and files. This cannot be undone.|删除这两位员工的全部对话？双方的对话连同照片和文件都会被删除，无法恢复。
 Удалить всю переписку с этим сотрудником? Она удалится и у вас, и у него вместе с фото и файлами. Вернуть нельзя.|Осы қызметкермен бүкіл хат алмасуды өшіру керек пе? Ол сізде де, онда да фото мен файлдарымен бірге өшеді. Қайтару мүмкін емес.|Delete the whole conversation with this employee? It will be deleted for both of you, with photos and files. This cannot be undone.|删除与该员工的全部对话？你们双方的对话连同照片和文件都会被删除，无法恢复。
+Ошибка в программе|Бағдарламада қате|Program error|程序出错
 Как в Windows|Windows сияқты|Like Windows|跟随系统
 `;
 const I18N = new Map(), I18N_NUM = new Map();
