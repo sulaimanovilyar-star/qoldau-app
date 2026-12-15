@@ -1,7 +1,7 @@
 'use strict';
 // «Продажи» → «Проверка» → «Без продажника» (noseller.go): договоры, которые программа не смогла закрепить
-// за продажником — имя в сделке не совпало ни с одной карточкой. Их не видят ни продажник, ни РОП,
-// и бонус по ним никому не начислен. Директор выбирает продажника сразу для всей группы.
+// за продажником — имя в сделке не совпало ни с одной карточкой. Они не попадают ни к продажнику, ни в отдел,
+// и бонус по ним никому не начислен. Директор (и РОП — за свой отдел, вверху «Отдела продаж») выбирает продажника сразу для всей группы.
 
 const NS_EFFECT = {
   bonus: m => `<span class="tag warn">бонус за ${esc(monthLabel(m))} пересчитается</span>`,
@@ -11,11 +11,13 @@ const NS_EFFECT = {
 
 function nsHTML(ns) {
   if (!ns.total) return '<div class="banner">Без продажника договоров нет: все договоры закреплены за продажниками.</div>';
+  const full = fullRole(S.me.role);
   const byID = Object.fromEntries(ns.sellers.map(s => [s.id, s]));
   const opt = s => `<option value="${s.id}">${esc(s.name)}${s.gone ? ' (ушёл)' : ''}</option>`;
   return `<div class="panel" style="margin-bottom:14px"><h3 style="margin-top:0">Без продажника: ${ns.total}</h3>
-    <p class="sub">Программа не узнала продажника по имени в сделке. Такие договоры не видят ни продажник, ни РОП, и бонус по ним никому не начислен.
-      Выбери продажника и нажми «Закрепить»: договоры сразу появятся у него и у РОП. Снятая галочка — этот договор не трогать.</p>
+    <p class="sub">Программа не узнала продажника по имени в сделке. Такие договоры не попадают ни к продажнику, ни в «Отдел продаж», и бонус по ним никому не начислен.
+      Выбери продажника и нажми «Закрепить»: договоры сразу появятся у него в «Мои продажи» и в «Отделе продаж». Снятая галочка — этот договор не трогать.
+      ${full ? '' : 'Здесь только договоры, которые можно закрепить за твоим отделом; похожие на продажника другого отдела закрепляет директор.'}</p>
     ${ns.groups.map((g, i) => {
       const sug = g.suggest.map(id => byID[id]).filter(Boolean);
       return `<div class="nsgrp" style="border-top:1px solid var(--line);padding:10px 0">
@@ -29,7 +31,7 @@ function nsHTML(ns) {
       <details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Показать договоры (${g.deals.length})</summary>
         <div class="tablewrap" style="margin-top:6px"><table><tr><th></th><th>Дата</th><th>Клиент</th><th>Программа</th><th class="n">Сумма</th><th>Зарплата</th></tr>
         ${g.deals.map(x => `<tr><td><input type="checkbox" data-nsd="${i}" value="${x.id}" checked aria-label="Закрепить этот договор"></td><td>${fd(x.date) || '—'}</td>
-          <td><a href="#" data-nsdeal="${x.id}">${dealName(x)}</a></td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td>${(NS_EFFECT[x.effect] || (() => ''))(x.month)}</td></tr>`).join('')}</table></div>
+          <td>${full ? `<a href="#" data-nsdeal="${x.id}">${dealName(x)}</a>` : dealName(x)}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td>${(NS_EFFECT[x.effect] || (() => ''))(x.month)}</td></tr>`).join('')}</table></div>
       </details></div>`;
     }).join('')}</div>`;
 }
@@ -46,9 +48,9 @@ function nsBind(ns, again) {
     const months = [...new Set(g.deals.filter(x => ids.includes(x.id) && x.effect === 'bonus').map(x => x.month))].sort();
     modal(`<h2>Закрепить договоры за продажником?</h2>
       <p><b>${ids.length}</b> ${ids.length === 1 ? 'договор' : 'договоров'} с именем ${g.manager ? '«' + esc(g.manager) + '»' : 'без имени'} → <b>${esc(who.name)}</b>${who.gone ? ' (ушёл)' : ''}.</p>
-      <p>${months.length ? `Бонус продажника пересчитается за: <b>${months.map(m => esc(monthLabel(m))).join(', ')}</b>. Проверь потом «Зарплата → Зарплата продаж».`
+      <p>${months.length ? `Бонус продажника пересчитается за: <b>${months.map(m => esc(monthLabel(m))).join(', ')}</b>. ${fullRole(S.me.role) ? 'Проверь потом «Зарплата → Зарплата продаж».' : ''}`
         : 'Зарплата не изменится: эти месяцы закрыты или бонус тогда вносили вручную.'}</p>
-      <p class="sub">Имя менеджера в этих сделках станет «${esc(who.name)}». Договоры появятся у продажника в «Мои продажи» и у РОП.</p>
+      <p class="sub">Имя менеджера в этих сделках станет «${esc(who.name)}». Договоры появятся у продажника в «Мои продажи» и в «Отделе продаж». Запись останется в журнале.</p>
       <div class="row"><button class="btn p" id="nsYes">Закрепить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
       $('#nsYes', el).onclick = run(async () => {
         const r = await api('POST', '/api/deals/assign-seller', { ids, staff_id: staff });

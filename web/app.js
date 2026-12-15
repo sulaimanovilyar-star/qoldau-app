@@ -2089,6 +2089,14 @@ async function newDealDialog(pre = {}) {
   });
 }
 
+// что будет с зарплатой после смены продажника (payEffect в dealseller.go)
+function sellerEffect(effect, month) {
+  const m = monthLabel(month);
+  return effect === 'closed' ? `${m}: месяц закрыт, зарплата не изменится.`
+    : effect === 'manual' ? `${m}: бонус тогда вносили вручную, зарплата не изменится.`
+    : `Бонус за ${m} перейдёт к новому продажнику.`;
+}
+
 // окно сделки: данные, студент, оплаты, возвраты, график. after() обновляет то, что под окном.
 function dealDialog(id, after) {
   modal('<p class="sub">Загрузка…</p>', (el, close) => {
@@ -2103,14 +2111,17 @@ function dealDialog(id, after) {
         <div class="tiles"><div class="tile"><span class="sub">Сумма договора</span><b>${money(d.amount)}</b></div><div class="tile ok"><span class="sub">Оплачено</span><b>${money(d.paid)}</b><span class="sub">${d.pct}%${d.refund ? ` · возвраты ${money(d.refund)}` : ''}</span></div>
           <div class="tile ${d.left ? 'warn' : ''}"><span class="sub">Долг</span><b>${money(d.left)}</b>${d.overdue ? `<span class="sub" style="color:var(--bad)">просрочка ${days(d.overdue)}</span>` : ''}</div></div>
         ${d.legacy_paid ? `<div class="banner warn">Из Бугмашины пришла оплата ${money(d.legacy_paid)} без списка платежей${d.legacy_guess ? ' (там она считалась равной сумме договора — проверьте)' : ''}. Она учтена в «Оплачено».</div>` : ''}
+        <div class="panel row" style="flex-wrap:wrap"><b>Продажник</b>
+          <select id="dlSeller" style="width:300px" aria-label="Продажник">
+            ${d.seller_id ? '' : `<option value="">${d.manager ? `«${esc(d.manager)}» не найден` : '— не выбран —'}</option>`}
+            ${(d.sellers || []).map(s => `<option value="${s.id}" ${s.id === d.seller_id ? 'selected' : ''}>${esc(s.name)}${s.archived ? ' (в архиве)' : ''}</option>`).join('')}</select>
+          <button class="btn sm p" id="dlSellerSave">Сохранить продажника</button>
+          ${d.seller_id ? '<span class="sub">ему идёт бонус по этой сделке</span>' : '<span class="tag warn">не выбран: бонус никому не идёт, сделку не видит ни продажник, ни РОП</span>'}</div>
         <details ${d.client ? '' : 'open'} class="panel"><summary><b>Данные сделки</b></summary><form id="dlF" style="display:grid;gap:10px;margin-top:10px">
           <div class="grid2"><label class="f">ФИО клиента<input name="client" required value="${esc(d.client)}"></label><label class="f">Телефон<input name="phone" value="${esc(d.phone)}"></label></div>
           <div class="grid2"><label class="f">Дата договора<input type="date" name="date" value="${esc(d.date)}"></label><label class="f">№ договора<input name="contract_no" value="${esc(d.contract_no)}"></label></div>
           <div class="grid2"><label class="f">Программа<input name="program" list="progL2" value="${esc(d.program)}"></label><label class="f">Сумма договора, ₸<input type="number" name="amount" min="0" step="1" value="${d.amount}"></label></div>
-          <div class="grid2"><label class="f">Продажник (ему идёт бонус)<select name="staff_id">
-              ${d.seller_id ? '' : `<option value="">${d.manager ? `«${esc(d.manager)}» не найден` : '— не выбран —'}</option>`}
-              ${(d.sellers || []).map(s => `<option value="${s.id}" ${s.id === d.seller_id ? 'selected' : ''}>${esc(s.name)}${s.archived ? ' (в архиве)' : ''}</option>`).join('')}</select></label>
-            ${d.refund ? `<label class="f">Что с договором после возврата<select name="res"><option value="">Расторгнут</option><option value="partial_active" ${d.refund_resolution === 'partial_active' ? 'selected' : ''}>Частичный возврат, договор действует</option></select></label>` : ''}</div>
+          ${d.refund ? `<div class="grid2"><label class="f">Что с договором после возврата<select name="res"><option value="">Расторгнут</option><option value="partial_active" ${d.refund_resolution === 'partial_active' ? 'selected' : ''}>Частичный возврат, договор действует</option></select></label></div>` : ''}
           <label class="row sub" style="gap:6px"><input type="checkbox" name="nc" ${d.no_commission ? 'checked' : ''}> Без комиссии</label>
           <label class="f">Заметка<textarea name="note" rows="2">${esc(d.note)}</textarea></label>
           <datalist id="progL2">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
@@ -2132,10 +2143,15 @@ function dealDialog(id, after) {
       $('#dlF', el).onsubmit = run(async e => {
         e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
         const body = { client: f.client, phone: f.phone, contract_no: f.contract_no, program: f.program, amount: +f.amount || 0, note: f.note, no_commission: !!f.nc };
-        if (f.staff_id && +f.staff_id !== d.seller_id) body.staff_id = +f.staff_id;
         if (f.date) body.date = f.date;
         if ('res' in f) body.refund_resolution = f.res;
         await api('PATCH', '/api/deals/' + id, body); toast('Сохранено'); refresh();
+      });
+      $('#dlSellerSave', el).onclick = run(async () => {
+        const v = +$('#dlSeller', el).value;
+        if (!v) throw new Error('Выбери продажника');
+        const r = await api('POST', `/api/deals/${id}/seller`, { staff_id: v });
+        toast(r.same ? 'Продажник уже этот' : 'Продажник сохранён. ' + sellerEffect(r.effect, r.month)); refresh();
       });
       $('#dlDel', el).onclick = run(async () => {
         if (!confirm('Удалить сделку вместе с оплатами, возвратами и графиком? Вернуть будет нельзя.')) return;

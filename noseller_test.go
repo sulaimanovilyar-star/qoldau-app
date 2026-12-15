@@ -102,8 +102,9 @@ func TestTeamAllMonthsAndNoSeller(t *testing.T) {
 	if strings.Contains(string(b), "Совсем Ничей") {
 		t.Fatal("РОП видит ничей договор")
 	}
-	_ = n3
-	// продажнику и РОП список ничьих недоступен
+	// продажнику список ничьих недоступен; РОП закрепляет ничей договор за своим отделом (подробно — dealseller_test.go)
 	s1.no("GET", "/api/deals/noseller", nil)
-	rop.no("POST", "/api/deals/assign-seller", map[string]any{"ids": []int64{n3}, "staff_id": aigulID})
+	if a := rop.ok("POST", "/api/deals/assign-seller", map[string]any{"ids": []int64{n3}, "staff_id": aigulID}); num(a["n"]) != 1 {
+		t.Fatalf("РОП не закрепил ничей договор: %v", a)
+	}
 }

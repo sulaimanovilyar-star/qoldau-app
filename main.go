@@ -388,9 +388,10 @@ func routes() http.Handler {
 	d("GET /api/deals/register", hContractRegister) // реестр договоров с №1
 	d("GET /api/deals/due", hDealsDue)
 	d("GET /api/deals/control", hDealsControl)
-	d("GET /api/deals/noseller", hDealsNoSeller)           // договоры без продажника
+	a("GET /api/deals/noseller", hDealsNoSeller)           // договоры без продажника
+	a("POST /api/deals/{id}/seller", hDealSeller)          // директор, админ; РОП — только свой отдел (dealseller.go)
 	d("GET /api/search", hSearch)                          // поиск вверху программы: ФИО студента, № договора, телефон
-	d("POST /api/deals/assign-seller", hDealsAssignSeller) // закрепить их за продажником
+	a("POST /api/deals/assign-seller", hDealsAssignSeller) // закрепить их за продажником
 	d("POST /api/deals/import", hDealsImport)
 	d("GET /api/deals/{id}", hDeal)
 	d("PATCH /api/deals/{id}", hUpdateDeal)

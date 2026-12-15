@@ -3,8 +3,10 @@ package main
 // «Продажи» → «Проверка» → «Без продажника»: договоры, которые программа не смогла закрепить за продажником.
 // В сделке нет продажника, а имя менеджера в ней не совпадает ни с одной карточкой в «Зарплата продаж → Сотрудники»
 // (например, «Айгерим С.» вместо полного имени — так бывает в сделках из Бугмашины).
-// Такие договоры не видят ни продажник, ни РОП, и бонус по ним никому не начислен.
-// Директор выбирает продажника сразу для всех договоров с одинаковым именем в сделке; программа подсказывает похожих.
+// Такие договоры не попадают ни к продажнику, ни в отдел, и бонус по ним никому не начислен.
+// Директор (или РОП — только за свой отдел, см. dealseller.go) выбирает продажника сразу для всех договоров
+// с одинаковым именем в сделке; программа подсказывает похожих.
+// РОП не видит ничьи договоры, имя в которых похоже на продажника другого отдела: их закрепляет директор.
 
 import (
 	"net/http"
@@ -74,31 +76,34 @@ func nameScore(deal, card []string) int {
 	return score
 }
 
-// GET /api/deals/noseller — директор: ничьи договоры по группам и список продажников.
-func hDealsNoSeller(w http.ResponseWriter, r *http.Request, u *User) {
-	sw, err := loadSpWorld()
-	if err != nil {
-		fail(w, 500, err.Error())
-		return
-	}
-	sellers := []nsSeller{}
+// nsResult: ничьи договоры, которые видит этот пользователь.
+type nsResult struct {
+	groups []*nsGroup
+	total  int
+	ids    map[int64]struct{} // все договоры из списка: РОП закрепляет только их
+}
+
+// noSellerGroups: ничьи договоры по группам. Подсказки — только из тех, кого можно выбрать (sc).
+// Для РОП группа, самый похожий продажник которой из другого отдела, не показывается.
+func noSellerGroups(sc *sellerScope) nsResult {
+	sw := sc.sw
+	all := []nsSeller{} // все продажники (кроме учителей): с кем сравнивать имя в сделке
 	cards := map[int64][]string{}
 	for _, s := range sw.staff {
 		if s.Kind == "teacher" {
 			continue
 		}
-		sellers = append(sellers, nsSeller{ID: s.ID, Name: s.Name, Gone: s.ArchivedFrom != ""})
+		all = append(all, nsSeller{ID: s.ID, Name: s.Name, Gone: s.ArchivedFrom != ""})
 		cards[s.ID] = dealNameWords(s.Name)
 	}
-	sort.Slice(sellers, func(i, j int) bool {
-		if sellers[i].Gone != sellers[j].Gone {
-			return !sellers[i].Gone
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].Gone != all[j].Gone {
+			return !all[i].Gone
 		}
-		return strings.ToLower(sellers[i].Name) < strings.ToLower(sellers[j].Name)
+		return strings.ToLower(all[i].Name) < strings.ToLower(all[j].Name)
 	})
 	groups := map[string]*nsGroup{}
 	order := []string{}
-	total := 0
 	for i := len(sw.deals) - 1; i >= 0; i-- {
 		d := sw.deals[i]
 		if d.Seller != 0 {
@@ -112,17 +117,10 @@ func hDealsNoSeller(w http.ResponseWriter, r *http.Request, u *User) {
 			order = append(order, key)
 		}
 		pm := payMonthOfDay(d.Date, sw.ov)
-		eff := "bonus"
-		if _, ok := sw.closed[pm]; ok {
-			eff = "closed"
-		} else if pm < sw.autoFrom {
-			eff = "manual"
-		}
-		g.Deals = append(g.Deals, nsDeal{ID: d.ID, Date: d.Date, Client: d.Client, No: d.ContractNo, Program: d.Program, Amount: d.Amount, PayMonth: pm, Effect: eff})
+		g.Deals = append(g.Deals, nsDeal{ID: d.ID, Date: d.Date, Client: d.Client, No: d.ContractNo, Program: d.Program, Amount: d.Amount, PayMonth: pm, Effect: payEffect(sw, pm)})
 		g.Amount += d.Amount
-		total++
 	}
-	list := []*nsGroup{}
+	res := nsResult{groups: []*nsGroup{}, ids: map[int64]struct{}{}}
 	for _, k := range order {
 		g := groups[k]
 		words := dealNameWords(g.Manager)
@@ -131,27 +129,44 @@ func hDealsNoSeller(w http.ResponseWriter, r *http.Request, u *User) {
 			score int
 		}
 		var cs []cand
-		for _, s := range sellers {
-			if sc := nameScore(words, cards[s.ID]); sc >= 3 {
-				cs = append(cs, cand{s.ID, sc})
+		for _, s := range all {
+			if score := nameScore(words, cards[s.ID]); score >= 3 {
+				cs = append(cs, cand{s.ID, score})
 			}
 		}
 		sort.SliceStable(cs, func(i, j int) bool { return cs[i].score > cs[j].score })
-		g.Suggest = []int64{}
-		for i, c := range cs {
-			if i == 3 {
-				break
-			}
-			g.Suggest = append(g.Suggest, c.id)
+		if sc.rop && len(cs) > 0 && !sc.ids[cs[0].id] {
+			continue // похоже на продажника другого отдела — закрепляет директор
 		}
-		list = append(list, g)
+		g.Suggest = []int64{}
+		for _, c := range cs {
+			if len(g.Suggest) < 3 && sc.ids[c.id] {
+				g.Suggest = append(g.Suggest, c.id)
+			}
+		}
+		res.groups = append(res.groups, g)
+		res.total += len(g.Deals)
+		for _, x := range g.Deals {
+			res.ids[x.ID] = struct{}{}
+		}
 	}
-	sort.SliceStable(list, func(i, j int) bool { return len(list[i].Deals) > len(list[j].Deals) })
-	writeJSON(w, map[string]any{"groups": list, "sellers": sellers, "total": total})
+	sort.SliceStable(res.groups, func(i, j int) bool { return len(res.groups[i].Deals) > len(res.groups[j].Deals) })
+	return res
 }
 
-// POST /api/deals/assign-seller {ids, staff_id} — директор закрепляет ничьи договоры за продажником.
+// GET /api/deals/noseller — ничьи договоры по группам и кого можно выбрать (директор, админ, РОП — свой отдел).
+func hDealsNoSeller(w http.ResponseWriter, r *http.Request, u *User) {
+	sc := scopeFor(w, u)
+	if sc == nil {
+		return
+	}
+	res := noSellerGroups(sc)
+	writeJSON(w, map[string]any{"groups": res.groups, "sellers": sc.sellers(), "total": res.total})
+}
+
+// POST /api/deals/assign-seller {ids, staff_id} — директор (или РОП за свой отдел) закрепляет ничьи договоры за продажником.
 // Меняются только договоры, у которых продажника всё ещё нет; имя менеджера в сделке становится именем карточки.
+// Сделка помечается изменённой здесь: повторный перенос из Бугмашины её не трогает.
 func hDealsAssignSeller(w http.ResponseWriter, r *http.Request, u *User) {
 	var in struct {
 		IDs     []int64 `json:"ids"`
@@ -161,11 +176,20 @@ func hDealsAssignSeller(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Отметь договоры")
 		return
 	}
-	var name, kind string
-	if db.QueryRow(`SELECT name,kind FROM sp_staff WHERE id=?`, in.StaffID).Scan(&name, &kind) != nil || kind == "teacher" {
-		fail(w, 400, "Продажник не найден")
+	sc := scopeFor(w, u)
+	if sc == nil {
 		return
 	}
+	if m := sc.pick(in.StaffID); m != "" {
+		fail(w, 400, m)
+		return
+	}
+	name := sc.sw.byID[in.StaffID].Name
+	var allowed map[int64]struct{}
+	if sc.rop {
+		allowed = noSellerGroups(sc).ids
+	}
+	labels := []string{}
 	tx, err := db.Begin()
 	if err != nil {
 		fail(w, 500, err.Error())
@@ -174,18 +198,28 @@ func hDealsAssignSeller(w http.ResponseWriter, r *http.Request, u *User) {
 	defer tx.Rollback()
 	n := 0
 	for _, id := range in.IDs {
-		res, err := tx.Exec(`UPDATE deals SET staff_id=?, manager=?, updated_at=? WHERE id=? AND (staff_id IS NULL OR staff_id NOT IN (SELECT id FROM sp_staff))`, in.StaffID, name, nowS(), id)
+		if _, ok := allowed[id]; sc.rop && !ok {
+			continue // РОП: только ничьи договоры из его списка
+		}
+		res, err := tx.Exec(`UPDATE deals SET staff_id=?, manager=?, updated_at=?, edited=1 WHERE id=? AND (staff_id IS NULL OR staff_id NOT IN (SELECT id FROM sp_staff))`, in.StaffID, name, nowS(), id)
 		if err != nil {
 			fail(w, 500, err.Error())
 			return
 		}
 		k, _ := res.RowsAffected()
 		n += int(k)
+		if d := sc.sw.dealByID[id]; k > 0 && d != nil && len(labels) < 10 {
+			labels = append(labels, dealLabel(d.Deal))
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
-	auditDetail(r, "продажник «"+name+"» закреплён за договорами: "+itoa(n))
+	more := ""
+	if n > len(labels) {
+		more = " и др."
+	}
+	auditDetail(r, "продажник «"+name+"» закреплён за договорами ("+itoa(n)+"): "+strings.Join(labels, "; ")+more)
 	writeJSON(w, map[string]any{"ok": true, "n": n})
 }

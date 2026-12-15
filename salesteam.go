@@ -8,7 +8,8 @@ package main
 //   - клиентов продажников: черновики (нет договора или чека) и отправленных, с этапом.
 // Отдел — тот, где карточка РОП в «Зарплата продаж → Сотрудники». Если отдел не указан — все отделы продаж и ЦЕНТР.
 // Продажник без отдела (только что зарегистрировался) виден любому РОП, пока директор не поставит ему отдел.
-// Править сделки и оплаты по-прежнему может только директор. Карточки студентов и документы РОП не видит.
+// РОП может сменить продажника в сделке своего отдела и закрепить ничьи договоры (dealseller.go).
+// Остальное в сделках и оплатах правит только директор. Карточки студентов и документы РОП не видит.
 
 import (
 	"encoding/json"
@@ -38,7 +39,8 @@ type teamDeal struct {
 	Seller   string `json:"seller"`
 	SellerID int64  `json:"seller_id"`
 	Hidden   bool   `json:"hidden"`
-	Gone     bool   `json:"gone"` // продажник ушёл: договор остаётся виден с пометкой
+	Gone     bool   `json:"gone"`   // продажник ушёл: договор остаётся виден с пометкой
+	Effect   string `json:"effect"` // что будет с зарплатой при смене продажника (payEffect)
 }
 
 type teamClient struct {
@@ -122,7 +124,7 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 			continue
 		}
 		x := myDealOf(d, sw.byID[d.Seller], pm, today)
-		deals = append(deals, teamDeal{myDeal: x, Seller: t.Name, SellerID: t.ID, Hidden: t.Hidden, Gone: t.Gone})
+		deals = append(deals, teamDeal{myDeal: x, Seller: t.Name, SellerID: t.ID, Hidden: t.Hidden, Gone: t.Gone, Effect: payEffect(sw, pm)})
 		t.Deals++
 		if !d.Terminated() {
 			t.Amount += d.Amount
@@ -195,7 +197,7 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 		month = "all"
 	}
 	writeJSON(w, map[string]any{"month": month, "dept": dept, "sellers": list, "deals": deals, "clients": clients,
-		"months": spMonthsList(sw), "status_names": PayStatusNames})
+		"months": spMonthsList(sw), "status_names": PayStatusNames, "assignable": ropScope(sw, me).sellers()})
 }
 
 // teamHidden: кого РОП скрыл у себя в «Отделе продаж» (старые сотрудники). Только его список:
