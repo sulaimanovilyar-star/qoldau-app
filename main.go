@@ -395,6 +395,7 @@ func routes() http.Handler {
 	d("POST /api/payroll/pay", hSalaryPay)
 	d("DELETE /api/payroll/pay/{id}", hSalaryPayDelete)
 	d("POST /api/users/{id}/login-as", hLoginAs)
+	d("POST /api/users/{id}/password-view", hPassView) // «Показать пароль» сотрудника — только администратору, после своего пароля (passview.go)
 	d("POST /api/violations/{id}/excuse", hExcuse)
 	d("GET /api/settings", hSettings)
 	d("POST /api/settings", hSaveSettings)

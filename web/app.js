@@ -2328,9 +2328,36 @@ async function viewUsers() {
       if (u.id === S.me.id && o.role && !confirm(`Сменить себе должность на «${S.meta.roles[o.role]}»?${o.role === 'admin' ? ' Учётки директора после этого сможет менять только директор.' : ''}`)) return;
       await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await refresh('Сохранено'); });
   }); };
+  // «Показать пароль»: сотрудник забыл — посмотреть и прислать ему (passview.go). Нужен свой пароль, просмотр пишется в журнал
+  const showPassU = u => { modal(`<h2>${T('Пароль')}: ${esc(u.name)}</h2>
+    <p class="sub">${T('Введи свой пароль (твой, а не сотрудника). Просмотр запишется в «Журнал».')}</p>
+    <form id="pvf" style="display:grid;gap:10px"><label class="f">${T('Твой пароль')}<input type="password" name="p" required autocomplete="current-password"></label>
+      <div class="row"><button class="btn p">${T('Показать')}</button><button type="button" class="btn" data-close>${T('Отмена')}</button></div></form>
+    <div id="pvOut" hidden></div>`, el => {
+    $('#pvf', el).onsubmit = run(async e => {
+      e.preventDefault();
+      const r = await api('POST', `/api/users/${u.id}/password-view`, { password: e.target.p.value });
+      e.target.remove();
+      const txt = `${T('Логин')}: ${r.login}\n${T('Пароль')}: ${r.password}`;
+      const out = $('#pvOut', el);
+      out.hidden = false;
+      out.innerHTML = `<div class="rp-rows" style="margin:6px 0 12px"><div class="rp-r"><span>${T('Логин')}</span><b>${esc(r.login)}</b></div><div class="rp-r"><span>${T('Пароль')}</span><b style="font-family:monospace;font-size:18px">${esc(r.password)}</b></div></div>
+        <textarea readonly id="pvTxt" style="position:absolute;left:-9999px;width:1px;height:1px">${esc(txt)}</textarea>
+        <div class="row"><button class="btn p" id="pvCopy">${T('Скопировать логин и пароль')}</button><button class="btn" data-close>${T('Закрыть')}</button></div>`;
+      $('#pvCopy', out).onclick = () => {
+        const ta = $('#pvTxt', out);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (er) { }
+        if (ok) { toast(T('Скопировано')); return; }
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast(T('Скопировано'))).catch(() => toast(T('Не получилось скопировать: выдели и скопируй вручную'), true));
+        else toast(T('Не получилось скопировать: выдели и скопируй вручную'), true);
+      };
+    });
+  }); };
   const passU = u => { modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. ${fullRole(u.role) ? 'Скажи пароль лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).' : 'Скажи пароль сотруднику лично. Сам он пароль не меняет: если забудет — поставь новый здесь.'}</p>
     <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="8" value="${genPass()}"></label><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
-    $('#pf', el).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/users/' + u.id, { password: e.target.p.value }); close(); toast('Пароль задан'); viewUsers(); });
+    $('#pf', el).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/users/' + u.id, { password: e.target.p.value }); close(); toast(!fullRole(u.role) && S.meta.pass_edit ? T('Пароль задан. Посмотреть его потом можно кнопкой «Показать пароль»') : 'Пароль задан'); viewUsers(); });
   }); };
   $$('[data-pok]').forEach(b => b.onclick = run(async () => {
     const role = $(`[data-prole="${b.dataset.pok}"]`).value;
@@ -2364,7 +2391,7 @@ async function viewUsers() {
   const scrU = run(async u => { await scrOpen(u.id, u.name); });
   // карточка сотрудника: всё, что с ним можно сделать, крупными кнопками
   const cardU = u => {
-    const acts = locked(u) ? [] : [['Изменить: имя, должность, оклад', 'p', editU], ...(fullRole(u.role) || S.meta.pass_edit ? [['Новый пароль', '', passU]] : []),
+    const acts = locked(u) ? [] : [['Изменить: имя, должность, оклад', 'p', editU], ...(fullRole(u.role) || S.meta.pass_edit ? [['Новый пароль', '', passU]] : []), ...(!fullRole(u.role) && S.meta.pass_edit && !S.me.as_by ? [['Показать пароль', '', showPassU]] : []),
       ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Экран сотрудника: смотреть и управлять', 'p', scrU]] : []),
       ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Войти как этот сотрудник', '', asU]] : []),
       ...(!fullRole(u.role) ? [['Новый чат ChatGPT', '', gptU]] : []),

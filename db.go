@@ -622,6 +622,7 @@ var addColumns = [][3]string{
 	{"users", "phone", "TEXT NOT NULL DEFAULT ''"},
 	{"users", "photo", "BLOB"}, // фото 256×256 JPEG, его видят все на аватарках
 	{"users", "photo_v", "INTEGER NOT NULL DEFAULT 0"},
+	{"users", "pass_view", "TEXT NOT NULL DEFAULT ''"},      // пароль сотрудника от администратора — зашифрованным, для «Показать пароль» (passview.go)
 	{"users", "see_all", "INTEGER NOT NULL DEFAULT 0"},      // директор разрешил смотреть всех студентов (только смотреть)      // когда поставлено: адрес фото меняется вместе с ним
 	{"partners", "deadline", "TEXT NOT NULL DEFAULT ''"},    // вузы: дедлайн подачи (ГГГГ-ММ-ДД), его видят продажники
 	{"partners", "specialties", "TEXT NOT NULL DEFAULT ''"}, // специальности, по одной в строке

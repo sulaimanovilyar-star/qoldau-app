@@ -92,3 +92,82 @@ func TestOnlyAdminSetsStaffPasswords(t *testing.T) {
 	// свой пароль директор и администратор меняют сами
 	adm.ok("POST", "/api/password", map[string]string{"old": "Adm-test-2026x", "new": "Adm-new-2026y"})
 }
+
+// «Показать пароль»: сотрудник забыл — администратор смотрит пароль, который сам поставил, и присылает.
+// В базе пароль только зашифрованный и привязан к учётке; смотреть — только администратору после
+// своего пароля, каждый просмотр — в журнал.
+func TestShowStaffPassword(t *testing.T) {
+	dir, emp := setupTeam(t)
+	ids := teamIDs(t, dir)
+	srv := emp["docs"].srv
+	view := func(c *client, id int64, own string) (int, map[string]any) {
+		st, out, _ := c.do("POST", fmt.Sprintf("/api/users/%d/password-view", id), map[string]string{"password": own})
+		return st, out
+	}
+	dir.ok("POST", "/api/users", map[string]any{"login": "adm", "name": "Админ Проверка", "role": "admin", "password": "Adm-test-2026x"})
+	adm := newClient(t, srv)
+	adm.ok("POST", "/api/login", map[string]string{"login": "adm", "password": "Adm-test-2026x"})
+	ids = teamIDs(t, dir)
+
+	// пароль сотрудника поставил директор, пока администратора не было (setupTeam), — его программа знает
+	if st, out := view(adm, ids["docs"], "Adm-test-2026x"); st != 200 || out["password"] != "passdocs" {
+		t.Fatalf("пароль от директора без администратора: %d %v", st, out)
+	}
+	// пароль, поставленный до «Показать пароль» (или самим сотрудником), программа не знает
+	db.Exec(`UPDATE users SET pass_view='' WHERE id=?`, ids["docs"])
+	if st, out := view(adm, ids["docs"], "Adm-test-2026x"); st != 404 || !strings.Contains(fmt.Sprint(out["error"]), "Новый пароль") {
+		t.Fatalf("неизвестный пароль: %d %v", st, out)
+	}
+	// администратор ставит пароль — потом видит его
+	adm.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["docs"]), map[string]any{"password": "Docs-new-pass-9"})
+	st, out := view(adm, ids["docs"], "Adm-test-2026x")
+	if st != 200 || out["password"] != "Docs-new-pass-9" || out["login"] != "udocs" {
+		t.Fatalf("администратор не увидел пароль: %d %v", st, out)
+	}
+	newClient(t, srv).ok("POST", "/api/login", map[string]string{"login": "udocs", "password": "Docs-new-pass-9"})
+	// в базе — не сам пароль
+	var stored string
+	db.QueryRow(`SELECT pass_view FROM users WHERE id=?`, ids["docs"]).Scan(&stored)
+	if stored == "" || strings.Contains(stored, "Docs-new-pass-9") || !strings.HasPrefix(stored, "pv1:") {
+		t.Fatalf("в базе пароль хранится не зашифрованным: %q", stored)
+	}
+	// чужую запись к другой учётке не приложить: она привязана к своей
+	db.Exec(`UPDATE users SET pass_view=? WHERE id=?`, stored, ids["visa"])
+	if st, _ := view(adm, ids["visa"], "Adm-test-2026x"); st != 404 {
+		t.Fatalf("пароль одного сотрудника открылся у другого: %d", st)
+	}
+	// неверный свой пароль — не показывает
+	if st, out := view(adm, ids["docs"], "ne-moi-parol"); st != 400 || out["password"] != nil {
+		t.Fatalf("показал с неверным паролем: %d %v", st, out)
+	}
+	// директор при администраторе и сотрудники — не видят
+	if st, _ := view(dir, ids["docs"], "Dir-test-2026x"); st != 403 {
+		t.Fatalf("директор при администраторе увидел пароль: %d", st)
+	}
+	if st, _ := view(emp["visa"], ids["docs"], "passvisa"); st != 403 {
+		t.Fatalf("сотрудник увидел пароль коллеги: %d", st)
+	}
+	// пароли директора и администратора не показываются
+	if st, _ := view(adm, ids["director"], "Adm-test-2026x"); st != 404 {
+		t.Fatalf("показан пароль директора: %d", st)
+	}
+	// просмотр записан в журнал
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM audit WHERE action='Посмотрел пароль сотрудника' AND ok=1 AND detail LIKE '%udocs%'`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("просмотр пароля не записан в журнал: %d", n)
+	}
+	// сотрудника сделали администратором — его пароль больше не хранится для показа
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["docs"]), map[string]any{"role": "admin"})
+	db.QueryRow(`SELECT pass_view FROM users WHERE id=?`, ids["docs"]).Scan(&stored)
+	if stored != "" {
+		t.Fatal("пароль нового администратора остался для показа")
+	}
+	// удалённая учётка: пароль для показа стёрт
+	adm.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["travel"]), map[string]any{"password": "Travel-pass-55"})
+	dir.ok("DELETE", fmt.Sprintf("/api/users/%d", ids["travel"]), nil)
+	db.QueryRow(`SELECT pass_view FROM users WHERE id=?`, ids["travel"]).Scan(&stored)
+	if stored != "" {
+		t.Fatal("у удалённой учётки остался пароль для показа")
+	}
+}

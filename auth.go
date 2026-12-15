@@ -462,7 +462,7 @@ func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Придумай новый пароль, не временный")
 		return
 	}
-	db.Exec(`UPDATE users SET pass=?, must_change=0 WHERE id=?`, hashPass(in.New), u.ID)
+	db.Exec(`UPDATE users SET pass=?, pass_view='', must_change=0 WHERE id=?`, hashPass(in.New), u.ID)
 	// вход по старому паролю на других компьютерах и телефонах закрывается
 	db.Exec(`DELETE FROM sessions WHERE user_id=? AND token<>?`, u.ID, sessionKey(r))
 	writeJSON(w, map[string]any{"ok": true})
@@ -658,7 +658,7 @@ func hDeleteUser(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, msg)
 		return
 	}
-	db.Exec(`UPDATE users SET deleted=1, active=0, pass='', login=login||'~'||id WHERE id=?`, id)
+	db.Exec(`UPDATE users SET deleted=1, active=0, pass='', pass_view='', login=login||'~'||id WHERE id=?`, id)
 	db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
 	archiveDeletedStaff() // его зарплатная карточка — в архив: пропадает у РОП и в новых месяцах зарплаты
 	writeJSON(w, map[string]any{"ok": true})
@@ -730,7 +730,7 @@ func applyUser(id int64, in *userIn, me *User) string {
 		if cur == "pending" {
 			// подтверждение заявки: должность назначена — учётка включается
 			db.Exec(`UPDATE users SET active=1 WHERE id=?`, id)
-			db.Exec(`UPDATE users SET pass='' WHERE id=?`, id) // пароль для входа — от администратора (ниже или потом «Новый пароль»)
+			db.Exec(`UPDATE users SET pass='', pass_view='' WHERE id=?`, id) // пароль для входа — от администратора (ниже или потом «Новый пароль»)
 		}
 		if id == me.ID && *in.Role != me.Role {
 			// директор может стать администратором, только если в программе есть другой директор
@@ -744,6 +744,9 @@ func applyUser(id int64, in *userIn, me *User) string {
 			}
 		}
 		db.Exec(`UPDATE users SET role=? WHERE id=?`, *in.Role, id)
+		if fullRole(*in.Role) {
+			db.Exec(`UPDATE users SET pass_view='' WHERE id=?`, id) // пароли директора и администратора не показываются
+		}
 	}
 	if in.Active != nil {
 		if id == me.ID && !*in.Active {
@@ -780,7 +783,7 @@ func applyUser(id int64, in *userIn, me *User) string {
 		if m := passwordProblem(*in.Password, login); m != "" {
 			return m
 		}
-		db.Exec(`UPDATE users SET pass=?, failed=0, locked_until='' WHERE id=?`, hashPass(*in.Password), id)
+		db.Exec(`UPDATE users SET pass=?, pass_view=?, failed=0, locked_until='' WHERE id=?`, hashPass(*in.Password), passViewFor(id, *in.Password, me), id)
 		if id != me.ID {
 			db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
 		}
