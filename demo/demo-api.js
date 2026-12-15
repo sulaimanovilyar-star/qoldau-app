@@ -22,7 +22,7 @@
   // ---------- данные ----------
   const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], blobs: {}, seq: 100 };
   let keySaved = false, importRows = null;
-  const VERSION = '1.18.0-демо';
+  const VERSION = '1.19.0-демо';
   const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study', web_allow: '',
     warn_first_late: '0', warn_first_overdue: '1', warn_first_break: '1', fine_order: 'bonus_salary', salary_by_days: '1', pay_day_to: '7', holidays: '2026-12-16\n2027-01-01\n2027-01-04\n2027-01-07\n2027-03-08\n2027-03-22\n2027-03-23\n2027-03-24\n2027-05-03\n2027-05-07\n2027-05-10\n2027-07-06\n2027-08-30\n2027-10-25\n2027-12-16', pay_track_from: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'))(new Date()) };
   const si = k => +settings[k];
@@ -547,6 +547,9 @@
   function backFromAs() { writeAudit(asBy.id, 'Вышел из учётки сотрудника', null, me.name, true); me = asBy; asBy = null; return { back: true }; }
   route('POST', '/api/login-as/back', () => asBy ? backFromAs() : { back: false });
   const PREFS = {};
+  route('GET', '/api/me/gpt-chat', () => ({ url: '' })); // свой чат ChatGPT (gptchat.go): в демо ChatGPT не открывается
+  route('POST', '/api/me/gpt-chat', () => fail(400, 'В демо ChatGPT не открывается'));
+  route('DELETE', '/api/users/{id}/gpt-chat', () => ({ ok: true }), dir);
   route('GET', '/api/me/prefs/{key}', (q, b, p) => { if (p.key !== 'webtabs') fail(404, 'Нет такой настройки'); return PREFS[me.id + ':' + p.key] ?? null; });
   route('POST', '/api/me/prefs/{key}', (q, b, p) => { if (p.key !== 'webtabs') fail(404, 'Нет такой настройки'); if (!asBy) PREFS[me.id + ':' + p.key] = b; return { ok: true }; });
 
@@ -612,7 +615,7 @@
     }
     return { ok: true };
   }, dir);
-  route('GET', '/api/update', () => ({ current: VERSION, repo: 'sulaimanovilyar-star/qoldau-app', token_set: true, available: '', notes: '', checked: lastBackup, check_error: '', error: '', done: '', service: true }), dir);
+  route('GET', '/api/update', () => ({ current: VERSION, repo: 'sulaimanovilyar-star/qoldau-app', token_set: true, available: '', notes: '', checked: lastBackup, check_error: '', error: '', done: '', service: true, auto: true }), dir);
   route('POST', '/api/update/check', () => fail(400, 'В демо обновления не проверяются'), dir);
   route('POST', '/api/update/settings', () => fail(400, 'В демо настройки обновлений не меняются'), dir);
   route('POST', '/api/update/apply', () => fail(400, 'В демо обновления не ставятся'), dir);
@@ -676,7 +679,11 @@
     if (!p.name) fail(400, 'Напиши название вуза');
     return p;
   }
-  route('GET', '/api/partners', () => D.partners.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(p => ({ ...p, students: D.students.filter(s => !s.archived && (s.inv_univ.includes(p.name) || s.university.includes(p.name))).length })), dir);
+  // вузы видят все; продажникам — без контактов, комиссии и заметки (как partners.go)
+  route('GET', '/api/partners', () => D.partners.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(p => isDir(me)
+    ? { media: [], ...p, students: D.students.filter(s => !s.archived && (s.inv_univ.includes(p.name) || s.university.includes(p.name))).length }
+    : { media: [], ...p, contact: '', phone: '', email: '', commission: '', note: '' }));
+  route('POST', '/api/partners/{id}/media', () => fail(400, 'В демо фото и видео не сохраняются'), dir);
   route('POST', '/api/partners', (q, b) => { const p = { id: id(), ...partnerIn(b), created_at: nowS() }; D.partners.push(p); return { id: p.id }; }, dir);
   route('PATCH', '/api/partners/{id}', (q, b, p) => { const x = D.partners.find(y => y.id === +p.id); if (!x) fail(404, 'Вуз не найден'); Object.assign(x, partnerIn(b)); return { ok: true }; }, dir);
   route('DELETE', '/api/partners/{id}', (q, b, p) => { D.partners = D.partners.filter(y => y.id !== +p.id); return { ok: true }; }, dir);
@@ -714,6 +721,8 @@
       mark_names: { present: 'Был', late: 'Опоздал', excused: 'Уважительная причина', absent: 'Не был' }, risk_names: { stable: 'Стабильно', attention: 'Требует внимания', critical: 'Критично', nodata: 'Нет данных' } };
   }, dir);
   route('GET', '/api/teaching/credits', q => ({ month: q.get('month') || todayS().slice(0, 7), rate: 1167, teachers: [] }), dir);
+  route('GET', '/api/teaching/journal', q => ({ teacher: 0, month: q.get('month') || todayS().slice(0, 7), teachers: [], students: [], groups: [], days: [], marks: {}, credits: 0,
+    mark_names: { present: 'Был', late: 'Опоздал', excused: 'Уважительная причина', absent: 'Не был' } }));
   route('POST', '/api/teaching/students', () => fail(400, 'В демо ученики языковой школы не сохраняются'), dir);
   route('POST', '/api/teaching/groups', () => fail(400, 'В демо группы не сохраняются'), dir);
   route('POST', '/api/teaching/rate', () => fail(400, 'В демо ставка не сохраняется'), dir);
@@ -807,7 +816,7 @@
     fail(404, 'Нет такого действия');
   });
   // лента
-  const FEED_REACTS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏'];
+  const FEED_REACTS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '👏'];
   const feOut = p => {
     const s = p.student_id ? D.students.find(x => x.id === p.student_id) : null, lk = C.likes.filter(l => l.post_id === p.id);
     const others = D.users.filter(u => u.active && u.role !== 'pending' && u.id !== p.author_id), acked = C.acks.filter(a => a.post_id === p.id).map(a => a.user_id);
