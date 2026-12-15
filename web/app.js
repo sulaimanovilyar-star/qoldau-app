@@ -401,7 +401,56 @@ function fitNums(root) {
 }
 let fitQ = null;
 const fitSoon = root => { if (fitQ) { fitQ.add(root); return; } fitQ = new Set([root]); requestAnimationFrame(() => { const q = fitQ; fitQ = null; for (const r of q) if (r.isConnected) fitNums(r); }); };
-new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { paintAvatars(n); if (n.matches(FIT_SEL) || n.querySelector(FIT_SEL)) fitSoon(n); } }).observe(document.documentElement, { childList: true, subtree: true });
+// ---------- суммы в тенге: пробелы между разрядами прямо в поле, пока печатаешь (100000 → 100 000) ----------
+// Поле суммы (подпись с «₸» или «Сумма», name="amount") становится текстовым с цифровой клавиатурой.
+// Для кода программы ничего не меняется: .value и FormData отдают число без пробелов.
+const VAL = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function isMoneyInput(el) {
+  if (el.tagName !== 'INPUT' || el.type !== 'number' || el.dataset.mon || el.dataset.money === '0' || /\./.test(el.step || '')) return false;
+  const lab = el.closest('label'), t = (lab ? lab.textContent : '') + ' ' + (el.placeholder || '') + ' ' + (el.title || '');
+  return !/%/.test(t) && (/₸|сумм/i.test(t) || el.name === 'amount');
+}
+const moneyRaw = (s, neg) => { let t = String(s ?? '').replace(/[^\d-]/g, ''); const m = neg && t.startsWith('-'); t = t.replace(/-/g, '').replace(/^0+(?=\d)/, ''); return (m ? '-' : '') + t; };
+const moneyFmt = (s, neg) => { const r = moneyRaw(s, neg); return r.replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
+function moneyInput(el) {
+  const neg = el.min === '' || +el.min < 0, v = VAL.get.call(el);
+  el.dataset.mon = '1'; el.type = 'text'; el.inputMode = 'numeric'; el.autocomplete = 'off'; el.spellcheck = false;
+  Object.defineProperty(el, 'value', { configurable: true, get() { return moneyRaw(VAL.get.call(this), neg); }, set(x) { VAL.set.call(this, moneyFmt(x, neg)); } });
+  VAL.set.call(el, moneyFmt(v, neg));
+  const tidy = () => { // курсор остаётся после той же цифры
+    const s = VAL.get.call(el), pos = el.selectionStart == null ? s.length : el.selectionStart;
+    const before = s.slice(0, pos).replace(/[^\d-]/g, '').length, f = moneyFmt(s, neg);
+    if (f === s) return;
+    VAL.set.call(el, f);
+    let i = 0;
+    for (let n = 0; i < f.length && n < before; i++) if (/[\d-]/.test(f[i])) n++;
+    if (document.activeElement === el) el.setSelectionRange(i, i);
+  };
+  el.addEventListener('input', tidy);
+  el.addEventListener('blur', tidy);
+}
+function moneyInputs(root) {
+  if (isMoneyInput(root)) moneyInput(root);
+  if (root.querySelectorAll) root.querySelectorAll('input[type=number]').forEach(el => { if (isMoneyInput(el)) moneyInput(el); });
+}
+// FormData(форма) берёт текст поля как есть — подменяем на число без пробелов
+{
+  const NativeFD = window.FormData;
+  window.FormData = class extends NativeFD {
+    constructor(form, ...rest) {
+      super(form, ...rest);
+      if (!(form instanceof HTMLFormElement)) return;
+      const names = new Set([...form.querySelectorAll('input[data-mon]')].filter(i => i.name && !i.disabled).map(i => i.name));
+      for (const n of names) {
+        const vals = this.getAll(n), els = [...form.elements].filter(e => e.name === n && !e.disabled && ((e.type !== 'checkbox' && e.type !== 'radio') || e.checked));
+        if (vals.length !== els.length) continue;
+        this.delete(n);
+        els.forEach((e, i) => this.append(n, e.dataset && e.dataset.mon ? e.value : vals[i]));
+      }
+    }
+  };
+}
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { paintAvatars(n); moneyInputs(n); if (n.matches(FIT_SEL) || n.querySelector(FIT_SEL)) fitSoon(n); } }).observe(document.documentElement, { childList: true, subtree: true });
 // Ctrl+V с фото (скопированным снимком экрана или картинкой): кладём его в ближайшую кнопку «Фото / файл»
 // того же блока — Лента, Сообщения, чеки, фото вузов и т. д. Если рядом несколько мест загрузки
 // (документы студента), не угадываем, а просим нажать нужное.

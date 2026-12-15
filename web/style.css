@@ -91,7 +91,7 @@ h3{font-size:15px;margin:0}
 }
 /* сенсорный экран: поля ввода 16px (иначе iPhone и iPad увеличивают страницу при вводе), кнопки повыше */
 @media (pointer:coarse){
-  input[type=text],input[type=password],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{font-size:16px}
+  input:not([type]),input[type=text],input[type=password],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{font-size:16px}
   .btn{min-height:38px}.btn.sm{min-height:32px}
   .menu button{padding:11px 12px}
 }
@@ -108,9 +108,9 @@ h3{font-size:15px;margin:0}
 .btn.ic{padding:6px 9px;line-height:0}
 .btn svg{width:18px;height:18px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-input[type=text],input[type=password],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{border:1px solid var(--fld);background:var(--inp);border-radius:9px;padding:7px 10px;width:100%}
+input:not([type]),input[type=text],input[type=password],input[type=tel],input[type=email],input[type=url],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{border:1px solid var(--fld);background:var(--inp);border-radius:9px;padding:7px 10px;width:100%}
 /* рамка поля видна сразу, не только когда в нём курсор; наведение — синее */
-input[type=text]:hover,input[type=password]:hover,input[type=tel]:hover,input[type=email]:hover,input[type=url]:hover,input[type=date]:hover,input[type=time]:hover,input[type=number]:hover,input[type=search]:hover,input[type=month]:hover,select:hover,textarea:hover{border-color:var(--acc)}
+input:not([type]):hover,input[type=text]:hover,input[type=password]:hover,input[type=tel]:hover,input[type=email]:hover,input[type=url]:hover,input[type=date]:hover,input[type=time]:hover,input[type=number]:hover,input[type=search]:hover,input[type=month]:hover,select:hover,textarea:hover{border-color:var(--acc)}
 
 textarea{min-height:70px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
