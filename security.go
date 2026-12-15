@@ -128,7 +128,7 @@ func (l *limiter) reset(key string) {
 	l.mu.Unlock()
 }
 
-var ipLogins, userPass *limiter
+var ipLogins, userPass, ipRegister *limiter
 
 func init() { resetLimiters() }
 
@@ -136,6 +136,7 @@ func init() { resetLimiters() }
 func resetLimiters() {
 	ipLogins = newLimiter(15, 15*time.Minute, 15*time.Minute) // неверные входы с одного адреса
 	userPass = newLimiter(5, 15*time.Minute, 15*time.Minute)  // неверный пароль при смене пароля, логина, показе ключа
+	ipRegister = newLimiter(60, time.Hour, time.Hour)         // заявки на учётку с одного адреса: не больше 60 в час (вся команда разом помещается)
 }
 
 func waitText(d time.Duration) string {

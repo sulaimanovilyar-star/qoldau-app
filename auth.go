@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"log"
 	"net/http"
 	"regexp"
@@ -345,11 +346,12 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		d := "неверный пароль"
 		if lock != "" {
 			d += ", вход заблокирован на 15 минут"
+			securityAlert(id, ip, in.Login)
 		}
 		if ipLogins.fail(ip) {
 			d += "; с этого адреса вход закрыт на 15 минут"
 		}
-		writeAudit(id, clientIP(r).String(), "Неудачный вход", nil, d, false)
+		writeAudit(id, ip, "Неудачный вход", nil, d, false)
 		time.Sleep(400 * time.Millisecond)
 		fail(w, 400, "Неверный логин или пароль")
 		return
@@ -373,6 +375,14 @@ func hRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "Запрос отклонён")
 		return
 	}
+	// каждая заявка — тяжёлая проверка пароля: с одного адреса не больше 60 в час (вся команда разом помещается), иначе из сети офиса
+	// можно загрузить сервер или забить все места для заявок
+	ip := clientIP(r).String()
+	if d := ipRegister.wait(ip); d > 0 {
+		fail(w, 429, "Слишком много заявок с этого компьютера. Попробуй через "+strconv.Itoa(int(d.Minutes())+1)+" мин.")
+		return
+	}
+	ipRegister.fail(ip)
 	var in struct{ Name, Login, Password string }
 	if readJSON(r, &in) != nil {
 		fail(w, 400, "Неверные данные")
@@ -402,7 +412,7 @@ func hRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Такой логин уже занят, придумай другой")
 		return
 	}
-	writeAudit(0, clientIP(r).String(), "Заявка на новую учётку", nil, name+", логин "+login, true)
+	writeAudit(0, ip, "Заявка на новую учётку", nil, name+", логин "+login, true)
 	log.Printf("Новая заявка на учётку: %s (%s)", login, name)
 	writeJSON(w, map[string]any{"ok": true})
 }
@@ -778,4 +788,17 @@ func archiveDeletedStaff() int {
 	}
 	n, _ := res.RowsAffected()
 	return int(n)
+}
+
+// securityAlert: учётку пытаются открыть подбором пароля (5 неверных подряд, вход закрыт на 15 минут).
+// Администратору (или директору) приходит сообщение. Оно служебное: сам владелец учётки его не видит,
+// поэтому тот, кто подбирает пароль, не узнаёт, что его заметили.
+func securityAlert(uid int64, ip, login string) {
+	to, _ := bugReportTo(uid)
+	if to == 0 {
+		return
+	}
+	body := fmt.Sprintf("⚠️ Защита Qoldau: к учётке «%s» 5 раз подряд ввели неверный пароль (компьютер %s, %s). Вход в неё закрыт на 15 минут. "+
+		"Если это не сам сотрудник ошибся — спросите его и посмотрите «Журнал».", trunc(login, 40), ip, now().Format("15:04"))
+	db.Exec(`INSERT INTO messages(room,sender_id,recipient_id,body,important,created_at,sys) VALUES('dm',?,?,?,1,?,1)`, uid, to, body, nowS())
 }

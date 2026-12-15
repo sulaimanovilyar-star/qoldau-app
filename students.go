@@ -1138,8 +1138,12 @@ func groupMembersUpdate(gid int64, in *groupIn, u *User) {
 		}
 	}
 	for _, sid := range in.Remove {
-		db.Exec(`UPDATE students SET group_id=NULL WHERE id=? AND group_id=?`, sid, gid)
-		addHistory(sid, u.ID, "Убран из группы вылета")
+		// запись в историю — только если студент правда был в этой группе (иначе чужому студенту добавлялась бы лишняя строка)
+		if res, _ := db.Exec(`UPDATE students SET group_id=NULL WHERE id=? AND group_id=?`, sid, gid); res != nil {
+			if n, _ := res.RowsAffected(); n > 0 {
+				addHistory(sid, u.ID, "Убран из группы вылета")
+			}
+		}
 	}
 }
 
