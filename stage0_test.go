@@ -25,7 +25,7 @@ import (
 func setupTeam(t *testing.T) (dir *client, emp map[string]*client) {
 	srv := setupServer(t)
 	dir = newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"password": "director1"})
+	dir.ok("POST", "/api/setup", map[string]string{"password": "Dir-test-2026x"})
 	emp = map[string]*client{}
 	for _, r := range []string{"docs", "apply", "visa", "travel", "study"} {
 		dir.ok("POST", "/api/users", map[string]any{"login": "u" + r, "name": "Сотрудник " + r, "role": r, "password": "pass" + r})

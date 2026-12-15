@@ -169,7 +169,7 @@ func TestAPIBreak(t *testing.T) {
 	// директор по-прежнему входит и работает
 	dir.ok("GET", "/api/meta", nil)
 	c := newClient(t, dir.srv)
-	c.ok("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	c.ok("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"})
 }
 
 // Утечки: сотрудник не должен увидеть ни через один адрес чужую зарплату, выплаты, вкладки,

@@ -10,7 +10,7 @@ func TestRegisterApproveWithPay(t *testing.T) {
 	srv := setupServer(t)
 	anon := newClient(t, srv)
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"password": "director1"})
+	dir.ok("POST", "/api/setup", map[string]string{"password": "Dir-test-2026x"})
 
 	// вся команда подаёт заявки разом: 40 заявок помещаются
 	for i := 0; i < 40; i++ {

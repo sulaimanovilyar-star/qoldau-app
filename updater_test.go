@@ -138,7 +138,7 @@ func TestUpdateFlow(t *testing.T) {
 func TestUpdateAPI(t *testing.T) {
 	srv := setupServer(t)
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"password": "director1"})
+	dir.ok("POST", "/api/setup", map[string]string{"password": "Dir-test-2026x"})
 	dir.no("POST", "/api/update/settings", map[string]any{"repo": "bad repo name/x/y"})
 	info := dir.ok("POST", "/api/update/settings", map[string]any{"repo": "https://github.com/me/qoldau", "token": "secret-token"})
 	if info["repo"] != "me/qoldau" || info["token_set"] != true {
@@ -150,8 +150,8 @@ func TestUpdateAPI(t *testing.T) {
 	}
 	dir.no("POST", "/api/update/apply", nil) // не служба Windows
 	e := newClient(t, srv)
-	dir.ok("POST", "/api/users", map[string]any{"login": "e1", "name": "С", "role": "docs", "password": "secret1"})
-	e.ok("POST", "/api/login", map[string]string{"login": "e1", "password": "secret1"})
+	dir.ok("POST", "/api/users", map[string]any{"login": "e1", "name": "С", "role": "docs", "password": "Secret-pass-1"})
+	e.ok("POST", "/api/login", map[string]string{"login": "e1", "password": "Secret-pass-1"})
 	e.no("GET", "/api/update", nil)
 	e.no("POST", "/api/update/apply", nil)
 }

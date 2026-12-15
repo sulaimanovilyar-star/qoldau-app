@@ -2,9 +2,7 @@ package main
 
 import (
 	"encoding/hex"
-
 	"fmt"
-	"golang.org/x/crypto/bcrypt"
 	"io"
 	"log"
 	"net/http"
@@ -310,11 +308,11 @@ func normDays(v string) ([]string, string) {
 func hShowKey(w http.ResponseWriter, r *http.Request, u *User) {
 	var in struct{ Password string }
 	readJSON(r, &in)
-	var pass string
-	db.QueryRow(`SELECT pass FROM users WHERE id=?`, u.ID).Scan(&pass)
-	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) != nil {
-		time.Sleep(400 * time.Millisecond)
-		fail(w, 400, "Неверный пароль")
+	if m := checkOwnPassword(r, u, in.Password); m != "" {
+		if m == "Пароль неверный" {
+			m = "Неверный пароль"
+		}
+		fail(w, 400, m)
 		return
 	}
 	if fileKey == nil {

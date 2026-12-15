@@ -176,7 +176,7 @@ func TestLateFineOrder(t *testing.T) {
 	late("2026-12-08 10:30:00") // первое опоздание — сразу штраф
 	late("2026-12-09 10:20:00")
 	clock("2026-12-09 12:00:00")
-	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"})
 	payOf := func() map[string]any {
 		for _, p := range rowsOf(dir.ok("GET", "/api/payroll?month=2026-12", nil)) {
 			if num(p["user_id"]) == ids["docs"] {
@@ -218,7 +218,7 @@ func TestLateFineOrder(t *testing.T) {
 	c := newClient(t, dir.srv)
 	c.ok("POST", "/api/login", map[string]string{"login": "udocs", "password": "passdocs"})
 	clock("2026-12-09 12:10:00")
-	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"})
 	for _, x := range rowsOf(dir.ok("GET", "/api/payroll?month=2026-11", nil)) {
 		if num(x["user_id"]) == ids["docs"] && (num(x["fines"]) != 0 || x["tracked"] == true) {
 			t.Errorf("ноябрь по старым правилам: %v", x)

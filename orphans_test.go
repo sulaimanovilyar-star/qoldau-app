@@ -11,7 +11,7 @@ func TestOrphanGoesToNewEmployee(t *testing.T) {
 	setClock(t, "2026-12-15 10:00:00")
 	srv := setupServer(t)
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"password": "director1"})
+	dir.ok("POST", "/api/setup", map[string]string{"password": "Dir-test-2026x"})
 	seller := addSeller(t, dir, "asel", "Асель Тестова")
 	cid := num(seller.ok("POST", "/api/my/clients", map[string]any{"name": "Клиент Без Сборщика", "wish": "общежитие"})["id"])
 	for _, typ := range []string{"contract", "receipt"} {

@@ -118,7 +118,8 @@ func setupServer(t *testing.T) *httptest.Server {
 	dataDir = filepath.Join(dir, "data")
 	filesDir = filepath.Join(dataDir, "files")
 	mustInit()
-	srv := httptest.NewServer(securityHeaders(lanOnly(routes())))
+	resetLimiters()
+	srv := httptest.NewServer(securityHeaders(lanOnly(hostCheck(routes()))))
 	t.Cleanup(func() { srv.Close(); db.Close() })
 	return srv
 }
@@ -140,7 +141,7 @@ func TestFullChain(t *testing.T) {
 	}
 	anon.no("POST", "/api/setup", map[string]string{"password": "123"}) // короткий пароль
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"name": "Ерлан", "password": "director1"})
+	dir.ok("POST", "/api/setup", map[string]string{"name": "Ерлан", "password": "Dir-test-2026x"})
 	anon.no("POST", "/api/setup", map[string]string{"password": "hacker123"}) // второй раз нельзя
 
 	// --- регистрация сотрудников ---
@@ -159,7 +160,7 @@ func TestFullChain(t *testing.T) {
 	anon.no("POST", "/api/register", map[string]string{"name": "X", "login": "bota", "password": "123456"})      // занят / короткое имя
 	anon.no("POST", "/api/register", map[string]string{"name": "Чужой", "login": "a b", "password": "123456"})   // пробел
 	anon.no("POST", "/api/register", map[string]string{"name": "Чужой", "login": "stranger", "password": "123"}) // короткий пароль
-	anon.ok("POST", "/api/register", map[string]string{"name": "Чужой", "login": "stranger", "password": "123456"})
+	anon.ok("POST", "/api/register", map[string]string{"name": "Чужой", "login": "stranger", "password": "Chuzhoi-2026"})
 
 	users := dir.list("/api/users")
 	ids := map[string]int64{}
@@ -462,7 +463,7 @@ func TestFullChain(t *testing.T) {
 		t.Fatalf("ожидали блокировку, получили %q", msg)
 	}
 	// отключённый сотрудник выкидывается
-	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"})
 	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["nursultan"]), map[string]any{"active": false})
 	study.no("GET", "/api/students", nil)
 	dir.no("PATCH", fmt.Sprintf("/api/users/%d", ids["director"]), map[string]any{"active": false})
@@ -497,7 +498,7 @@ func TestWorkdays(t *testing.T) {
 func TestReassign(t *testing.T) {
 	srv := setupServer(t)
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"password": "director1"})
+	dir.ok("POST", "/api/setup", map[string]string{"password": "Dir-test-2026x"})
 	// студент на визе, а визового сотрудника ещё нет → без ответственного
 	r := dir.ok("POST", "/api/students", map[string]any{"name": "Сирота", "stage": 2})
 	sid := int64(r["id"].(float64))
@@ -510,7 +511,7 @@ func TestReassign(t *testing.T) {
 	}
 	// регистрируется визовый сотрудник → после подтверждения получает студента
 	v := newClient(t, srv)
-	v.ok("POST", "/api/register", map[string]string{"name": "Виза Один", "login": "visa1", "password": "visa111"})
+	v.ok("POST", "/api/register", map[string]string{"name": "Виза Один", "login": "visa1", "password": "Viza-pass-111"})
 	var vid int64
 	for _, x := range dir.list("/api/users") {
 		if u := x.(map[string]any); u["login"] == "visa1" {
@@ -518,12 +519,12 @@ func TestReassign(t *testing.T) {
 		}
 	}
 	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", vid), map[string]any{"role": "visa", "active": true})
-	v.ok("POST", "/api/login", map[string]string{"login": "visa1", "password": "visa111"})
+	v.ok("POST", "/api/login", map[string]string{"login": "visa1", "password": "Viza-pass-111"})
 	if len(v.list("/api/students")) != 1 {
 		t.Fatal("новый визовый сотрудник должен получить студента без ответственного")
 	}
 	// второй визовый сотрудник, первый уволился → студент переходит ко второму
-	r = dir.ok("POST", "/api/users", map[string]any{"login": "visa2", "name": "Виза Два", "role": "visa", "password": "visa222"})
+	r = dir.ok("POST", "/api/users", map[string]any{"login": "visa2", "name": "Виза Два", "role": "visa", "password": "Viza-pass-222"})
 	v2id := int64(r["id"].(float64))
 	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", vid), map[string]any{"active": false})
 	if got := stu(student(dir, sid))["owner_id"]; got == nil || int64(got.(float64)) != v2id {
@@ -535,10 +536,10 @@ func TestReassign(t *testing.T) {
 func TestNoSalaryLeak(t *testing.T) {
 	srv := setupServer(t)
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"password": "director1"})
-	dir.ok("POST", "/api/users", map[string]any{"login": "e1", "name": "Сотрудник", "role": "docs", "password": "secret1"})
+	dir.ok("POST", "/api/setup", map[string]string{"password": "Dir-test-2026x"})
+	dir.ok("POST", "/api/users", map[string]any{"login": "e1", "name": "Сотрудник", "role": "docs", "password": "Secret-pass-1"})
 	e := newClient(t, srv)
-	e.ok("POST", "/api/login", map[string]string{"login": "e1", "password": "secret1"})
+	e.ok("POST", "/api/login", map[string]string{"login": "e1", "password": "Secret-pass-1"})
 	for _, p := range []string{"/api/state", "/api/meta", "/api/me/stats", "/api/time/me"} {
 		code, m, _ := e.do("GET", p, nil)
 		b, _ := json.Marshal(m)

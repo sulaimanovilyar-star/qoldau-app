@@ -16,9 +16,9 @@ import (
 func teachTeam(t *testing.T) (dir *client, emp map[string]*client, t1, t2 *client, t1id, t2id int64) {
 	dir, emp = setupTeam(t)
 	mk := func(login, name string) (*client, int64) {
-		r := dir.ok("POST", "/api/users", map[string]any{"login": login, "name": name, "role": "teacher", "password": "pass" + login})
+		r := dir.ok("POST", "/api/users", map[string]any{"login": login, "name": name, "role": "teacher", "password": "pass-" + login + "-77"})
 		c := newClient(t, dir.srv)
-		c.ok("POST", "/api/login", map[string]string{"login": login, "password": "pass" + login})
+		c.ok("POST", "/api/login", map[string]string{"login": login, "password": "pass-" + login + "-77"})
 		return c, int64(r["id"].(float64))
 	}
 	t1, t1id = mk("alt", "Гульнар Тестова")
@@ -407,7 +407,7 @@ func TestTeachingImport(t *testing.T) {
 		t.Fatalf("повторный перенос создал дубли: %v", again)
 	}
 	// после того как директор завёл учётку учителя, повторный перенос сам назначает его ученикам
-	dir.ok("POST", "/api/users", map[string]any{"login": "old", "name": "Ушедший Учитель", "role": "teacher", "password": "passold"})
+	dir.ok("POST", "/api/users", map[string]any{"login": "old", "name": "Ушедший Учитель", "role": "teacher", "password": "Pass-old-77"})
 	send(true)
 	if studentsOf(teachList(dir, ""))["Перизат Ким"]["teacher"] != "Ушедший Учитель" {
 		t.Fatal("повторный перенос должен назначить найденного учителя")

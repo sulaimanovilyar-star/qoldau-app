@@ -28,13 +28,10 @@ func hLoginAs(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "У этой учётки нет пароля или она удалена: войти под ней нельзя")
 		return
 	}
-	back := ""
-	if c, err := r.Cookie(cookieName); err == nil {
-		back = c.Value
-	}
+	back := sessionKey(r) // запись входа директора (отпечаток): по ней он вернётся к себе
 	tok := newToken()
 	if _, err := db.Exec(`INSERT INTO sessions(token,user_id,created_at,last_seen,ip,as_by,back_token) VALUES(?,?,?,?,?,?,?)`,
-		tok, t.ID, nowS(), nowS(), clientIP(r).String(), u.ID, back); err != nil {
+		tokenKey(tok), t.ID, nowS(), nowS(), clientIP(r).String(), u.ID, back); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
@@ -62,9 +59,9 @@ func hLoginAsBack(w http.ResponseWriter, r *http.Request, u *User) {
 // loginAsBack закрывает вход под учёткой сотрудника и возвращает директора в его собственный вход.
 func loginAsBack(w http.ResponseWriter, r *http.Request, u *User) {
 	back := ""
-	if c, err := r.Cookie(cookieName); err == nil {
-		db.QueryRow(`SELECT back_token FROM sessions WHERE token=?`, c.Value).Scan(&back)
-		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+	if k := sessionKey(r); k != "" {
+		db.QueryRow(`SELECT back_token FROM sessions WHERE token=?`, k).Scan(&back)
+		db.Exec(`DELETE FROM sessions WHERE token=?`, k)
 	}
 	writeAudit(u.AsBy, clientIP(r).String(), "Вышел из учётки сотрудника", nil, u.Name, true)
 	var n int
@@ -76,6 +73,8 @@ func loginAsBack(w http.ResponseWriter, r *http.Request, u *User) {
 		writeJSON(w, map[string]any{"ok": true, "back": false})
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: back, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	// в базе только отпечаток прежнего ключа директора: прежний вход закрываем и открываем ему новый
+	db.Exec(`DELETE FROM sessions WHERE token=?`, back)
+	setSession(w, r, u.AsBy)
 	writeJSON(w, map[string]any{"ok": true, "back": true})
 }

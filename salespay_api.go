@@ -1242,6 +1242,11 @@ func hMyDealPay(w http.ResponseWriter, r *http.Request, u *User) {
 			fail(w, 400, "Оплата не может быть будущей датой")
 			return
 		}
+		// продажник не вносит больше, чем осталось оплатить по договору (иначе раздувается бонус); переплату вносит директор
+		if d.Amount > 0 && d.Paid()+in.Amount > d.Amount {
+			fail(w, 400, "Сумма больше, чем осталось оплатить по договору ("+fmtMoney(d.Amount-d.Paid())+"). Проверь сумму; если клиент заплатил больше — оплату внесёт директор")
+			return
+		}
 		_, err = db.Exec(`INSERT INTO deal_payments(deal_id,date,amount,method,installment,note) VALUES(?,?,?,?,?,?)`, d.ID, in.Date, in.Amount, trunc(in.Method, 30), b2i(in.Installment || in.Method == "installment"), trunc(strings.TrimSpace(in.Note), 500))
 	case "plan":
 		_, err = db.Exec(`INSERT INTO deal_plan(deal_id,due,amount,note) VALUES(?,?,?,?)`, d.ID, in.Date, in.Amount, trunc(strings.TrimSpace(in.Note), 500))

@@ -25,7 +25,7 @@ func TestInstallFromServer(t *testing.T) {
 	}
 	req, _ := http.NewRequest("GET", srv.URL+"/install", nil)
 	req.Host = "evil.com');Remove-Item C:\\ -Recurse;('"
-	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 400 {
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 400 && res.StatusCode != 421 {
 		t.Fatalf("странный адрес должен отклоняться: %v %v", res.StatusCode, err)
 	}
 	if got := installLine("192.168.0.96:8080"); got != "powershell irm 192.168.0.96:8080/install|iex" {

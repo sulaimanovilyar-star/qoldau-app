@@ -139,18 +139,18 @@ func sessionUser(r *http.Request) *User {
 
 // sessionUserWhy: кто вошёл; если никто — почему (например, программа вышла сама в конце рабочего дня).
 func sessionUserWhy(r *http.Request) (*User, string) {
-	c, err := r.Cookie(cookieName)
-	if err != nil || c.Value == "" {
+	key := sessionKey(r)
+	if key == "" {
 		return nil, ""
 	}
 	var uid int64
 	var last, kicked string
 	var asBy sql.NullInt64
-	if db.QueryRow(`SELECT user_id,last_seen,as_by,kicked FROM sessions WHERE token=?`, c.Value).Scan(&uid, &last, &asBy, &kicked) != nil {
+	if db.QueryRow(`SELECT user_id,last_seen,as_by,kicked FROM sessions WHERE token=?`, key).Scan(&uid, &last, &asBy, &kicked) != nil {
 		return nil, ""
 	}
 	if kicked != "" {
-		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+		db.Exec(`DELETE FROM sessions WHERE token=?`, key)
 		return nil, kicked
 	}
 	hours := settingInt("session_hours")
@@ -158,7 +158,7 @@ func sessionUserWhy(r *http.Request) (*User, string) {
 		hours = 8
 	}
 	if now().Sub(parseTS(last)) > time.Duration(hours)*time.Hour {
-		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+		db.Exec(`DELETE FROM sessions WHERE token=?`, key)
 		return nil, ""
 	}
 	u, err := loadUser(uid)
@@ -168,14 +168,14 @@ func sessionUserWhy(r *http.Request) (*User, string) {
 	if asBy.Valid {
 		d, err := loadUser(asBy.Int64)
 		if err != nil || !fullRole(d.Role) || !d.Active {
-			db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+			db.Exec(`DELETE FROM sessions WHERE token=?`, key)
 			return nil, ""
 		}
 		u.AsBy, u.AsName = d.ID, d.Name
 	}
 	// не трогаем last_seen чаще раза в минуту
 	if now().Sub(parseTS(last)) > time.Minute {
-		db.Exec(`UPDATE sessions SET last_seen=? WHERE token=?`, nowS(), c.Value)
+		db.Exec(`UPDATE sessions SET last_seen=? WHERE token=?`, nowS(), key)
 	}
 	return u, ""
 }
@@ -210,7 +210,7 @@ func auth(f func(http.ResponseWriter, *http.Request, *User), directorOnly bool) 
 
 func setSession(w http.ResponseWriter, r *http.Request, uid int64) {
 	t := newToken()
-	db.Exec(`INSERT INTO sessions(token,user_id,created_at,last_seen,ip) VALUES(?,?,?,?,?)`, t, uid, nowS(), nowS(), clientIP(r).String())
+	db.Exec(`INSERT INTO sessions(token,user_id,created_at,last_seen,ip) VALUES(?,?,?,?,?)`, tokenKey(t), uid, nowS(), nowS(), clientIP(r).String())
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: t, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
@@ -234,13 +234,6 @@ func directorLogin() string {
 	return login
 }
 
-func validPassword(p string) string {
-	if utf8.RuneCountInString(p) < 6 {
-		return "Пароль должен быть не короче 6 символов"
-	}
-	return ""
-}
-
 func hashPass(p string) string {
 	h, _ := bcrypt.GenerateFromPassword([]byte(p), bcrypt.DefaultCost)
 	return string(h)
@@ -249,6 +242,11 @@ func hashPass(p string) string {
 func hSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("X-Qoldau") != "1" {
 		fail(w, 403, "Запрос отклонён")
+		return
+	}
+	// Пока у директора нет пароля, задать его мог бы любой в сети офиса. Поэтому — только с самого сервера.
+	if !fromThisPC(r) {
+		fail(w, 403, "Пароль директора задают на самом сервере: откройте Qoldau на компьютере, где установлена программа")
 		return
 	}
 	var in struct{ Name, Login, Password string }
@@ -271,7 +269,7 @@ func hSetup(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Логин: от 3 до 30 латинских букв или цифр, без пробелов. Например: director")
 		return
 	}
-	if m := validPassword(in.Password); m != "" {
+	if m := passwordProblem(in.Password, login); m != "" {
 		fail(w, 400, m)
 		return
 	}
@@ -305,6 +303,11 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Неверные данные")
 		return
 	}
+	ip := clientIP(r).String()
+	if d := ipLogins.wait(ip); d > 0 {
+		fail(w, 429, waitText(d))
+		return
+	}
 	var id int64
 	var pass, locked, role string
 	var active, failed int
@@ -315,7 +318,12 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || active != 1 || pass == "" || role == "pending" {
-		writeAudit(id, clientIP(r).String(), "Неудачный вход", nil, "логин: "+trunc(in.Login, 40), false)
+		bcrypt.CompareHashAndPassword(fakeHash(), []byte(in.Password)) // столько же времени, сколько настоящая проверка
+		d := "логин: " + trunc(in.Login, 40)
+		if ipLogins.fail(ip) {
+			d += "; с этого адреса вход закрыт на 15 минут"
+		}
+		writeAudit(id, ip, "Неудачный вход", nil, d, false)
 		time.Sleep(400 * time.Millisecond)
 		fail(w, 400, "Неверный логин или пароль")
 		return
@@ -335,6 +343,9 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		d := "неверный пароль"
 		if lock != "" {
 			d += ", вход заблокирован на 15 минут"
+		}
+		if ipLogins.fail(ip) {
+			d += "; с этого адреса вход закрыт на 15 минут"
 		}
 		writeAudit(id, clientIP(r).String(), "Неудачный вход", nil, d, false)
 		time.Sleep(400 * time.Millisecond)
@@ -375,7 +386,7 @@ func hRegister(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Логин: от 3 до 30 латинских букв или цифр, без пробелов. Например: aigerim")
 		return
 	}
-	if m := validPassword(in.Password); m != "" {
+	if m := passwordProblem(in.Password, login); m != "" {
 		fail(w, 400, m)
 		return
 	}
@@ -405,8 +416,8 @@ func hLogout(w http.ResponseWriter, r *http.Request) {
 			stopOvertime(u.ID, now()) // вышел во время переработки — она закончилась
 		}
 	}
-	if c, err := r.Cookie(cookieName); err == nil {
-		db.Exec(`DELETE FROM sessions WHERE token=?`, c.Value)
+	if k := sessionKey(r); k != "" {
+		db.Exec(`DELETE FROM sessions WHERE token=?`, k)
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1})
 	writeJSON(w, map[string]any{"ok": true})
@@ -422,13 +433,14 @@ func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неверные данные")
 		return
 	}
-	var pass string
-	db.QueryRow(`SELECT pass FROM users WHERE id=?`, u.ID).Scan(&pass)
-	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Old)) != nil {
-		fail(w, 400, "Старый пароль неверный")
+	if m := checkOwnPassword(r, u, in.Old); m != "" {
+		if m == "Пароль неверный" {
+			m = "Старый пароль неверный"
+		}
+		fail(w, 400, m)
 		return
 	}
-	if m := validPassword(in.New); m != "" {
+	if m := passwordProblem(in.New, u.Login); m != "" {
 		fail(w, 400, m)
 		return
 	}
@@ -437,6 +449,8 @@ func hChangePassword(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	db.Exec(`UPDATE users SET pass=?, must_change=0 WHERE id=?`, hashPass(in.New), u.ID)
+	// вход по старому паролю на других компьютерах и телефонах закрывается
+	db.Exec(`DELETE FROM sessions WHERE user_id=? AND token<>?`, u.ID, sessionKey(r))
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -452,10 +466,8 @@ func hChangeLogin(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неверные данные")
 		return
 	}
-	var pass string
-	db.QueryRow(`SELECT pass FROM users WHERE id=?`, u.ID).Scan(&pass)
-	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) != nil {
-		fail(w, 400, "Пароль неверный")
+	if m := checkOwnPassword(r, u, in.Password); m != "" {
+		fail(w, 400, m)
 		return
 	}
 	login := strings.ToLower(strings.TrimSpace(in.Login))
@@ -618,9 +630,14 @@ func hDeleteUser(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func applyUser(id int64, in *userIn, me *User) string {
-	var oldRole string
-	var oldActive int
-	db.QueryRow(`SELECT role,active FROM users WHERE id=?`, id).Scan(&oldRole, &oldActive)
+	var oldRole, oldLogin string
+	var oldActive, deleted int
+	if db.QueryRow(`SELECT role,active,deleted,login FROM users WHERE id=?`, id).Scan(&oldRole, &oldActive, &deleted, &oldLogin) != nil {
+		return "Учётка не найдена"
+	}
+	if deleted == 1 {
+		return "Учётка удалена: её нельзя изменить. Заведи новую"
+	}
 	// Учётки директора и администраторов (кроме своей) меняет только директор: администратор не может
 	// сменить директору пароль, роль или выключить его, и не может сделать себя или другого директором.
 	if me.Role != "director" {
@@ -629,6 +646,9 @@ func applyUser(id int64, in *userIn, me *User) string {
 		}
 		if in.Role != nil && *in.Role == "director" {
 			return "Сделать директором может только директор"
+		}
+		if in.Role != nil && *in.Role == "admin" && oldRole != "admin" {
+			return "Сделать администратором может только директор"
 		}
 	}
 	defer func() {
@@ -704,7 +724,11 @@ func applyUser(id int64, in *userIn, me *User) string {
 		db.Exec(`UPDATE users SET bonus=? WHERE id=?`, *in.Bonus, id)
 	}
 	if in.Password != nil && *in.Password != "" {
-		if m := validPassword(*in.Password); m != "" {
+		login := oldLogin
+		if in.Login != nil {
+			login = *in.Login
+		}
+		if m := passwordProblem(*in.Password, login); m != "" {
 			return m
 		}
 		db.Exec(`UPDATE users SET pass=?, failed=0, locked_until='' WHERE id=?`, hashPass(*in.Password), id)

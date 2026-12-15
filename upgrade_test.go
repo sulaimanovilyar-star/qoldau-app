@@ -43,7 +43,7 @@ func TestUpgradeFromOld(t *testing.T) {
 	}
 
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "director1"})
+	dir.ok("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"})
 	docs := newClient(t, srv)
 	docs.ok("POST", "/api/login", map[string]string{"login": "udocs", "password": "passdocs"})
 	ids := map[string]int64{}

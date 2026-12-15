@@ -168,7 +168,7 @@ function renderNewPass(u) {
     <img class="login-logo" src="${LOGO}" alt="Qoldau Study">
     <div style="text-align:center"><b>Здравствуй, ${esc(u.name)}!</b><div class="sub">Ты вошёл по временному паролю от директора. Придумай свой пароль: дальше входи только с ним.</div></div>
     ${tempPass ? '' : '<label class="f">Временный пароль<input type="password" name="o" required></label>'}
-    <label class="f">Новый пароль (не короче 6 символов)<input type="password" name="n" required minlength="6" autocomplete="new-password" autofocus></label>
+    <label class="f">Новый пароль (не короче 8 символов)<input type="password" name="n" required minlength="8" autocomplete="new-password" autofocus></label>
     <label class="f">Новый пароль ещё раз<input type="password" name="n2" required autocomplete="new-password"></label>
     <div class="err"></div>
     <button class="btn p">Сохранить и войти</button>
@@ -190,8 +190,8 @@ function renderRegister() {
     <p class="sub">Заполни заявку: ФИО, логин и пароль. Должность и зарплату назначит директор. Войти получится, когда он одобрит заявку.</p>
     <label class="f">Фамилия, имя и отчество полностью, как в удостоверении<input type="text" name="name" required autofocus placeholder="Например: Серікова Айгерім Нұрланқызы"></label>
     <label class="f">Логин (латинские буквы и цифры, например aigerim)<input type="text" name="login" required autocomplete="username"></label>
-    <label class="f">Пароль (не короче 6 символов)<input type="password" name="p1" required minlength="6" autocomplete="new-password"></label>
-    <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="6" autocomplete="new-password"></label>
+    <label class="f">Пароль (не короче 8 символов)<input type="password" name="p1" required minlength="8" autocomplete="new-password"></label>
+    <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="8" autocomplete="new-password"></label>
     <div class="err"></div><button class="btn p">Отправить заявку</button><button type="button" class="btn" id="toLogin">Назад ко входу</button></form></div>`;
   $('#toLogin').onclick = () => renderLogin();
   $('#rf').onsubmit = once(async e => {
@@ -211,8 +211,8 @@ function renderSetup(st) {
     <p class="sub">Задай логин и пароль директора. Запиши их и храни в надёжном месте.</p>
     <label class="f">Имя директора<input type="text" name="name" placeholder="Например: Ерлан Серикович"></label>
     <label class="f">Логин директора (латинские буквы и цифры)<input type="text" name="login" required minlength="3" maxlength="30" autocomplete="username" value="${esc((st && st.director_login) || 'director')}"></label>
-    <label class="f">Пароль (не короче 6 символов)<input type="password" name="p1" required minlength="6"></label>
-    <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="6"></label>
+    <label class="f">Пароль (не короче 8 символов)<input type="password" name="p1" required minlength="8"></label>
+    <label class="f">Пароль ещё раз<input type="password" name="p2" required minlength="8"></label>
     <div class="err"></div><button class="btn p">Сохранить и войти</button></form></div>`;
   $('#sf').onsubmit = once(async e => {
     const f = new FormData(e.target);
@@ -459,7 +459,7 @@ function modal(html, onReady) {
 function changePassword() {
   modal(`<h2>Сменить пароль</h2><form id="pf" style="display:grid;gap:10px">
     <label class="f">Старый пароль<input type="password" name="o" required></label>
-    <label class="f">Новый пароль (не короче 6 символов)<input type="password" name="n" required minlength="6"></label>
+    <label class="f">Новый пароль (не короче 8 символов)<input type="password" name="n" required minlength="8"></label>
     <label class="f">Новый пароль ещё раз<input type="password" name="n2" required></label>
     <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
     $('#pf', el).onsubmit = run(async e => {
@@ -1866,7 +1866,7 @@ async function viewUsers() {
     <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
     <label class="f">Должность${roleSel(u.role || 'docs')}</label>
     <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f">Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
-    ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f">Пароль (не короче 6 символов)<input type="text" name="password" required minlength="6" value="${genPass()}"></label>`}
+    ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f">Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label>`}
     <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
   const read = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value });
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };
@@ -1880,7 +1880,7 @@ async function viewUsers() {
       await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await refresh('Сохранено'); });
   }); });
   $$('[data-up]').forEach(b => b.onclick = () => { const u = list.find(x => x.id === +b.dataset.up); modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. Скажи пароль сотруднику лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).</p>
-    <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="6" value="${genPass()}"></label><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="8" value="${genPass()}"></label><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
     $('#pf', el).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/users/' + u.id, { password: e.target.p.value }); close(); toast('Пароль задан'); viewUsers(); });
   }); });
   $$('[data-pok]').forEach(b => b.onclick = run(async () => {

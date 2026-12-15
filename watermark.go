@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -39,6 +40,12 @@ func wmFace(size float64) font.Face {
 
 // watermarkImage декодирует картинку, поворачивает по EXIF, уменьшает и наносит знак. Результат JPEG.
 func watermarkImage(src []byte, text string) ([]byte, error) {
+	// «бомба»: маленький файл, который при открытии занимает гигабайты памяти и роняет сервер
+	if c, _, err := image.DecodeConfig(bytes.NewReader(src)); err != nil {
+		return nil, err
+	} else if c.Width <= 0 || c.Height <= 0 || c.Width > 20000 || c.Height > 20000 || int64(c.Width)*int64(c.Height) > 80_000_000 {
+		return nil, errors.New("фото слишком большое (больше 80 мегапикселей)")
+	}
 	img, _, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
 		return nil, err

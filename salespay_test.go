@@ -263,6 +263,10 @@ func TestSalesSellerSeesOnlyOwn(t *testing.T) {
 	// продажник не вносит оплату в чужую сделку и не видит общие разделы
 	s1.no("POST", fmt.Sprintf("/api/my/deals/%d/items", bid), map[string]any{"kind": "payment", "date": "2026-03-05", "amount": 1})
 	s1.ok("POST", fmt.Sprintf("/api/my/deals/%d/items", did), map[string]any{"kind": "payment", "date": "2026-03-05", "amount": 100_000})
+	// больше остатка по договору продажник не вносит (иначе раздувается бонус)
+	if e := s1.no("POST", fmt.Sprintf("/api/my/deals/%d/items", did), map[string]any{"kind": "payment", "date": "2026-03-05", "amount": 900_000}); !strings.Contains(e, "больше, чем осталось") {
+		t.Fatalf("переплата продажника принята: %q", e)
+	}
 	for _, p := range []string{"/api/deals", "/api/salespay", "/api/salespay/staff", "/api/payroll", "/api/advances", "/api/users", "/api/summary"} {
 		s1.no("GET", p, nil)
 	}

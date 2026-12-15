@@ -108,7 +108,7 @@ func TestNormSites(t *testing.T) {
 func TestWebAllowSetting(t *testing.T) {
 	srv := setupServer(t)
 	dir := newClient(t, srv)
-	dir.ok("POST", "/api/setup", map[string]string{"name": "Ерлан", "password": "director1"})
+	dir.ok("POST", "/api/setup", map[string]string{"name": "Ерлан", "password": "Dir-test-2026x"})
 	if m := dir.ok("GET", "/api/meta", nil); len(m["web"].(map[string]any)["allow"].([]any)) != 0 {
 		t.Fatal("по умолчанию список должен быть пустым (все сайты)")
 	}
