@@ -286,7 +286,7 @@ func TestBackupHourlyAndSecondCopy(t *testing.T) {
 	d2 := t.TempDir()
 	dir.ok("POST", "/api/settings", map[string]string{"backup_dir2": d2})
 	dir.ok("POST", "/api/backup", nil)
-	m, _ := filepath.Glob(filepath.Join(d2, "db", "qoldau-*.db"))
+	m, _ := filepath.Glob(filepath.Join(d2, "db", "qoldau-*.db.enc"))
 	if len(m) != 1 {
 		t.Fatalf("во второй папке нет копии: %v", m)
 	}

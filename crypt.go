@@ -51,8 +51,8 @@ func loadOrCreateKey() error {
 	if !os.IsNotExist(err) {
 		return err
 	}
-	if anyEncryptedFile() {
-		return fmt.Errorf("нет файла ключа %s, а документы зашифрованы. Положите файл ключа обратно (или введите ключ командой qoldau.exe set-key)", keyPath())
+	if anyEncryptedFile() || anyEncryptedBackup() {
+		return fmt.Errorf("нет файла ключа %s, а документы или резервные копии зашифрованы. Положите файл ключа обратно (или введите ключ командой qoldau.exe set-key)", keyPath())
 	}
 	k := make([]byte, 32)
 	if _, err := rand.Read(k); err != nil {
@@ -79,6 +79,25 @@ func anyEncryptedFile() bool {
 		return nil
 	})
 	return found
+}
+
+// anyEncryptedBackup: есть ли зашифрованные копии базы. Тогда новый ключ создавать нельзя:
+// им эти копии не открыть, нужен прежний (записанный) ключ.
+func anyEncryptedBackup() bool {
+	if db == nil {
+		return false
+	}
+	for _, d := range []string{backupDir(), setting("backup_dir2")} {
+		if d = strings.TrimSpace(d); d == "" {
+			continue
+		}
+		for _, n := range listBackups(filepath.Join(d, "db")) {
+			if strings.HasSuffix(n, backupExtEnc) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isEncrypted(path string) bool {
@@ -178,12 +197,18 @@ func encryptFile(path string) error {
 	if isEncrypted(path) {
 		return nil
 	}
-	in, err := os.Open(path)
+	return encryptCopy(path, path)
+}
+
+// encryptCopy записывает в dst зашифрованное содержимое src (через временный файл:
+// половинки зашифрованного файла не бывает). dst может совпадать с src.
+func encryptCopy(src, dst string) error {
+	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	tmp := path + ".enc.tmp"
+	tmp := dst + ".enc.tmp"
 	out, err := os.Create(tmp)
 	if err != nil {
 		return err
@@ -202,8 +227,29 @@ func encryptFile(path string) error {
 		os.Remove(tmp)
 		return err
 	}
-	in.Close()
-	return os.Rename(tmp, path)
+	in.Close() // Windows не даёт заменить открытый файл
+	return os.Rename(tmp, dst)
+}
+
+// decryptCopy записывает в dst расшифрованное содержимое src; незашифрованный src копирует как есть.
+func decryptCopy(src, dst string) error {
+	r, _, c, err := openDoc(src)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, r)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(dst)
+	}
+	return err
 }
 
 // encryptExisting шифрует документы, загруженные до версии 1.2.
