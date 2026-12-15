@@ -1,7 +1,8 @@
 package main
 
-// Поиск вверху программы (директор и админ): ФИО студента или клиента, № договора, телефон.
-// Находит студентов (открывается карточка) и сделки с договорами (открывается окно сделки).
+// Поиск вверху программы: ФИО студента или клиента, № договора, телефон.
+// Директор и админ: студенты (открывается карточка) и сделки с договорами (открывается окно сделки).
+// РОП: только сделки своего отдела (ropScope в dealseller.go), студентов не ищет — их карточки он не видит.
 // Казахские буквы ищутся как русские (Айгерім = Айгерим), регистр не важен, слова — в любом порядке.
 
 import (
@@ -28,7 +29,8 @@ type foundDeal struct {
 	Date      string `json:"date"`
 	Program   string `json:"program"`
 	Amount    int64  `json:"amount"`
-	Where     string `json:"where"` // main | archive (4+6/6+6) | refunds
+	Where     string `json:"where"`            // main | archive (4+6/6+6) | refunds
+	Seller    string `json:"seller,omitempty"` // для РОП: чей договор
 	rank      int
 }
 
@@ -47,6 +49,25 @@ func onlyDigits(s string) string {
 
 // GET /api/search?q=…
 func hSearch(w http.ResponseWriter, r *http.Request, u *User) {
+	var keep func(*Deal) (string, bool) // РОП: только сделки своего отдела; строка — продажник
+	switch {
+	case u.Role == "rop":
+		sw, me := spSeller(w, u)
+		if sw == nil {
+			return
+		}
+		sc := ropScope(sw, me)
+		keep = func(d *Deal) (string, bool) {
+			x := sw.dealByID[d.ID]
+			if x == nil || !sc.ids[x.Seller] {
+				return "", false
+			}
+			return sw.byID[x.Seller].Name, true
+		}
+	case !fullRole(u.Role):
+		fail(w, 403, "Поиск по всем студентам и договорам — у директора и администратора")
+		return
+	}
 	raw := strings.TrimSpace(r.URL.Query().Get("q"))
 	words := dealNameWords(raw)
 	out := map[string]any{"students": []foundStudent{}, "deals": []foundDeal{}}
@@ -88,6 +109,14 @@ func hSearch(w http.ResponseWriter, r *http.Request, u *User) {
 	byStudent := map[int64][]string{}
 	fd := []foundDeal{}
 	for _, d := range deals {
+		seller := ""
+		if keep != nil {
+			s, ok := keep(d)
+			if !ok {
+				continue
+			}
+			seller = s
+		}
 		stu := ""
 		if d.StudentID != nil {
 			stu = names[*d.StudentID].name
@@ -115,11 +144,18 @@ func hSearch(w http.ResponseWriter, r *http.Request, u *User) {
 		} else if d.Archived() {
 			where = "archive"
 		}
-		fd = append(fd, foundDeal{ID: d.ID, Client: d.Client, No: d.ContractNo, Student: stu, StudentID: d.StudentID, Date: d.Date, Program: d.Program, Amount: d.Amount, Where: where, rank: rank})
+		fd = append(fd, foundDeal{ID: d.ID, Client: d.Client, No: d.ContractNo, Student: stu, StudentID: d.StudentID, Date: d.Date, Program: d.Program, Amount: d.Amount, Where: where, Seller: seller, rank: rank})
 	}
 	sort.SliceStable(fd, func(i, j int) bool { return fd[i].rank < fd[j].rank })
 
 	fs := []foundStudent{}
+	if keep != nil { // РОП: без студентов
+		if len(fd) > 20 {
+			fd = fd[:20]
+		}
+		writeJSON(w, map[string]any{"students": fs, "deals": fd})
+		return
+	}
 	rows, err := db.Query(`SELECT id,name,phone,stage,archived FROM students ORDER BY archived, name`)
 	if err != nil {
 		fail(w, 500, err.Error())

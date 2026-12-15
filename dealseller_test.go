@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -108,4 +109,25 @@ func TestRopChangesSeller(t *testing.T) {
 	if sid != asel {
 		t.Fatalf("директор не сменил продажника: %d", sid)
 	}
+
+	// поиск вверху у РОП: только договоры своего отдела, без студентов
+	find := func(c *client, q string) string {
+		b, _ := json.Marshal(c.ok("GET", "/api/search?q="+url.QueryEscape(q), nil))
+		return string(b)
+	}
+	if s := find(rop, "Клиент Асели"); !strings.Contains(s, `"seller":"Ботагоз Пробная"`) {
+		t.Fatalf("РОП не нашёл договор своего отдела: %s", s)
+	}
+	s3.ok("POST", "/api/my/deals", map[string]any{"client": "Тайный Другой", "amount": 500_000, "date": "2026-12-10"})
+	if s := find(rop, "Тайный Другой"); strings.Contains(s, "Тайный") {
+		t.Fatalf("РОП нашёл договор другого отдела: %s", s)
+	}
+	sid2 := num(dir.ok("POST", "/api/students", map[string]any{"name": "Асель Студентка"})["id"])
+	if s := find(rop, "Асель"); strings.Contains(s, "Студентка") || strings.Contains(s, fmt.Sprintf(`"id":%d,"name"`, sid2)) {
+		t.Fatalf("РОП ищет по студентам: %s", s)
+	}
+	if s := find(dir, "Асель Студентка"); !strings.Contains(s, "Асель Студентка") {
+		t.Fatalf("директор не нашёл студента: %s", s)
+	}
+	s1.no("GET", "/api/search?q=Клиент", nil)
 }

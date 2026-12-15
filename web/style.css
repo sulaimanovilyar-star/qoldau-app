@@ -45,9 +45,12 @@ h3{font-size:15px;margin:0}
 .gtabs .tabs{padding:0}.gtabs .tabs .cnt{margin-left:4px}
 .gtabs:not([hidden]) + .main{padding-top:14px}
 /* поиск вверху программы (search.js) */
-.gsearch{position:relative;flex:1;max-width:440px;margin:0 12px}
+.gsearch{position:relative;flex:1;min-width:170px;max-width:440px;margin:0 12px}
+.emp .top:has(.gsearch) .crumb{display:none} /* у РОП вверху тесно: название раздела и так есть на странице */
+.emp .fb-t{display:none}
+.emp .gsearch{margin:0;min-width:140px}.emp .top{flex-wrap:wrap}
 .gsearch input{width:100%;box-sizing:border-box}
-.gsres{position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:70vh;overflow:auto;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:30;padding:4px}
+.gsres{position:absolute;top:calc(100% + 4px);left:0;right:0;min-width:min(420px,92vw);max-height:70vh;overflow:auto;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:30;padding:4px}
 .gshead{padding:8px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
 .gsit{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 10px;border-radius:7px;cursor:pointer}
 .gsit:hover,.gsit:focus{background:var(--acc2)}

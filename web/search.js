@@ -1,11 +1,13 @@
 'use strict';
-// Поиск вверху программы (директор и админ, search.go): ФИО студента или клиента, № договора, телефон.
-// Студент открывает карточку, договор — окно сделки. Результаты появляются по мере набора.
+// Поиск вверху программы (search.go): ФИО студента или клиента, № договора, телефон.
+// Директор и админ: студент открывает карточку, договор — окно сделки.
+// РОП: только договоры своего отдела, договор открывается в «Отделе продаж». Результаты появляются по мере набора.
 
 const GS_WHERE = { archive: '4+6 и 6+6', refunds: 'возврат' };
 
 function searchBox() {
-  return grouped() ? `<div class="gsearch" role="search"><input type="search" id="gsQ" placeholder="Найти: ФИО студента или № договора" autocomplete="off" aria-label="Поиск по студентам и договорам" title="ФИО студента или клиента, номер договора или телефон">
+  const rop = S.me.role === 'rop';
+  return grouped() || rop ? `<div class="gsearch" role="search"><input type="search" id="gsQ" placeholder="Найти: ФИО студента или № договора" autocomplete="off" aria-label="${rop ? 'Поиск по договорам отдела' : 'Поиск по студентам и договорам'}" title="${rop ? 'Договоры твоего отдела: ФИО клиента или студента, номер договора или телефон' : 'ФИО студента или клиента, номер договора или телефон'}">
     <div class="gsres" id="gsRes" hidden></div></div>` : '';
 }
 
@@ -26,8 +28,8 @@ function bindSearchBox() {
     if (d.students.length) html += '<div class="gshead">Студенты</div>' + d.students.map(s => row(`<b>${esc(s.name)}</b>
       <span class="sub">${esc(S.meta.stages[s.stage] || '')}${s.archived ? ' · в архиве' : ''}${s.contracts.length ? ' · договор №' + s.contracts.map(esc).join(', №') : ''}</span>`, () => openStudent(s.id))).join('');
     if (d.deals.length) html += '<div class="gshead">Договоры и сделки</div>' + d.deals.map(x => row(`<b>${x.contract_no ? '№' + esc(x.contract_no) + ' · ' : ''}${esc(x.client || 'без клиента')}</b>
-      <span class="sub">${fd(x.date) || 'без даты'}${x.student ? ' · студент: ' + esc(x.student) : ''}${x.program ? ' · ' + esc(x.program) : ''} · ${money(x.amount)}${GS_WHERE[x.where] ? ' · ' + GS_WHERE[x.where] : ''}</span>`, () => dealDialog(x.id, again))).join('');
-    res.innerHTML = html || '<p class="sub" style="padding:10px 12px;margin:0">Ничего не нашлось. Попробуй часть фамилии или номер договора без букв.</p>';
+      <span class="sub">${fd(x.date) || 'без даты'}${x.student ? ' · студент: ' + esc(x.student) : ''}${x.seller ? ' · продажник: ' + esc(x.seller) : ''}${x.program ? ' · ' + esc(x.program) : ''} · ${money(x.amount)}${GS_WHERE[x.where] ? ' · ' + GS_WHERE[x.where] : ''}</span>`, () => S.me.role === 'rop' ? openTeamDeal(x.id) : dealDialog(x.id, again))).join('');
+    res.innerHTML = html || `<p class="sub" style="padding:10px 12px;margin:0">Ничего не нашлось${S.me.role === 'rop' ? ' в твоём отделе' : ''}. Попробуй часть фамилии или номер договора без букв.</p>`;
     res.hidden = false;
     $$('[data-gs]', res).forEach(b => b.onclick = () => go(+b.dataset.gs));
   };

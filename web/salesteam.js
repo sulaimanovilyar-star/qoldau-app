@@ -51,6 +51,14 @@ async function viewSalesTeam() {
   $$('[data-tms]').forEach(r => r.onclick = () => { F.seller = F.seller === +r.dataset.tms ? 0 : +r.dataset.tms; viewSalesTeam(); });
   $$('[data-tmd]').forEach(r => r.onclick = () => teamDealDialog(d.deals.find(x => x.id === +r.dataset.tmd)));
   if (ns && ns.total) nsBind(ns, viewSalesTeam);
+  if (F.open) { const x = d.deals.find(y => y.id === F.open); F.open = 0; if (x) teamDealDialog(x); } // из поиска вверху
+}
+
+// openTeamDeal: договор из поиска вверху (search.js) — открыть в «Отделе продаж» за все месяцы
+function openTeamDeal(id) {
+  const F = S.team || (S.team = { month: thisMonth(), seller: 0, showHidden: false });
+  F.month = ''; F.seller = 0; F.open = id;
+  S.view = 'salesteam'; render();
 }
 
 function teamDealDialog(x) {
