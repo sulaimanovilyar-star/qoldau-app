@@ -8,6 +8,25 @@
   const st = document.createElement('style');
   st.textContent = `
 .tk-list{display:grid;gap:10px}
+.tkq{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;margin-bottom:16px;background:var(--win);border-radius:14px;box-shadow:var(--sh)}
+.tkq input[name=title]{flex:1 1 280px;min-width:0}
+.tkq select{flex:0 1 220px;width:auto}
+.tkq-due{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px}.tkq-due input{width:auto}
+.tk-fl{margin-bottom:10px;align-items:center}.tk-fl input[type=search]{max-width:240px;margin-left:auto}
+.tkl{display:flex;flex-direction:column;background:var(--win);border-radius:14px;box-shadow:var(--sh);overflow:hidden}
+.tkr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.tkr:last-child{border-bottom:0}
+.tkr:hover{background:var(--pan)}.tkr:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.tkr.od{box-shadow:inset 3px 0 var(--bad)}
+.tkr.closed .tkr-t{color:var(--mut);text-decoration:line-through}
+.tkr-t{font-weight:600;overflow-wrap:anywhere}
+.tkr-who{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:13px;color:var(--mut)}
+.tkr-who b{color:var(--ink);font-weight:600}.tkr-arr{color:var(--mut)}
+.av.sm{width:20px;height:20px;font-size:9px}
+.tkr-due{font-size:13px;color:var(--mut);white-space:nowrap}.tkr-due.bad{color:var(--bad);font-weight:600}
+.tkr-acts:empty{display:none}
+.empty{padding:28px 16px;text-align:center;color:var(--mut)}
+@media (max-width:700px){.tkr{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.tkr-due{grid-column:1}.tkr-acts{grid-column:1/-1}.tkq select,.tkq-due,.tkq-due input{flex:1 1 100%}.tk-fl input[type=search]{max-width:none;margin-left:0}}
 .tk{border:1px solid var(--line);background:var(--win);border-radius:var(--r);padding:12px 14px}
 .tk.od{border-color:var(--bad);background:var(--badb)}
 .tk.closed{opacity:.75}
@@ -340,11 +359,11 @@ async function tkForm(opts) {
   const curStu = t ? t.student_id : opts.student && opts.student.id;
   if (curStu && !stuList.some(s => s.id === curStu)) stuList.unshift({ id: curStu, name: (t && t.student) || (opts.student && opts.student.name) || 'студент' });
   const defA = t ? t.assignee_id : (opts.assignee || S.me.id);
-  const due = t && t.due ? t.due : '';
+  const due = t && t.due ? t.due : (opts.day || '');
   const workEnd = (S.meta.work && S.meta.work.end) || '19:00';
   const imp = (TK.data && TK.data.importances) || { low: 'Низкая', normal: 'Обычная', high: 'Высокая', critical: 'Критическая' };
   modal(`<h2>${t ? 'Изменить задачу' : 'Поставить задачу'}</h2><form id="tkF" style="display:grid;gap:10px">
-    <label class="f">Что нужно сделать<input type="text" name="title" required maxlength="300" value="${esc(t ? t.title : '')}" placeholder="Например: проверить перевод аттестата"></label>
+    <label class="f">Что нужно сделать<input type="text" name="title" required maxlength="300" value="${esc(t ? t.title : opts.title || '')}" placeholder="Например: проверить перевод аттестата"></label>
     <label class="f">Подробности (необязательно)<textarea name="body" maxlength="5000">${esc(t ? t.body : '')}</textarea></label>
     <label class="f">Кому<select name="assignee">${ul.map(u => `<option value="${u.id}" ${u.id === defA ? 'selected' : ''}>${esc(u.label)}${u.name && u.label.indexOf(u.name) < 0 ? ' — ' + esc(u.name) : ''}${u.me ? ' (я)' : ''}</option>`).join('')}</select></label>
     <div class="grid2"><label class="f">Срок: день<input type="date" name="day" value="${esc(due.slice(0, 10))}"></label><label class="f">Время<input type="time" name="time" value="${esc(due.slice(11, 16) || workEnd)}"></label></div>
@@ -366,29 +385,54 @@ async function tkForm(opts) {
   });
 }
 
+// строка задачи в списке: что сделать, кто → кому, срок, статус; нажал — открылась задача целиком
+function tkRowHTML(t) {
+  const st = (TK.data && TK.data.statuses) || { todo: 'Новая', accepted: 'Принята', in_progress: 'В работе', done: 'Выполнена', cancelled: 'Отменена' };
+  const av = n => `<span class="av sm" aria-hidden="true">${esc(initials(n))}</span>`;
+  const acts = [];
+  if (t.mine && t.open && tkUrgent(t) && !t.seen_at) acts.push(`<button class="btn sm p" data-ta="ack">Подтверждаю</button>`);
+  else if (t.mine && t.open) acts.push(`<button class="btn sm ok" data-ta="done">Готово</button>`);
+  return `<div class="tkr ${t.overdue ? 'od' : ''} ${t.open ? '' : 'closed'}" data-tk="${t.id}" tabindex="0">
+    <div class="tkr-main">
+      <div class="tkr-t">${esc(t.title)}${tkUrgent(t) ? ' <span class="tag bad">срочно</span>' : ''}</div>
+      <div class="tkr-who">${av(t.author)}<span>${esc(t.author)}</span><span class="tkr-arr">→</span>${av(t.assignee)}<b>${esc(t.assignee)}</b>${t.student ? `<span class="sub">· студент ${esc(t.student)}</span>` : ''}</div>
+    </div>
+    <div class="tkr-due ${t.overdue ? 'bad' : ''}">${esc(tkDue(t))}</div>
+    <span class="tag ${t.overdue ? 'bad' : TK_ST_CLS[t.status] || ''}">${t.overdue ? 'просрочена' : esc(st[t.status] || t.status)}</span>
+    <div class="tkr-acts">${acts.join('')}</div></div>`;
+}
+
 async function viewTasks() {
   const isDir = tkIsDir();
   if (!TK.box || TK.uid !== S.me.id) Object.assign(TK, { box: isDir ? 'all' : 'mine', uid: S.me.id, person: '', q: '' }); // директор сразу видит все задачи
-  if (!isDir && (TK.box === 'all' || TK.box === 'overdue')) TK.box = 'mine';
+  if (TK.box === 'overdue' || (!isDir && TK.box === 'all')) TK.box = isDir ? 'all' : 'mine';
   const d = await api('GET', '/api/tasks?box=' + TK.box);
   if (S.view !== 'tasks') return;
   TK.data = d;
   const c = d.counts;
   setBadge('tasks', c.badge);
   if (TK.box === 'mine' && c.mine_new) api('POST', '/api/tasks/seen').then(() => tkPoll(true)).catch(() => { });
-  const tabs = [['mine', 'Мне поручили', c.mine_open, c.mine_overdue], ['given', 'Я поручил', c.given_open, c.given_overdue],
-    ...(isDir ? [['all', 'Все задачи', 0, 0], ['overdue', 'Просрочено', c.all_overdue, c.all_overdue]] : [])];
-  const flts = [['open', 'Нужно сделать'], ['overdue', 'Просрочено'], ['done', 'Выполнено'], ['all', 'Все']];
+  const tabs = [['mine', 'Мне поручили', c.mine_open, c.mine_overdue], ['given', 'Я поручил', c.given_open, c.given_overdue], ...(isDir ? [['all', 'Все задачи', 0, c.all_overdue]] : [])];
+  const odN = d.rows.filter(t => t.overdue).length;
+  const flts = [['open', 'Нужно сделать'], ['overdue', `Просрочены${odN ? ` (${odN})` : ''}`], ['done', 'Выполнены'], ['all', 'Все, и отменённые']];
   const showPerson = TK.box !== 'mine';
   const people = [...new Map(d.rows.filter(t => t.assignee_id).map(t => [t.assignee_id, t.assignee])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
-  $('#main').innerHTML = `<div class="bar"><div><h1>Задачи</h1><p class="sub">${isDir ? 'Ты видишь все задачи. Просроченные — красные, они же в «Сводке».' : 'Здесь задачи, которые поручили тебе и которые поручил ты. Чужие задачи не видны.'}</p></div>
-    <div class="row">${isDir ? '<button class="btn" id="tkImp">Перенос из Бугмашины</button>' : ''}<button class="btn p" id="tkNew">+ Поставить задачу</button></div></div>
-    <div class="tk-tabs">${tabs.map(([k, t, n, od]) => `<button data-box="${k}" class="${TK.box === k ? 'on' : ''}">${t}${n ? ` <span class="tag ${od ? 'bad' : ''}">${n}</span>` : ''}</button>`).join('')}</div>
+  const users = d.users || [];
+  $('#main').innerHTML = `<div class="bar"><div><h1>Задачи</h1><p class="sub">Кто кому что поручил и до какого срока. Нажми на задачу, чтобы открыть её.</p></div>
+    ${isDir ? '<div class="row"><button class="btn" id="tkImp">Перенос из Бугмашины</button></div>' : ''}</div>
+    <form class="tkq" id="tkQuick" autocomplete="off">
+      <input type="text" name="title" required maxlength="300" placeholder="Новая задача: что нужно сделать?">
+      <select name="assignee" required aria-label="Кому"><option value="">Кому?</option>${users.map(u => `<option value="${u.id}">${u.me ? 'Себе' : esc(u.label) + (u.name && u.label.indexOf(u.name) < 0 ? ' — ' + esc(u.name) : '')}</option>`).join('')}</select>
+      <label class="tkq-due">Срок<input type="date" name="day" min="${today()}"></label>
+      <button class="btn p">Поручить</button>
+      <button type="button" class="btn" id="tkNew" title="Подробности, важность, студент, время">Подробнее…</button>
+    </form>
+    <div class="tk-tabs">${tabs.map(([k, t, n, od]) => `<button data-box="${k}" class="${TK.box === k ? 'on' : ''}">${t}${n ? ` <span class="tag ${od ? 'bad' : ''}">${n}</span>` : od ? ` <span class="tag bad">${od} просроч.</span>` : ''}</button>`).join('')}</div>
     <div id="tkContact"></div>
-    <div class="row" style="margin-bottom:10px"><div class="filters">${flts.map(([k, t]) => `<button data-flt="${k}" class="${TK.flt === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-      ${showPerson ? `<select id="tkPerson" style="width:auto"><option value="">Все исполнители</option>${people.map(([id, n]) => `<option value="${id}" ${String(id) === TK.person ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
-      <input type="search" id="tkQ" placeholder="Поиск по задачам" value="${esc(TK.q)}" style="max-width:260px;margin-left:auto"></div>
-    <div class="tk-list" id="tkList"></div>`;
+    <div class="row tk-fl"><div class="filters">${flts.map(([k, t]) => `<button data-flt="${k}" class="${TK.flt === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${showPerson ? `<select id="tkPerson" style="width:auto" aria-label="Исполнитель"><option value="">Все исполнители</option>${people.map(([id, n]) => `<option value="${id}" ${String(id) === TK.person ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
+      <input type="search" id="tkQ" placeholder="Найти задачу" value="${esc(TK.q)}"></div>
+    <div class="tkl" id="tkList"></div>`;
   const draw = () => {
     const q = TK.q.trim().toLowerCase();
     const l = d.rows.filter(t => {
@@ -399,8 +443,12 @@ async function viewTasks() {
       return !q || [t.title, t.body, t.student, t.author, t.assignee, t.client, t.result].some(v => (v || '').toLowerCase().includes(q));
     });
     const cancelled = d.rows.filter(t => t.status === 'cancelled').length;
-    $('#tkList').innerHTML = l.map(t => tkCardHTML(t)).join('') || `<div class="panel sub">${TK.flt === 'open' ? 'Открытых задач нет.' : 'Задач нет.'}${TK.flt === 'open' && cancelled ? ` Отменённые (${cancelled}) — в фильтре «Все».` : ''}</div>`;
+    $('#tkList').innerHTML = l.map(tkRowHTML).join('') || `<div class="empty">${TK.flt === 'open' ? 'Задач нет — всё сделано. Новую задачу можно поставить в строке выше.' : 'Здесь пусто.'}${TK.flt === 'open' && cancelled ? ` Отменённые (${cancelled}) — во «Все, и отменённые».` : ''}</div>`;
     tkBind($('#tkList'), l, viewTasks);
+    $$('.tkr', $('#tkList')).forEach(r => {
+      r.onclick = e => { if (!e.target.closest('button,a')) tkDetails(+r.dataset.tk, viewTasks); };
+      r.onkeydown = e => { if (e.key === 'Enter' && e.target === r) tkDetails(+r.dataset.tk, viewTasks); };
+    });
   };
   // «Нужно связаться»: у кого срочные без подтверждения или просрочки (для постановщика и директора)
   if (TK.box !== 'mine') {
@@ -409,23 +457,32 @@ async function viewTasks() {
       if (!t.open || !t.assignee_id) continue;
       const un = tkUrgent(t) && !t.seen_at, od = t.overdue;
       if (!un && !od) continue;
-      const e = by.get(t.assignee_id) || { name: t.assignee, un: 0, od: 0, titles: [] };
+      const e = by.get(t.assignee_id) || { name: t.assignee, un: 0, od: 0 };
       if (un) e.un++; if (od) e.od++;
-      e.titles.push(t.title);
       by.set(t.assignee_id, e);
     }
-    if (by.size) $('#tkContact').innerHTML = `<div class="tk-contact"><b style="color:var(--bad)">Нужно связаться (${by.size})</b>${[...by.entries()].map(([id, e]) => `<div style="margin-top:6px"><a href="#" data-person="${id}"><b>${esc(e.name)}</b></a>
-      ${e.un ? `<span class="tag bad">не подтвердил срочных: ${e.un}</span>` : ''} ${e.od ? `<span class="tag bad">просрочено: ${e.od}</span>` : ''} <a href="#" data-chat="${id}" class="sub">написать</a>
-      <div class="sub">${esc(e.titles.slice(0, 5).join(' · '))}${e.titles.length > 5 ? ' …' : ''}</div></div>`).join('')}</div>`;
+    if (by.size) $('#tkContact').innerHTML = `<div class="banner bad"><b>Нужно связаться:</b> ${[...by.entries()].map(([id, e]) => `<a href="#" data-person="${id}">${esc(e.name)}</a> <span class="sub">(${[e.od ? `просрочено ${e.od}` : '', e.un ? `не подтвердил срочных ${e.un}` : ''].filter(Boolean).join(', ')})</span> <a href="#" data-chat="${id}">написать</a>`).join(' · ')}</div>`;
     $$('[data-person]').forEach(a => a.onclick = e => { e.preventDefault(); TK.person = a.dataset.person; TK.flt = 'open'; viewTasks(); });
     $$('[data-chat]').forEach(a => a.onclick = e => { e.preventDefault(); msOpen(+a.dataset.chat); });
   }
   draw();
-  $$('[data-box]').forEach(b => b.onclick = () => { TK.box = b.dataset.box; TK.person = ''; TK.flt = TK.box === 'overdue' ? 'overdue' : 'open'; viewTasks(); });
+  $$('[data-box]').forEach(b => b.onclick = () => { TK.box = b.dataset.box; TK.person = ''; TK.flt = 'open'; viewTasks(); });
   $$('[data-flt]').forEach(b => b.onclick = () => { TK.flt = b.dataset.flt; $$('[data-flt]').forEach(x => x.classList.toggle('on', x === b)); draw(); });
   $('#tkQ').oninput = e => { TK.q = e.target.value; draw(); };
   if ($('#tkPerson')) $('#tkPerson').onchange = e => { TK.person = e.target.value; draw(); };
-  $('#tkNew').onclick = run(() => tkForm({ after: () => { TK.box = 'given'; viewTasks(); } }));
+  const workEnd = (S.meta.work && S.meta.work.end) || '19:00';
+  $('#tkQuick').onsubmit = run(async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    await api('POST', '/api/tasks', { title: f.get('title'), body: '', assignee_id: +f.get('assignee'), importance: 'normal', student_id: 0, due: f.get('day') ? `${f.get('day')} ${workEnd}` : '' });
+    toast('Задача поставлена');
+    if (TK.box === 'mine' && +f.get('assignee') !== S.me.id) TK.box = 'given';
+    TK.flt = 'open'; viewTasks();
+  });
+  $('#tkNew').onclick = run(() => {
+    const f = new FormData($('#tkQuick'));
+    return tkForm({ title: f.get('title'), assignee: +f.get('assignee') || undefined, day: f.get('day'), after: () => { TK.box = isDir ? 'all' : 'given'; viewTasks(); } });
+  });
   if ($('#tkImp')) $('#tkImp').onclick = commsImportDialog;
 }
 

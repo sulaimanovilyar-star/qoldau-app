@@ -370,7 +370,7 @@ function render() {
     <div class="crumb">${esc(title)}</div>${sb}${sb ? `<button class="btn ic gsbtn" id="gsBtn" aria-label="Поиск" title="Поиск">${SEARCH_ICON}</button>` : ''}
     <div class="who">${isDir ? '' : `<span class="wt"><button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить<span class="lbl"> работу</span></button>`}</span>`}
       ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">🐞<span class="lbl"> Ошибка</span></button>'}
-      ${festBadge()}<span style="position:relative">${themeButton()}</span>
+      <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
     ${festHero()}<div class="gtabs" id="gtabs" hidden></div>
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
@@ -1358,12 +1358,15 @@ async function viewArchive() {
   bindOpen();
 }
 
-// ---------- директор: сводка ----------
+// ---------- директор: «Сводка» — все отчёты на одной странице ----------
+// Карточка = один раздел: главная цифра и 2–4 строки. Нажал на карточку — открылся раздел за тот же месяц.
 async function viewSummary() {
-  const [d, rets, list] = await Promise.all([api('GET', '/api/summary'), api('GET', '/api/returns'), api('GET', '/api/students')]);
+  const M = S.sumMonth || (S.sumMonth = thisMonth());
+  const [d, rets, list, R] = await Promise.all([api('GET', '/api/summary'), api('GET', '/api/returns'), api('GET', '/api/students'),
+    api('GET', '/api/summary/reports?month=' + M).catch(() => ({}))]);
+  if (S.view !== 'summary') return;
   const b = d.backup;
   const bOld = !b.last || (Date.now() - new Date(b.last.replace(' ', 'T'))) > 48 * 3600e3;
-  // главные цифры дня
   const late = list.filter(fltFn.bad).sort((a, x) => a.days_left - x.days_left);
   const weekAgo = (() => { const t = new Date(Date.now() - 7 * 864e5); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; })();
   const work = list.filter(s => s.stage < 4).length, soon = list.filter(fltFn.soon).length;
@@ -1372,39 +1375,114 @@ async function viewSummary() {
   const urow = Object.fromEntries(d.users.map(u => [u.id, u]));
   const hour = new Date().getHours();
   setBadge('all', late.length); setBadge('users', d.pending_users || 0); setBadge('sales', (d.money || {}).overdue || 0);
-  $('#main').innerHTML = `<div class="bar"><div><h1>${hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'}! Вот что происходит сегодня</h1>
-      <p class="sub">${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })} · данные на ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}</p></div>
-      <button class="btn p" data-go="all">Открыть цепочку</button></div>
-    ${b.error ? `<div class="banner bad"><b>Резервная копия не сделана.</b> ${esc(b.error)}. Проверь папку в «Настройках».</div>` : bOld ? `<div class="banner warn">Последняя резервная копия: ${b.last ? fdt(b.last) : 'ещё не было'}. Зайди в «Настройки» и нажми «Сделать копию сейчас».</div>` : ''}
+
+  // карточки отчётов
+  const row = (name, v, cls = '') => `<div class="rp-r"><span>${name}</span><b class="${cls}">${v}</b></div>`;
+  const card = (go, ic, title, when, big, bigSub, rows) => `<div class="rp" data-rep="${go}" role="link" tabindex="0">
+      <div class="rp-h"><span class="rp-ic">${navIcon(ic)}</span><span class="rp-t">${title}</span><span class="rp-when">${when}</span></div>
+      <div class="rp-big">${big}</div><div class="rp-sub">${bigSub}</div>
+      <div class="rp-rows">${rows.filter(Boolean).join('')}</div><span class="rp-go">Открыть →</span></div>`;
+  const pct = v => v == null ? '—' : v + '%';
+  const mon = 'за ' + monthLabel(M).toLowerCase(), now = 'сейчас';
+  const cards = [];
+  const mo = d.money || {};
+  if (R.sales && R.sales.totals) {
+    const t = R.sales.totals, f = R.sales.flow || {};
+    cards.push(card('sales', 'sales', 'Продажи', mon, money(t.amount), `${t.count} сделок · ${t.clients} клиентов`, [
+      row('Пришло денег', money((f.received || 0) - (f.refunded || 0)), 'ok'),
+      row('Долг по этим сделкам', money(t.left), t.left ? 'warn' : ''),
+      mo.overdue ? row('Просрочено по графику', `${mo.overdue} · ${money(mo.overdue_sum)}`, 'bad') : '']));
+  }
+  if (R.expenses) {
+    const e = R.expenses, cash = e.cash ? e.cash.received - e.cash.refunded : null;
+    const cmp = e.prev_total > 0 ? Math.round((e.total - e.prev_total) * 100 / e.prev_total) : null;
+    cards.push(card('expenses', 'expenses', 'Расходы', mon, money(e.total), cmp == null ? 'потрачено' : `потрачено · ${cmp > 0 ? '+' : ''}${cmp}% к прошлому месяцу`, [
+      cash != null ? row('Пришло от клиентов', money(cash), 'ok') : '',
+      cash != null ? row('Пришло − расходы', money(cash - e.total), cash - e.total >= 0 ? 'ok' : 'bad') : '']));
+  }
+  if (R.payroll && R.payroll.totals) {
+    const T = R.payroll.totals, W = R.payroll.window || {};
+    cards.push(card('pay', 'pay', 'Зарплата', mon, money(T.total), 'начислено отделу исполнения', [
+      row('Выплачено', money(T.paid), 'ok'),
+      row('Осталось выплатить', money(T.left), T.left > 0 ? (W.late ? 'bad' : 'warn') : 'ok')]));
+  }
+  if (R.salespay && R.salespay.people && R.salespay.totals) {
+    const T = R.salespay.totals;
+    cards.push(card('spay', 'stats', 'Зарплата продаж', mon, money(T.gross), `начислено продажникам (${R.salespay.people})`, [
+      row('Выплачено', money(T.paid), 'ok'),
+      row('Осталось выплатить', money(T.remaining), T.remaining > 0 ? 'warn' : 'ok')]));
+  }
+  if (R.advances && R.advances.tiles) {
+    const a = R.advances.tiles;
+    cards.push(card('advances', 'advance', 'Авансы', now, a.pending_n || 0, 'заявок ждут решения', [
+      row('На сумму', money(a.pending), a.pending_n ? 'warn' : ''),
+      row('Одобрено, ещё не выдано', money(a.approved), '')]));
+  }
+  cards.push(card('all', 'all', 'Студенты', now, work, 'в работе', [
+    row('Просрочили срок', late.length, late.length ? 'bad' : ''),
+    row('Срок в ближайшие 3 дня', soon, soon ? 'warn' : ''),
+    row('Новых за неделю', fresh),
+    row('Уже учатся в Китае', by[4] || 0, 'ok')]));
+  if (R.admissions && R.admissions.kpi) {
+    const k = R.admissions.kpi;
+    cards.push(card('admissions', 'admissions', 'Поступление', now, k.active, 'в работе', [
+      row('Зачислены', k.enrolled, 'ok'),
+      row('Процент зачисления', pct(k.rate)),
+      row('Не хватает документов', k.nodocs, k.nodocs ? 'warn' : ''),
+      k.overdue ? row('Просрочено', k.overdue, 'bad') : '']));
+  }
+  if (R.teaching && R.teaching.tiles) {
+    const t = R.teaching.tiles;
+    cards.push(card('teaching', 'teaching', 'Обучение', mon, t.total, 'учеников', [
+      row('Посещаемость', pct(t.avg_att), t.avg_att != null && t.avg_att < 80 ? 'warn' : ''),
+      row('Требуют внимания', t.attention, t.attention ? 'warn' : ''),
+      row('Не отмечены сегодня', t.day_not_marked, t.day_not_marked ? 'warn' : ''),
+      t.ending ? row('Обучение кончается за 30 дней', t.ending) : '']));
+  }
+  if (R.tasks) cards.push(card('tasks', 'tasks', 'Задачи', now, R.tasks.open, 'открытых задач', [row('Просрочено', R.tasks.overdue, R.tasks.overdue ? 'bad' : 'ok')]));
+  const pres = d.presence || [];
+  const came = pres.filter(p => p.came).length, lateN = pres.filter(p => p.late).length;
+  cards.push(card('time', 'time', 'Рабочее время', 'сегодня', `${came} из ${pres.length}`, 'сотрудников пришли', [
+    row('Опоздали', lateN, lateN ? 'warn' : ''),
+    row('Не пришли', pres.length - came, pres.length - came ? 'bad' : '')]));
+
+  $('#main').innerHTML = `<div class="bar"><div><h1>${hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'}! Все отчёты на одной странице</h1>
+      <p class="sub">${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })} · данные на ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}. Нажми на карточку — откроется подробный отчёт.</p></div>
+      <div class="smonth"><button class="btn" id="smPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(M))}</b><button class="btn" id="smNext" aria-label="Следующий месяц" ${M >= thisMonth() ? 'disabled' : ''}>›</button></div></div>
+    ${b.error ? `<div class="banner bad"><b>Резервная копия не сделана.</b> ${esc(b.error)}. Проверь папку в «Настройках».</div>` : bOld ? `<div class="banner warn">Последняя резервная копия: ${b.last ? esc(fdt(b.last)) : 'ещё не было'}. Проверь «Настройки» → «Резервные копии».</div>` : ''}
     ${b.key_error ? `<div class="banner bad"><b>Документы не открываются.</b> ${esc(b.key_error)}</div>` : !b.key_saved ? `<div class="banner warn">Запиши ключ шифрования документов на бумагу: без него документы не восстановить. <a href="#" id="goKey">Открыть «Настройки»</a></div>` : ''}
     ${b.error2 ? `<div class="banner warn"><b>Вторая копия не сделана.</b> ${esc(b.error2)}</div>` : ''}
     ${d.update ? `<div class="banner">Вышла новая версия программы ${esc(d.update)}. <a href="#" id="goUpd">Открыть «Настройки» → «Обновить»</a>.</div>` : ''}
     ${d.pending_users ? `<div class="banner warn">Новые заявки на учётку: ${d.pending_users}. <a href="#" id="goUsers">Открыть «Сотрудники»</a>, подтвердить и выбрать должность.</div>` : ''}
-    ${d.money && d.money.overdue ? `<div class="banner bad"><b>Просрочены оплаты по графику: ${d.money.overdue}</b> на ${money(d.money.overdue_sum)}. <a href="#" id="goDue">Открыть «Продажи» → «Оплаты по графику»</a></div>` : ''}
-    ${d.unassigned ? `<div class="banner warn">${d.unassigned} студентов без ответственного. Открой «Студенты» и назначь.</div>` : ''}
+    ${mo.overdue ? `<div class="banner bad"><b>Просрочены оплаты по графику: ${mo.overdue}</b> на ${money(mo.overdue_sum)}. <a href="#" id="goDue">Открыть «Продажи» → «Оплаты по графику»</a></div>` : ''}
+    ${d.unassigned ? `<div class="banner warn">${d.unassigned} студентов без ответственного. <a href="#" data-go="all">Открыть «Студенты»</a> и назначить.</div>` : ''}
     ${rets.length ? `<div class="banner">Запросы на возврат: ${rets.map(r => `<a href="#" data-open="${r.student_id}">${esc(r.student)}</a> (${esc(r.from)} → ${esc(r.to)})`).join(', ')}</div>` : ''}
-    ${d.forgotten.length ? `<div class="banner bad"><b>Забытые клиенты: ${d.forgotten.length}.</b> По ним ${d.forgot_days}+ рабочих дней ничего не делали.<br>${d.forgotten.slice(0, 12).map(f => `<a href="#" data-open="${f.id}">${esc(f.name)}</a> <span class="sub">(${esc(f.owner)}, ${days(f.idle)})</span>`).join(', ')}${d.forgotten.length > 12 ? ` и ещё ${d.forgotten.length - 12}. Фильтр «Забытые» в «Студентах».` : ''}</div>` : ''}
-    <div class="tiles">
-      <div class="tile"><span class="sub">Студентов в работе</span><b>${work}</b></div>
-      <div class="tile ${late.length ? 'bad' : ''}"><span class="sub">Просрочили срок</span><b>${late.length}</b></div>
-      <div class="tile ${soon ? 'warn' : ''}"><span class="sub">Срок в ближайшие 3 дня</span><b>${soon}</b></div>
-      <div class="tile"><span class="sub">Новых за неделю</span><b>${fresh}</b></div>
-      <div class="tile ok"><span class="sub">Уже учатся в Китае</span><b>${by[4] || 0}</b></div>
-      <div class="tile"><span class="sub">В архиве</span><b>${d.archived}</b></div></div>
+    ${d.forgotten.length ? `<div class="banner bad"><b>Забытые клиенты: ${d.forgotten.length}.</b> По ним ${d.forgot_days}+ рабочих дней ничего не делали.<br>${d.forgotten.slice(0, 12).map(f => `<a href="#" data-open="${f.id}">${esc(f.name)}</a> <span class="sub">(${esc(f.owner)}, ${f.idle} дн.)</span>`).join(', ')}${d.forgotten.length > 12 ? ' …' : ''}</div>` : ''}
+    <div class="rps">${cards.join('')}</div>
     <div class="cols2">
-      <section><h2>Сколько студентов на каждом этапе</h2>${S.meta.stages.map((t, i) => `<button class="hrow" data-go="all"><span>${esc(t)}</span><span class="hbar"><i style="width:${by[i] / mx * 100}%;${i === 4 ? 'background:var(--ok)' : ''}"></i></span><b class="n">${by[i]}</b></button>`).join('')}</section>
-      <section><h2>Сотрудники сейчас</h2>${d.presence.map(p => { const u = urow[p.id] || {}; return `<button class="hrow wide" data-go="time"><span>${ulabel(p)}<br><span class="sub"><span class="dot ${p.status}"></span>${esc(p.status_text)}${p.came ? ` · пришёл ${ft(p.came)}` : ''}${p.late ? ' · <span style="color:var(--bad)">опоздал</span>' : ''}</span></span>
-        <span class="sub">${u.total || 0} студ. ${u.overdue ? `<span class="tag bad">${u.overdue} просроч.</span>` : ''} ${u.soon ? `<span class="tag warn">${u.soon} срок ≤3 дн</span>` : ''} ${u.forgot ? `<span class="tag bad">${u.forgot} забыт.</span>` : ''}</span><b class="n">→</b></button>`; }).join('') || '<p class="sub">Сотрудников пока нет. Они регистрируются сами на странице входа, ты подтверждаешь в «Сотрудниках».</p>'}</section>
+      <section><h2>Студенты по этапам</h2>${S.meta.stages.map((t, i) => {
+        const us = S.meta.users.filter(u => u.active && u.role === S.meta.stageRole[i]);
+        return `<button class="hrow" data-go="all"><span>${esc(t)}<br><span class="sub">${us.length ? us.map(u => esc(u.name)).join(', ') : '<span style="color:var(--bad)">нет сотрудника</span>'}</span></span><span class="hbar"><i style="width:${by[i] / mx * 100}%;${i === 4 ? 'background:var(--ok)' : ''}"></i></span><b>${by[i]}</b></button>`;
+      }).join('')}</section>
+      <section><h2>Сотрудники сейчас</h2>${pres.map(p => { const u = urow[p.id] || {}; return `<button class="hrow wide" data-go="time"><span>${ulabel(p)}<br><span class="sub"><span class="dot ${p.status}"></span>${esc(p.status_text)}${p.came ? ' · пришёл ' + esc(String(p.came).slice(11, 16)) : ''}${p.late ? ' · <span style="color:var(--bad)">опоздал</span>' : ''}</span></span>
+        <span class="sub">${u.total || 0} студ. ${u.overdue ? `<span class="tag bad">${u.overdue} просроч.</span>` : ''} ${u.soon ? `<span class="tag warn">${u.soon} срок ≤3 дн</span>` : ''} ${u.forgot ? `<span class="tag bad">${u.forgot} забыт.</span>` : ''}</span><span class="sub">→</span></button>`; }).join('') || '<p class="sub">Сотрудников пока нет.</p>'}</section>
     </div>
-    <div class="cols2">
-      <section><h2>Требуют внимания сейчас</h2>${late.slice(0, 8).map(s => `<div class="alrt" data-open="${s.id}" tabindex="0"><span class="pulse"></span><div><b>${esc(s.name)}</b><div class="sub">${esc(S.meta.stages[s.stage])} · ${esc((S.meta.users.find(u => u.id === s.owner_id) || {}).name || uname(s.owner_id))}</div></div>${dlTag(s)}</div>`).join('') || '<p class="sub">Просрочек нет</p>'}
-        ${late.length > 8 ? `<button class="btn" data-go="all" data-flt-go="bad" style="margin-top:8px">Все просрочки (${late.length})</button>` : ''}</section>
-      <section><h2>Цепочка исполнения</h2>${S.meta.stages.map((t, i) => { const role = S.meta.stageRole[i], us = S.meta.users.filter(u => u.active && u.role === role), n = list.filter(s => s.stage === i), bad = n.filter(fltFn.bad).length;
-        return `<button class="hrow wide" data-go="all"><span><b>${us.length ? us.map(u => esc(u.name)).join(', ') : '<span style="color:var(--bad)">нет сотрудника</span>'}</b><br><span class="sub">${esc(t)}</span></span><span class="sub">${n.length} студ. ${bad ? `<span class="tag bad">${bad} просроч.</span>` : ''}</span><b class="n">${i < 4 ? '↓' : ''}</b></button>`; }).join('')}</section>
-    </div>`;
+    ${late.length ? `<section><h2>Требуют внимания сейчас</h2>${late.slice(0, 8).map(s => `<div class="alrt" data-open="${s.id}" tabindex="0"><span class="pulse"></span><div><b>${esc(s.name)}</b><div class="sub">${esc(S.meta.stages[s.stage])} · ${esc((S.meta.users.find(u => u.id === s.owner_id) || {}).name || 'без ответственного')} · просрочено на ${Math.abs(s.days_left)} дн.</div></div></div>`).join('')}
+        ${late.length > 8 ? `<button class="btn" data-go="all" data-flt-go="bad" style="margin-top:8px">Все просрочки (${late.length})</button>` : ''}</section>` : ''}`;
   bindOpen();
   $$('.alrt[data-open]').forEach(a => a.onkeydown = e => { if (e.key === 'Enter') openStudent(+a.dataset.open); });
-  $$('[data-go]').forEach(x => x.onclick = () => { S.view = x.dataset.go; S.flt = x.dataset.fltGo || 'all'; S.q = ''; render(); });
+  $$('[data-go]').forEach(x => x.onclick = e => { e.preventDefault(); S.view = x.dataset.go; S.flt = x.dataset.fltGo || 'all'; S.q = ''; render(); });
+  const openRep = k => {
+    if (k === 'sales') S.sales = { mode: 'main', month: M, q: '', status: '', commission: '', manager: '', link: '' };
+    if (k === 'expenses') S.exp = { mode: 'month', month: M, from: '', to: '', q: '', group: '', dept: '', min: '', max: '', nodate: '' };
+    if (k === 'pay') S.month = M;
+    if (k === 'spay') S.spay = { tab: 'sheet', month: M };
+    if (k === 'all') { S.flt = 'all'; S.q = ''; }
+    S.view = k; render();
+  };
+  $$('[data-rep]').forEach(c => { c.onclick = () => openRep(c.dataset.rep); c.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRep(c.dataset.rep); } }; });
+  $('#smPrev').onclick = () => { S.sumMonth = shiftMonth(M, -1); viewSummary(); };
+  $('#smNext').onclick = () => { if (M < thisMonth()) { S.sumMonth = shiftMonth(M, 1); viewSummary(); } };
   if ($('#goKey')) $('#goKey').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUpd')) $('#goUpd').onclick = e => { e.preventDefault(); S.view = 'settings'; render(); };
   if ($('#goUsers')) $('#goUsers').onclick = e => { e.preventDefault(); S.view = 'users'; render(); };

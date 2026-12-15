@@ -363,6 +363,7 @@ func routes() http.Handler {
 	d("PATCH /api/users/{id}", hUpdateUser)
 	d("DELETE /api/users/{id}", hDeleteUser)
 	d("GET /api/summary", hSummary)
+	d("GET /api/summary/reports", hSummaryReports) // все отчёты за месяц для «Сводки» (reports.go)
 	d("GET /api/time/day", hTimeDay)
 	d("GET /api/payroll", hPayroll)
 	d("POST /api/payroll/pay", hSalaryPay)
