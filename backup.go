@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -42,6 +45,109 @@ func maybeBackup() {
 	}
 	if err := doBackup(); err != nil {
 		log.Printf("Резервная копия не сделана: %v", err)
+		return
+	}
+	// копии из прежних версий лежат открытыми: шифруем их в фоне, по одной, не задерживая работу
+	go encryptOldBackups()
+}
+
+var oldBackupsMu sync.Mutex // шифрование старых копий идёт только одно
+
+// encryptOldBackups шифрует копии базы из версий до шифрования копий (qoldau-….db) в обеих папках,
+// в том числе на флешке, и удаляет открытые. Каждая копия — под backupMu: очередная копия
+// ждёт не дольше одного файла. Что не получилось (флешку вынули, места нет), повторится после следующей копии.
+func encryptOldBackups() {
+	if fileKey == nil || !oldBackupsMu.TryLock() {
+		return
+	}
+	defer oldBackupsMu.Unlock()
+	done, failed := 0, 0
+	var lastErr error
+	for _, d := range []string{backupDir(), strings.TrimSpace(setting("backup_dir2"))} {
+		if d == "" {
+			continue
+		}
+		dbDir := filepath.Join(d, "db")
+		backupMu.Lock()
+		removeStaleTmp(dbDir)
+		backupMu.Unlock()
+		for _, n := range listBackups(dbDir) {
+			if !strings.HasSuffix(n, backupExtPlain) {
+				continue
+			}
+			backupMu.Lock()
+			ok, err := encryptOldBackup(filepath.Join(dbDir, n))
+			backupMu.Unlock()
+			if err != nil {
+				failed++
+				lastErr = fmt.Errorf("%s: %v", n, err)
+			} else if ok {
+				done++
+			}
+		}
+	}
+	if done > 0 {
+		log.Printf("Зашифровано старых копий базы: %d", done)
+	}
+	if failed > 0 {
+		log.Printf("Не удалось зашифровать старых копий базы: %d (последняя ошибка %v), попробую после следующей копии", failed, lastErr)
+	}
+}
+
+// encryptOldBackup шифрует одну старую копию qoldau-….db в qoldau-….db.enc. Открытую удаляет,
+// только когда зашифрованная расшифровывается точно в такой же файл. true — открытой больше нет.
+func encryptOldBackup(plain string) (bool, error) {
+	if _, err := os.Stat(plain); err != nil {
+		return false, nil // её уже убрала чистка
+	}
+	want, err := contentHash(plain)
+	if err != nil {
+		return false, err
+	}
+	enc := strings.TrimSuffix(plain, backupExtPlain) + backupExtEnc
+	if _, err := os.Stat(enc); err == nil {
+		// зашифрованная копия той же минуты уже есть: прошлый раз прервался перед удалением
+		// открытой, или копию сделали дважды за минуту. Открытую удаляем, только если это та же копия.
+		if got, err := contentHash(enc); err == nil && bytes.Equal(got, want) {
+			return true, os.Remove(plain)
+		}
+		return false, nil // другая копия той же минуты: открытую уберёт обычная чистка
+	}
+	if err := encryptCopy(plain, enc); err != nil {
+		return false, err
+	}
+	if got, err := contentHash(enc); err != nil || !bytes.Equal(got, want) {
+		os.Remove(enc)
+		if err == nil {
+			err = errors.New("зашифрованная копия не совпала с открытой, открытая оставлена")
+		}
+		return false, err
+	}
+	return true, os.Remove(plain)
+}
+
+// contentHash: SHA-256 содержимого файла; зашифрованный сначала расшифровывается.
+func contentHash(p string) ([]byte, error) {
+	r, _, c, err := openDoc(p)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return nil, err
+	}
+	return h.Sum(nil), nil
+}
+
+// removeStaleTmp удаляет обрывки записи копий (служба остановилась посреди копии).
+// Вызывать под backupMu: тогда никакая копия в эту папку сейчас не пишется.
+func removeStaleTmp(dbDir string) {
+	entries, _ := os.ReadDir(dbDir)
+	for _, e := range entries {
+		if n := e.Name(); !e.IsDir() && strings.HasPrefix(n, backupPrefix) && strings.HasSuffix(n, ".tmp") {
+			os.Remove(filepath.Join(dbDir, n))
+		}
 	}
 }
 

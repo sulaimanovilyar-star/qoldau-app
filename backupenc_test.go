@@ -186,6 +186,92 @@ func TestBackupWrongOrMissingKey(t *testing.T) {
 	}
 }
 
+func TestEncryptOldBackups(t *testing.T) {
+	dir, emp := setupTeam(t)
+	d2 := t.TempDir()
+	dir.ok("POST", "/api/settings", map[string]string{"backup_dir2": d2})
+	const name = "Студент Из Открытой Копии"
+	sid := backupTestStudent(t, emp, name)
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	plainCopy := func(p string) {
+		t.Helper()
+		if _, err := db.Exec(`VACUUM INTO ?`, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := now()
+	stamp := func(ago time.Duration) string { return n.Add(-ago).Format("2006-01-02_15-04") }
+	// открытые копии из прежних версий: в первой папке и на «флешке»
+	var plains []string
+	for i, d := range []string{backupDir(), d2} {
+		dbDir := filepath.Join(d, "db")
+		os.MkdirAll(dbDir, 0o755)
+		for _, ago := range []time.Duration{time.Hour, 26 * time.Hour, 5 * 24 * time.Hour} {
+			p := filepath.Join(dbDir, "qoldau-"+stamp(ago+time.Duration(i)*time.Minute)+".db")
+			plainCopy(p)
+			plains = append(plains, p)
+		}
+	}
+	dbDir := filepath.Join(backupDir(), "db")
+	// прошлый раз прервался после шифрования, но до удаления открытой: открытую можно удалить
+	sameP := filepath.Join(dbDir, "qoldau-"+stamp(3*time.Hour)+".db")
+	plainCopy(sameP)
+	if err := encryptCopy(sameP, sameP+".enc"); err != nil {
+		t.Fatal(err)
+	}
+	// в ту же минуту есть другая зашифрованная копия: открытую не трогаем, её уберёт обычная чистка
+	otherP := filepath.Join(dbDir, "qoldau-"+stamp(4*time.Hour)+".db")
+	plainCopy(otherP)
+	other := filepath.Join(t.TempDir(), "other")
+	os.WriteFile(other, []byte("другая копия"), 0o644)
+	if err := encryptCopy(other, otherP+".enc"); err != nil {
+		t.Fatal(err)
+	}
+	// обрывок прерванной записи
+	stale := filepath.Join(d2, "db", "qoldau-"+stamp(2*time.Hour)+".db.enc.enc.tmp")
+	os.WriteFile(stale, []byte("half"), 0o644)
+
+	// без ключа ничего не трогаем
+	good := fileKey
+	fileKey = nil
+	encryptOldBackups()
+	fileKey = good
+	for _, p := range plains {
+		if !exists(p) || exists(p+".enc") {
+			t.Fatalf("без ключа старые копии не трогаем: %s", p)
+		}
+	}
+
+	encryptOldBackups()
+	for _, p := range plains {
+		if exists(p) {
+			t.Fatalf("открытая копия осталась: %s", p)
+		}
+		raw, err := os.ReadFile(p + ".enc")
+		if err != nil || !bytes.HasPrefix(raw, []byte(encMagic)) || bytes.Contains(raw, []byte("SQLite format 3")) || bytes.Contains(raw, []byte(name)) {
+			t.Fatalf("копия %s не зашифрована: %v", p, err)
+		}
+	}
+	if exists(sameP) || !exists(sameP+".enc") {
+		t.Fatal("открытая копия, у которой уже есть такая же зашифрованная, должна удалиться")
+	}
+	if !exists(otherP) || !exists(otherP+".enc") {
+		t.Fatal("копии одной минуты с разным содержимым не трогаем")
+	}
+	if exists(stale) {
+		t.Fatal("обрывок прерванной записи должен удалиться")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dbDir, "*.tmp")); len(left) > 0 {
+		t.Fatalf("остались временные файлы: %v", left)
+	}
+	// зашифрованная старая копия восстанавливается с теми же данными
+	db.Exec(`UPDATE students SET name='Изменено' WHERE id=?`, sid)
+	restoreForTest(t, plains[len(plains)-1]+".enc")
+	if got := studentName(t, sid); got != name {
+		t.Fatalf("после восстановления имя %q, ждали %q", got, name)
+	}
+}
+
 func TestPruneMixedBackups(t *testing.T) {
 	setupTeam(t)
 	pd := t.TempDir()
