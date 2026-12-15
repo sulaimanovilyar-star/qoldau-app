@@ -66,6 +66,7 @@ type salesClient struct {
 	Stage     string       `json:"stage"` // где сейчас клиент (после отправки)
 	CreatedAt string       `json:"created_at"`
 	SentAt    string       `json:"sent_at"`
+	Archived  string       `json:"archived_at"` // РОП убрал в архив (teamclients.go); «» — нет
 }
 
 // ---------- права ----------
@@ -145,8 +146,8 @@ func loadSalesClient(id int64) (*salesClient, int64, error) {
 	var uid int64
 	var deal, stu sql.NullInt64
 	var data string
-	err := db.QueryRow(`SELECT id,user_id,deal_id,student_id,data,created_at,sent_at FROM sales_clients WHERE id=?`, id).
-		Scan(&c.ID, &uid, &deal, &stu, &data, &c.CreatedAt, &c.SentAt)
+	err := db.QueryRow(`SELECT id,user_id,deal_id,student_id,data,created_at,sent_at,archived_at FROM sales_clients WHERE id=?`, id).
+		Scan(&c.ID, &uid, &deal, &stu, &data, &c.CreatedAt, &c.SentAt, &c.Archived)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -340,12 +341,7 @@ func hMyClientDelete(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Клиент уже отправлен: удалить его может только директор")
 		return
 	}
-	for _, f := range c.Files {
-		if f.Payment == 0 {
-			removeAttachment(f.ID)
-		}
-	}
-	db.Exec(`DELETE FROM sales_clients WHERE id=?`, c.ID)
+	deleteSalesClient(c)
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -552,7 +548,7 @@ func hMyClientSend(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 500, err.Error())
 		return
 	}
-	db.Exec(`UPDATE sales_clients SET student_id=?, sent_at=?, updated_at=? WHERE id=?`, sid, nowS(), nowS(), c.ID)
+	db.Exec(`UPDATE sales_clients SET student_id=?, sent_at=?, archived_at='', updated_at=? WHERE id=?`, sid, nowS(), nowS(), c.ID)
 	var failed int
 	for _, fl := range c.Files {
 		if copyAttachmentToDoc(fl.ID, sid, fl.Type, u.ID) != nil {

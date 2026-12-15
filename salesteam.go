@@ -54,6 +54,7 @@ type teamClient struct {
 	CreatedAt   string `json:"created_at"`
 	HasContract bool   `json:"has_contract"`
 	Receipts    int    `json:"receipts"`
+	Archived    bool   `json:"archived"` // РОП убрал в архив (teamclients.go)
 }
 
 // teamOf: кого видит РОП — сотрудники его отдела (или всех отделов продаж, если отдел не указан).
@@ -178,7 +179,7 @@ func hTeamSales(w http.ResponseWriter, r *http.Request, u *User) {
 			if err != nil {
 				continue
 			}
-			tc := teamClient{ID: c.ID, Name: c.Form.Name, Seller: names[x.uid], Hidden: hid[x.uid], Deal: c.Deal, Stage: c.Stage, SentAt: c.SentAt, CreatedAt: c.CreatedAt}
+			tc := teamClient{ID: c.ID, Name: c.Form.Name, Seller: names[x.uid], Hidden: hid[x.uid], Deal: c.Deal, Stage: c.Stage, SentAt: c.SentAt, CreatedAt: c.CreatedAt, Archived: c.Archived != ""}
 			for _, f := range c.Files {
 				if f.Type == "contract" {
 					tc.HasContract = true

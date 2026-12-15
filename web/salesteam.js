@@ -15,7 +15,8 @@ async function viewSalesTeam() {
   const sellers = d.sellers.filter(s => F.showHidden || !s.hidden); // скрытые (старые сотрудники) не мешают
   const sum = k => sellers.filter(s => !s.hidden).reduce((a, s) => a + (s[k] || 0), 0);
   const deals = d.deals.filter(x => (F.showHidden || !x.hidden) && (!F.seller || x.seller_id === F.seller));
-  const clients = d.clients.filter(c => F.showHidden || !c.hidden);
+  const nArch = d.clients.filter(c => (F.showHidden || !c.hidden) && c.archived).length;
+  const clients = d.clients.filter(c => (F.showHidden || !c.hidden) && (F.showArch || !c.archived)); // архив (teamclients.go) — по галочке
   const pay = (s, k) => s.pay ? money(s.pay[k] || 0) : '—';
   $('#main').innerHTML = `<div class="bar"><div><h1>Отдел продаж</h1><p class="sub">${esc(d.dept)} · ${all ? 'все месяцы' : monthLabel(d.month)}. Продажника в сделке можно сменить в окне сделки. Суммы и оплаты исправляет директор.</p></div>
     <div class="row"><input type="month" id="tmM" value="${esc(F.month || thisMonth())}" style="width:170px" ${all ? 'disabled' : ''}><label class="row sub" style="gap:4px"><input type="checkbox" id="tmAll" ${all ? 'checked' : ''}> все месяцы</label></div></div>
@@ -35,10 +36,12 @@ async function viewSalesTeam() {
       <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? `<br><span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td>
       <td>${x.eligible ? '<span class="tag ok">в бонусе</span>' : '<span class="sub">ждёт оплаты</span>'}</td></tr>`).join('') || `<tr><td colspan="9" class="sub">${all ? 'Сделок нет.' : 'В этом месяце сделок нет.'}</td></tr>`}</table></div>
     <h3 style="margin-top:16px">Клиенты продажников</h3>
-    <div class="tablewrap"><table><tr><th>Клиент</th><th>Продажник</th><th>Сделка</th><th>Файлы</th><th>Где сейчас</th></tr>
-    ${clients.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.seller)}</td><td>${c.deal ? esc(c.deal) : '<span class="sub">не выбрана</span>'}</td>
+    <div class="tablewrap"><table><tr><th>Клиент</th><th>Продажник</th><th>Сделка</th><th>Файлы</th><th>Где сейчас</th><th></th></tr>
+    ${clients.map(c => `<tr style="${c.archived ? 'opacity:.6' : ''}"><td><b>${esc(c.name)}</b>${c.archived ? ' <span class="tag">в архиве</span>' : ''}</td><td>${esc(c.seller)}</td><td>${c.deal ? esc(c.deal) : '<span class="sub">не выбрана</span>'}</td>
       <td>${c.has_contract ? '<span class="tag ok">договор</span>' : '<span class="tag warn">нет договора</span>'} ${c.receipts ? `<span class="tag ok">чеков: ${c.receipts}</span>` : '<span class="tag warn">нет чека</span>'}</td>
-      <td>${c.sent_at ? `<span class="tag">${esc(c.stage || '—')}</span><br><span class="sub">отправлен ${fd(c.sent_at.slice(0, 10))}</span>` : `<span class="tag warn">черновик</span><br><span class="sub">с ${fd(c.created_at.slice(0, 10))}</span>`}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Клиентов пока нет.</td></tr>'}</table></div>`;
+      <td>${c.sent_at ? `<span class="tag">${esc(c.stage || '—')}</span><br><span class="sub">отправлен ${fd(c.sent_at.slice(0, 10))}</span>` : `<span class="tag warn">черновик</span><br><span class="sub">с ${fd(c.created_at.slice(0, 10))}</span>`}</td>
+      <td class="n"><div class="row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap"><button class="btn sm" data-cla="${c.id}" data-a="${c.archived ? 0 : 1}">${c.archived ? 'Вернуть' : 'В архив'}</button>${c.sent_at ? '' : `<button class="btn sm bad" data-cld="${c.id}">Удалить</button>`}</div></td></tr>`).join('') || '<tr><td colspan="6" class="sub">Клиентов пока нет.</td></tr>'}</table></div>
+    <div class="row" style="margin-top:6px"><span class="sub">«В архив» убирает клиента из списка здесь и у продажника (у него — в «Мои клиенты» → «В архиве»). Удалить можно только черновик: отправленный клиент уже в работе у сбора документов.</span>${nArch ? `<label class="row sub" style="gap:4px;margin-left:auto"><input type="checkbox" id="tmArch" ${F.showArch ? 'checked' : ''}> показать архив (${nArch})</label>` : ''}</div>`;
   $('#tmM').onchange = e => { F.month = e.target.value || thisMonth(); viewSalesTeam(); };
   $('#tmAll').onchange = e => { F.month = e.target.checked ? '' : ($('#tmM').value || thisMonth()); viewSalesTeam(); };
   $$('[data-hide]').forEach(b => b.onclick = run(async e => {
@@ -48,6 +51,16 @@ async function viewSalesTeam() {
     viewSalesTeam();
   }));
   if ($('#tmHid')) $('#tmHid').onchange = e => { F.showHidden = e.target.checked; viewSalesTeam(); };
+  if ($('#tmArch')) $('#tmArch').onchange = e => { F.showArch = e.target.checked; viewSalesTeam(); };
+  $$('[data-cla]').forEach(b => b.onclick = run(async () => {
+    await api('POST', `/api/team/clients/${b.dataset.cla}/archive`, { archived: b.dataset.a === '1' });
+    toast(b.dataset.a === '1' ? 'Клиент в архиве' : 'Клиент возвращён из архива'); viewSalesTeam();
+  }));
+  $$('[data-cld]').forEach(b => b.onclick = run(async () => {
+    const c = d.clients.find(x => x.id === +b.dataset.cld);
+    if (!confirm(`Удалить черновик клиента «${c ? c.name : ''}» вместе с его файлами? Вернуть будет нельзя.`)) return;
+    await api('DELETE', `/api/team/clients/${b.dataset.cld}`); toast('Черновик удалён'); viewSalesTeam();
+  }));
   $$('[data-tms]').forEach(r => r.onclick = () => { F.seller = F.seller === +r.dataset.tms ? 0 : +r.dataset.tms; viewSalesTeam(); });
   $$('[data-tmd]').forEach(r => r.onclick = () => teamDealDialog(d.deals.find(x => x.id === +r.dataset.tmd)));
   if (ns && ns.total) nsBind(ns, viewSalesTeam);

@@ -7,7 +7,8 @@ NAV_ICON.myclients = NAV_ICON.users;
 async function viewMyClients() {
   const [list, sales] = await Promise.all([api('GET', '/api/my/clients'), api('GET', '/api/my/sales').catch(() => null)]);
   S.mycl = { list, deals: sales ? sales.deals : [] };
-  const drafts = list.filter(c => !c.sent_at), sent = list.filter(c => c.sent_at);
+  const arch = list.filter(c => c.archived_at), live = list.filter(c => !c.archived_at); // в архив убирает РОП (teamclients.go)
+  const drafts = live.filter(c => !c.sent_at), sent = live.filter(c => c.sent_at);
   const files = c => {
     const k = c.files.filter(f => f.type === 'contract').length, r = c.files.filter(f => f.type === 'receipt').length;
     return `${k ? '<span class="tag ok">договор</span>' : '<span class="tag warn">нет договора</span>'} ${r ? `<span class="tag ok">чеков: ${r}</span>` : '<span class="tag warn">нет чека</span>'}`;
@@ -21,6 +22,7 @@ async function viewMyClients() {
     <div class="row"><button class="btn p" id="clAdd">+ Клиент</button></div></div>
     <h3>Ещё не отправлены</h3>${table(drafts, 'Черновиков нет. Нажми «+ Клиент».')}
     <h3 style="margin-top:18px">Отправлены в сбор документов</h3>${table(sent, 'Пока никого не отправил.')}
+    ${arch.length ? `<details style="margin-top:18px"><summary class="sub" style="cursor:pointer">В архиве (${arch.length}) — убрал руководитель отдела продаж</summary>${table(arch, '')}</details>` : ''}
     <p class="sub" style="margin-top:10px">После отправки клиентом занимается сбор документов. Здесь видно, на каком он этапе. Паспорта и другие документы видят только сотрудники отделов.</p>`;
   $('#clAdd').onclick = () => clientDialog(null);
   $$('[data-cl]').forEach(r => r.onclick = () => clientDialog(list.find(c => c.id === +r.dataset.cl)));

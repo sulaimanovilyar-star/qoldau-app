@@ -491,6 +491,8 @@ func routes() http.Handler {
 	a("POST /api/my/deals/{id}/items", hMyDealPay)
 	a("GET /api/team/sales", hTeamSales)
 	a("POST /api/team/hide", hTeamHide)
+	a("POST /api/team/clients/{id}/archive", hTeamClientArchive) // РОП: клиент продажника своего отдела — в архив или обратно
+	a("DELETE /api/team/clients/{id}", hTeamClientDelete)        // РОП: удалить черновик клиента своего отдела
 	a("GET /api/my/clients", hMyClients)
 	a("POST /api/my/clients", hMyClientCreate)
 	a("PATCH /api/my/clients/{id}", hMyClientUpdate)

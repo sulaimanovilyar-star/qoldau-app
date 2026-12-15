@@ -63,6 +63,8 @@ var auditNames = map[string]string{
 	"DELETE /api/deals/{id}/items/{kind}/{iid}": "Удалил оплату, возврат или пункт графика",
 	"POST /api/deals/{id}/link":                 "Связал сделку со студентом",
 	"POST /api/deals/{id}/seller":               "Сменил продажника в сделке",
+	"POST /api/team/clients/{id}/archive":       "РОП: клиент продажника — в архив или из архива",
+	"DELETE /api/team/clients/{id}":             "РОП удалил черновик клиента продажника",
 	"POST /api/deals/assign-seller":             "Закрепил договоры за продажником",
 	"GET /api/expenses":                         "Смотрел расходы",
 	"POST /api/expenses":                        "Добавил расход",
