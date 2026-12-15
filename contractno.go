@@ -54,28 +54,62 @@ func nextContractNo(q contractQ) string {
 
 // contractTaken: есть ли такой номер у другой сделки (кроме exceptID).
 func contractTaken(q contractQ, no string, exceptID int64) bool {
+	return contractOwner(q, no, exceptID) != 0
+}
+
+// contractOwner: id другой сделки с таким номером (кроме exceptID); 0 — номер свободен.
+func contractOwner(q contractQ, no string, exceptID int64) int64 {
 	key := contractKey(no)
 	if key == "" {
-		return false
+		return 0
 	}
-	rows, err := q.Query(`SELECT contract_no FROM deals WHERE contract_no<>'' AND id<>?`, exceptID)
+	rows, err := q.Query(`SELECT id,contract_no FROM deals WHERE contract_no<>'' AND id<>? ORDER BY id`, exceptID)
 	if err != nil {
-		return false
+		return 0
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var id int64
 		var s string
-		rows.Scan(&s)
+		rows.Scan(&id, &s)
 		if contractKey(s) == key {
-			return true
+			return id
 		}
 	}
-	return false
+	return 0
+}
+
+// contractBusyMsg: номер занят. Директору — у какой сделки он стоит и на какой вкладке «Продаж» её искать
+// (сделку из архива 4+6/6+6 или возвратов во вкладке «Активные» не видно). Продажнику — без чужого клиента.
+func contractBusyMsg(no string, owner int64, full bool) string {
+	msg := fmt.Sprintf("Номер договора %s уже есть у другого клиента. Поставь другой номер", no)
+	if !full {
+		return msg
+	}
+	d, err := loadDeal(owner)
+	if err != nil {
+		return msg
+	}
+	who := d.Client
+	if who == "" {
+		who = "без имени"
+	}
+	msg = fmt.Sprintf("Номер договора %s уже стоит в сделке «%s» от %s", no, who, dmy(d.Date))
+	if d.Manager != "" {
+		msg += ", менеджер " + d.Manager
+	}
+	switch {
+	case d.Terminated():
+		msg += ". Она в «Продажи» → «Архив возвратов»"
+	case d.Archived():
+		msg += ". Она в «Продажи» → «Архив 4+6 / 6+6»"
+	}
+	return msg + ". Поставь другой номер или исправь ту сделку"
 }
 
 // pickContractNo решает, какой номер записать сделке id. auto — номер подставлен программой и не менялся:
 // тогда занятый номер (кто-то успел раньше) молча меняется на следующий свободный.
-func pickContractNo(tx *sql.Tx, id int64, v string, auto bool) (string, string) {
+func pickContractNo(tx *sql.Tx, id int64, v string, auto, full bool) (string, string) {
 	if v == "" && auto {
 		return nextContractNo(tx), ""
 	}
@@ -84,13 +118,14 @@ func pickContractNo(tx *sql.Tx, id int64, v string, auto bool) (string, string) 
 	}
 	var old string
 	tx.QueryRow(`SELECT contract_no FROM deals WHERE id=?`, id).Scan(&old)
-	if contractKey(old) == contractKey(v) || !contractTaken(tx, v, id) {
+	owner := contractOwner(tx, v, id)
+	if contractKey(old) == contractKey(v) || owner == 0 {
 		return v, ""
 	}
 	if auto {
 		return nextContractNo(tx), ""
 	}
-	return "", fmt.Sprintf("Номер договора %s уже есть у другого клиента. Поставь другой номер", v)
+	return "", contractBusyMsg(v, owner, full)
 }
 
 // GET /api/deals/next-no — следующий номер договора для формы «Новая сделка» (директор, администратор, продажник).

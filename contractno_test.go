@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -38,7 +39,15 @@ func TestContractNumbers(t *testing.T) {
 		t.Fatalf("пустой номер с подстановкой: %s", n)
 	}
 	// номер руками: занятый не сохраняется (и с «№», и без)
-	dir.no("POST", "/api/deals", map[string]any{"client": "Повтор", "contract_no": "531", "amount": 1})
+	// директору ошибка называет сделку с этим номером, чтобы её можно было найти
+	if m := dir.no("POST", "/api/deals", map[string]any{"client": "Повтор", "contract_no": "531", "amount": 1}); !strings.Contains(m, "«Клиент №531» от 01.12.2026") {
+		t.Fatalf("ошибка не называет сделку: %s", m)
+	}
+	// поиск в «Продажах» по номеру находит сделку из другого месяца
+	found := dir.ok("GET", "/api/deals?mode=main&month=2026-12&q=505", nil)["deals"].([]any)
+	if len(found) != 1 || found[0].(map[string]any)["contract_no"] != "505" {
+		t.Fatalf("поиск по номеру из ноября: %v", found)
+	}
 	dir.no("POST", "/api/deals", map[string]any{"client": "Повтор", "contract_no": "№ 520", "amount": 1})
 	dir.ok("POST", "/api/deals", map[string]any{"client": "Свой номер", "contract_no": "777", "amount": 1})
 	dir.ok("POST", "/api/deals", map[string]any{"client": "Без номера", "amount": 1})

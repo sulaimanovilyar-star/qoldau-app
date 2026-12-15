@@ -200,21 +200,22 @@ func hDeals(w http.ResponseWriter, r *http.Request, u *User) {
 	managers := map[string]bool{}
 	var list []*Deal
 	for _, d := range all {
+		if d.Manager != "" {
+			managers[d.Manager] = true
+		}
+		// поиск (№ договора, клиент, телефон) — по всем месяцам; число на вкладке — сколько нашлось там
+		if search != "" && !strings.Contains(normName(d.Client+" "+d.ContractNo+" "+d.Phone+" "+d.Program+" "+d.Manager), search) {
+			continue
+		}
 		for _, m := range []string{ModeMain, ModeArchive, ModeRefunds, ModeAll} {
 			if d.inMode(m) {
 				counts[m]++
 			}
 		}
-		if d.Manager != "" {
-			managers[d.Manager] = true
-		}
 		if !d.inMode(mode) {
 			continue
 		}
-		if month != "" && !modeIgnoresMonth(mode) && d.Period != month {
-			continue
-		}
-		if search != "" && !strings.Contains(normName(d.Client+" "+d.ContractNo+" "+d.Phone+" "+d.Program+" "+d.Manager), search) {
+		if month != "" && search == "" && !modeIgnoresMonth(mode) && d.Period != month {
 			continue
 		}
 		if manager != "" && d.Manager != manager {
@@ -373,6 +374,7 @@ type dealIn struct {
 	NewStudent   bool    `json:"new_student"`
 	FirstPay     *int64  `json:"first_payment"`
 	PayMethod    string  `json:"payment_method"`
+	full         bool    // правит директор или администратор: в ошибках можно назвать чужую сделку
 }
 
 func clean(p *string, n int) string { return trunc(strings.TrimSpace(*p), n) }
@@ -404,7 +406,7 @@ func applyDeal(tx *sql.Tx, id int64, in *dealIn) string {
 		set("period", v[:7])
 	}
 	if in.ContractNo != nil {
-		v, msg := pickContractNo(tx, id, clean(in.ContractNo, 100), in.AutoNo)
+		v, msg := pickContractNo(tx, id, clean(in.ContractNo, 100), in.AutoNo, in.full)
 		if msg != "" {
 			return msg
 		}
@@ -477,6 +479,7 @@ func hCreateDeal(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	id, _ := res.LastInsertId()
+	in.full = true // POST /api/deals — только директор и администратор
 	if m := applyDeal(tx, id, &in); m != "" {
 		fail(w, 400, m)
 		return
@@ -562,6 +565,7 @@ func hUpdateDeal(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	defer tx.Rollback()
+	in.full = true // PATCH /api/deals/{id} — только директор и администратор
 	if m := applyDeal(tx, d.ID, &in); m != "" {
 		fail(w, 400, m)
 		return

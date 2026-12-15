@@ -1925,7 +1925,7 @@ async function viewSales() {
   const stOpts = [['', 'Любой статус'], ['debt', 'Есть долг'], ['overdue', 'Просрочен график'], ...Object.entries(PAY_NAME)];
   $('#main').innerHTML = head + `<form id="slF" class="row" style="margin-bottom:12px">
       ${arch ? '' : `<input type="month" name="month" value="${esc(F.month)}" style="width:170px" title="Месяц продажи"><label class="row sub" style="gap:4px"><input type="checkbox" name="allm" ${F.month ? '' : 'checked'}> все месяцы</label>`}
-      <input type="text" name="q" value="${esc(F.q)}" placeholder="Клиент, № договора, телефон" style="width:230px">
+      <input type="text" name="q" value="${esc(F.q)}" placeholder="№ договора, клиент, телефон — во всех месяцах" title="Поиск идёт по всем месяцам. Число на вкладке — сколько нашлось там" style="width:300px">
       <select name="status" style="width:170px">${stOpts.map(([k, v]) => `<option value="${k}" ${k === F.status ? 'selected' : ''}>${v}${k && d.by_status[k] ? ` (${d.by_status[k]})` : ''}</option>`).join('')}</select>
       <select name="manager" style="width:170px"><option value="">Все менеджеры</option>${d.managers.map(m => `<option ${m === F.manager ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
       <select name="commission" style="width:170px">${[['', 'Комиссия: все'], ['no', 'Без комиссии'], ['yes', 'С комиссией']].map(([k, v]) => `<option value="${k}" ${k === F.commission ? 'selected' : ''}>${v}</option>`).join('')}</select>
