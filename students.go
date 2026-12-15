@@ -1331,3 +1331,45 @@ func assignOrphans(uid int64, role string, by int64) {
 		addHistory(id, by, "Назначен ответственный: "+userLabel(&uid))
 	}
 }
+
+// assignAllOrphans: студенты без ответственного (например, продажник отправил клиента в «Сбор документов»,
+// когда сотрудника этой должности ещё не было) достаются сотруднику своей должности, как только он появился.
+// По одному, каждый раз тому, у кого меньше студентов. Запускается в фоне каждые 5 минут (backgroundLoop).
+func assignAllOrphans() int {
+	type orphan struct {
+		id    int64
+		stage int
+	}
+	var list []orphan
+	rows, err := db.Query(`SELECT id,stage FROM students WHERE owner_id IS NULL AND archived=0 ORDER BY id`)
+	if err != nil {
+		return 0
+	}
+	for rows.Next() {
+		var o orphan
+		rows.Scan(&o.id, &o.stage)
+		list = append(list, o)
+	}
+	rows.Close()
+	n := 0
+	for _, o := range list {
+		uid := pickOwner(o.stage)
+		if uid == nil {
+			continue
+		}
+		res, err := db.Exec(`UPDATE students SET owner_id=?, updated_at=? WHERE id=? AND owner_id IS NULL`, *uid, nowS(), o.id)
+		if err != nil {
+			continue
+		}
+		if k, _ := res.RowsAffected(); k == 0 {
+			continue
+		}
+		if o.stage == StDocs {
+			db.Exec(`UPDATE students SET collector_id=? WHERE id=? AND collector_id IS NULL`, *uid, o.id)
+		}
+		db.Exec(`INSERT INTO handoffs(student_id,stage,owner_id,at) VALUES(?,?,?,?)`, o.id, o.stage, *uid, nowS())
+		addHistory(o.id, 0, "Назначен ответственный: "+userLabel(uid)+" (появился сотрудник этой должности)")
+		n++
+	}
+	return n
+}

@@ -282,6 +282,7 @@ func createBmUser(it bmUserIn, name string, me *User) (bmCreated, string) {
 		return bmCreated{}, m
 	}
 	db.Exec(`UPDATE users SET must_change=1 WHERE id=?`, id)
+	assignOrphans(id, it.Role, me.ID)
 	if _, err := db.Exec(`UPDATE sp_staff SET user_id=?, updated_at=? WHERE id=? AND user_id IS NULL`, id, nowS(), it.StaffID); err != nil {
 		return bmCreated{}, err.Error()
 	}

@@ -565,6 +565,7 @@ func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, msg)
 		return
 	}
+	assignOrphans(id, *in.Role, u.ID) // студенты этапа без ответственного — новому сотруднику
 	writeJSON(w, map[string]any{"id": id})
 }
 

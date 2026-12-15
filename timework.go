@@ -832,6 +832,7 @@ func backgroundLoop() {
 	for {
 		closeOldAways()
 		checkOverdue()
+		assignAllOrphans() // студенты без ответственного — сотруднику своей должности, когда он появился
 		cleanSessions()
 		maybeBackup()
 		maybeCheckUpdate()
