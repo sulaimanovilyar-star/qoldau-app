@@ -80,3 +80,43 @@ func TestDealSellerAndStaffCleanup(t *testing.T) {
 		}
 	}
 }
+
+// Месяц уже с «снимком» сотрудников (перенос из Бугмашины или закрытие), а продажника выбирают из тех,
+// кого в снимке нет: выбор должен остаться, а продажник — появиться в журнале с бонусом.
+func TestDealSellerNotInMonthSnapshot(t *testing.T) {
+	setClock(t, "2026-12-15 10:00:00")
+	dir, _ := setupTeam(t)
+	addSeller(t, dir, "asel", "Асель Тестова")
+	addSeller(t, dir, "nova", "Новая Продажница")
+	dir.ok("GET", "/api/salespay/staff", nil) // карточки продажников
+	card := func(login string) int64 {
+		var id int64
+		db.QueryRow(`SELECT s.id FROM sp_staff s JOIN users u ON u.id=s.user_id WHERE u.login=?`, login).Scan(&id)
+		return id
+	}
+	aselCard, novaCard := card("asel"), card("nova")
+	// снимок декабря — только с Асель (как после переноса из Бугмашины)
+	var aselJSON string
+	db.QueryRow(`SELECT json_array(json_object('id',id,'name',name,'kind',kind)) FROM sp_staff WHERE id=?`, aselCard).Scan(&aselJSON)
+	if _, err := db.Exec(`INSERT INTO sp_snap(month,staff,depts,source,created_at) VALUES('2026-12',?,'[]','bugmashina',?)`, aselJSON, nowS()); err != nil {
+		t.Fatal(err)
+	}
+	did := num(dir.ok("POST", "/api/deals", map[string]any{"client": "Клиент Снимок", "contract_no": "777", "amount": 1_500_000, "date": "2026-12-08", "program": "Бакалавриат"})["id"])
+	row := func() map[string]any {
+		_, _, list := dir.do("GET", "/api/salespay/journal?month=2026-12", nil)
+		for _, x := range list {
+			if m := x.(map[string]any); num(m["deal_id"]) == did {
+				return m
+			}
+		}
+		t.Fatal("сделки нет в журнале")
+		return nil
+	}
+	if r := row(); r["seller"] != "" {
+		t.Fatalf("до выбора продажник уже есть: %v", r)
+	}
+	dir.ok("POST", "/api/salespay/deal-seller", map[string]any{"deal_id": did, "staff_id": novaCard})
+	if r := row(); r["seller"] != "Новая Продажница" {
+		t.Fatalf("выбранный продажник не держится, если его нет в снимке месяца: %v", r)
+	}
+}

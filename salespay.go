@@ -769,7 +769,9 @@ func (w *spWorld) staffFor(month string) []*SpStaff {
 			}
 		}
 		for _, s := range w.staff {
-			if !have[s.ID] && w.hasMoney(s.ID, month) {
+			// кого нет в снимке: есть деньги за месяц или директор выбрал его продажником сделки этого месяца
+			// (без этого выбор «чья продажа?» не держался — сотрудник выпадал из месяца)
+			if !have[s.ID] && (w.hasMoney(s.ID, month) || w.hasDeals(s.ID, month)) {
 				list = append(list, s)
 			}
 		}
@@ -782,6 +784,16 @@ func (w *spWorld) staffFor(month string) []*SpStaff {
 		out = append(out, s)
 	}
 	return out
+}
+
+// hasDeals: сотрудник — продажник хотя бы одной сделки этого месяца.
+func (w *spWorld) hasDeals(id int64, month string) bool {
+	for _, d := range w.deals {
+		if d.Seller == id && payMonthOfDay(d.Date, w.ov) == month {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *spWorld) hasMoney(id int64, month string) bool {
