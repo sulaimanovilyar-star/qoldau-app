@@ -22,7 +22,7 @@
   // ---------- данные ----------
   const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], blobs: {}, seq: 100 };
   let keySaved = false, importRows = null;
-  const VERSION = '1.16.0-демо';
+  const VERSION = '1.17.0-демо';
   const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study', web_allow: '',
     warn_first_late: '0', warn_first_overdue: '1', warn_first_break: '1', fine_order: 'bonus_salary', salary_by_days: '1', pay_day_to: '7', holidays: '2026-12-16\n2027-01-01\n2027-01-04\n2027-01-07\n2027-03-08\n2027-03-22\n2027-03-23\n2027-03-24\n2027-05-03\n2027-05-07\n2027-05-10\n2027-07-06\n2027-08-30\n2027-10-25\n2027-12-16', pay_track_from: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'))(new Date()) };
   const si = k => +settings[k];
