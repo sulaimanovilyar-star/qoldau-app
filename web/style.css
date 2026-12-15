@@ -44,6 +44,14 @@ h3{font-size:15px;margin:0}
 .gtabs{width:100%;max-width:1600px;margin:0 auto;padding:10px 20px 0}
 .gtabs .tabs{padding:0}.gtabs .tabs .cnt{margin-left:4px}
 .gtabs:not([hidden]) + .main{padding-top:14px}
+/* поиск вверху программы (search.js) */
+.gsearch{position:relative;flex:1;max-width:440px;margin:0 12px}
+.gsearch input{width:100%;box-sizing:border-box}
+.gsres{position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:70vh;overflow:auto;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);z-index:30;padding:4px}
+.gshead{padding:8px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.gsit{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 10px;border-radius:7px;cursor:pointer}
+.gsit:hover,.gsit:focus{background:var(--acc2)}
+.gsit:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 @media (max-width:900px){
   .shell{grid-template-columns:1fr}
   .side{height:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:6px;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:none}
@@ -51,6 +59,7 @@ h3{font-size:15px;margin:0}
   .brand{padding:0 8px}.brand small,.side .sp,.sfoot,.crumb{display:none}
   .top{position:static;justify-content:flex-end}.main{padding:14px 12px 50px}
   .snav .nhead{display:none}.gtabs{padding:8px 12px 0}
+  .gsearch{max-width:none;margin:0}
 }
 
 /* элементы */

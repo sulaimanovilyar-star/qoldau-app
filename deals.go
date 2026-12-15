@@ -191,7 +191,7 @@ func hDeals(w http.ResponseWriter, r *http.Request, u *User) {
 	if month != "" && !validDay(month+"-01") {
 		month = ""
 	}
-	search := normName(q.Get("q"))
+	search := searchFold(q.Get("q")) // казахские буквы как русские, точки как пробелы
 	status, comm, manager, link := q.Get("status"), q.Get("commission"), q.Get("manager"), q.Get("link")
 	today := todayS()
 	names := studentNames()
@@ -204,7 +204,7 @@ func hDeals(w http.ResponseWriter, r *http.Request, u *User) {
 			managers[d.Manager] = true
 		}
 		// поиск (№ договора, клиент, телефон) — по всем месяцам; число на вкладке — сколько нашлось там
-		if search != "" && !strings.Contains(normName(d.Client+" "+d.ContractNo+" "+d.Phone+" "+d.Program+" "+d.Manager), search) {
+		if search != "" && !containsWords(d.Client+" "+dealStudentName(d, names)+" "+d.ContractNo+" "+d.Phone+" "+d.Program+" "+d.Manager, search) {
 			continue
 		}
 		for _, m := range []string{ModeMain, ModeArchive, ModeRefunds, ModeAll} {
