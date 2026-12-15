@@ -306,16 +306,47 @@ func hDealsDue(w http.ResponseWriter, r *http.Request, u *User) {
 		Left     int64  `json:"remaining"`
 		Overdue  int    `json:"overdue_days"`
 		Note     string `json:"note"`
+		Kind     string `json:"kind"`  // plan — платёж по графику; debt — долг, на который графика нет
+		Total    int64  `json:"total"` // сумма договора
+		Paid     int64  `json:"paid"`  // уже заплатил (за вычетом возвратов)
+		Manager  string `json:"manager"`
+		Date     string `json:"date"`     // дата договора
+		LastPay  string `json:"last_pay"` // последняя оплата
+	}
+	mk := func(d *Deal, kind string) row {
+		r := row{DealID: d.ID, Client: d.Client, Contract: d.ContractNo, Program: d.Program, Kind: kind, Total: d.Amount, Paid: d.Paid(), Manager: d.Manager, Date: d.Date}
+		if d.StudentID != nil {
+			r.Student = names[*d.StudentID].name
+		}
+		for _, p := range d.Payments {
+			r.LastPay = max(r.LastPay, p.Date)
+		}
+		return r
 	}
 	out := []row{}
 	for _, x := range upcoming(all, today) {
-		st := ""
-		if x.Deal.StudentID != nil {
-			st = names[*x.Deal.StudentID].name
-		}
-		out = append(out, row{x.Deal.ID, x.Deal.Client, x.Deal.ContractNo, x.Deal.Program, st, x.Item.Due, x.Item.Amount, x.Item.Remaining, x.Item.OverdueDays, x.Item.Note})
+		r := mk(x.Deal, "plan")
+		r.Due, r.Amount, r.Left, r.Overdue, r.Note = x.Item.Due, x.Item.Amount, x.Item.Remaining, x.Item.OverdueDays, x.Item.Note
+		out = append(out, r)
 	}
-	writeJSON(w, out)
+	// все, кто заплатил не полностью: долг, который графиком не покрыт (графика нет или он меньше долга)
+	debts := []row{}
+	for _, d := range all {
+		if d.Archived() || d.Left() <= 0 {
+			continue
+		}
+		left := d.Left()
+		for _, it := range d.planStatus(today) {
+			left -= it.Remaining
+		}
+		if left > 0 {
+			r := mk(d, "debt")
+			r.Amount, r.Left = left, left
+			debts = append(debts, r)
+		}
+	}
+	sort.SliceStable(debts, func(i, j int) bool { return debts[i].Date < debts[j].Date }) // самые старые долги сверху
+	writeJSON(w, append(out, debts...))
 }
 
 func hDealsControl(w http.ResponseWriter, r *http.Request, u *User) {

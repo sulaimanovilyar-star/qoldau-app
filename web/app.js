@@ -2580,16 +2580,26 @@ async function viewSales() {
 }
 
 async function salesDue(head, bindHead) {
-  const rows = await api('GET', '/api/deals/due');
-  const late = rows.filter(r => r.overdue_days > 0);
+  const all = await api('GET', '/api/deals/due');
+  const rows = all.filter(r => r.kind !== 'debt'), debts = all.filter(r => r.kind === 'debt'); // по графику / не доплатили без графика
+  const late = rows.filter(r => r.overdue_days > 0), sum = l => l.reduce((a, r) => a + r.remaining, 0);
   setBadge('sales', late.length);
-  $('#main').innerHTML = head + `<p class="sub">Кто и когда должен заплатить по графику оплат. Когда клиент платит, программа сама закрывает самый ранний платёж.</p>
-    <div class="tiles"><div class="tile ${late.length ? 'bad' : 'ok'}"><span class="sub">Не заплатили вовремя</span><b>${late.length}</b><span class="sub">${money(late.reduce((a, r) => a + r.remaining, 0))}</span></div>
-      <div class="tile"><span class="sub">Ждём оплат всего</span><b>${rows.length}</b><span class="sub">${money(rows.reduce((a, r) => a + r.remaining, 0))}</span></div></div>
+  const who = r => `<td><b>${esc(r.client || r.student || '—')}</b>${r.contract_no ? ` <span class="sub">№${esc(r.contract_no)}</span>` : ''}${r.student && !sameName(r.student, r.client) ? `<br><span class="sub">${esc(r.student)}</span>` : ''}</td>`;
+  $('#main').innerHTML = head + `<p class="sub">Все, кто ещё не заплатил полностью. Когда клиент платит, программа сама закрывает самый ранний платёж по графику.</p>
+    <div class="tiles"><div class="tile ${late.length ? 'bad' : 'ok'}"><span class="sub">Не заплатили вовремя</span><b>${late.length}</b><span class="sub">${money(sum(late))}</span></div>
+      <div class="tile"><span class="sub">Ждём по графику</span><b>${rows.length}</b><span class="sub">${money(sum(rows))}</span></div>
+      <div class="tile ${debts.length ? 'warn' : ''}"><span class="sub">Долг без графика</span><b>${debts.length}</b><span class="sub">${money(sum(debts))}</span></div>
+      <div class="tile"><span class="sub">Должны всего</span><b>${money(sum(all))}</b><span class="sub"><span>клиентов:</span> ${new Set(all.map(r => r.deal_id)).size}</span></div></div>
+    <h3>По графику оплат</h3>
     <div class="tablewrap"><table><tr><th>Когда заплатить</th><th>Студент</th><th>Программа</th><th class="n">Сколько по графику</th><th class="n">Ещё не заплатил</th><th>Заметка</th></tr>
     ${rows.map(r => `<tr data-deal="${r.deal_id}" class="${r.overdue_days ? 'badrow' : ''}" style="cursor:pointer"><td>${fd(r.due)}${r.overdue_days ? `<br><span class="tag bad">просрочка ${days(r.overdue_days)}</span>` : ''}</td>
-      <td><b>${esc(r.client || r.student || '—')}</b>${r.contract_no ? ` <span class="sub">№${esc(r.contract_no)}</span>` : ''}${r.student && !sameName(r.student, r.client) ? `<br><span class="sub">${esc(r.student)}</span>` : ''}</td><td>${esc(r.program || '—')}</td>
-      <td class="n">${money(r.amount)}</td><td class="n">${money(r.remaining)}</td><td>${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Нет ожидаемых оплат. График добавляется в окне сделки.</td></tr>'}</table></div>`;
+      ${who(r)}<td>${esc(r.program || '—')}</td>
+      <td class="n">${money(r.amount)}</td><td class="n">${money(r.remaining)}</td><td>${esc(r.note || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Нет ожидаемых оплат. График добавляется в окне сделки.</td></tr>'}</table></div>
+    <h3>Не заплатили полностью, графика нет</h3><p class="sub">Открой сделку и добавь график — программа сама напомнит, когда клиент должен платить.</p>
+    <div class="tablewrap"><table><tr><th>Дата договора</th><th>Студент</th><th>Программа</th><th>Продажник</th><th class="n">Сумма договора</th><th class="n">Заплатил</th><th class="n">Ещё должен</th><th>Последняя оплата</th></tr>
+    ${debts.map(r => { const planned = r.total - r.paid - r.remaining; return `<tr data-deal="${r.deal_id}" style="cursor:pointer"><td>${r.date ? fd(r.date) : '—'}</td>
+      ${who(r)}<td>${esc(r.program || '—')}</td><td>${esc(r.manager || '—')}</td><td class="n">${money(r.total)}</td><td class="n">${money(r.paid)}</td>
+      <td class="n"><b>${money(r.remaining)}</b>${planned > 0 ? `<br><span class="sub"><span>ещё по графику:</span> ${money(planned)}</span>` : ''}</td><td>${r.last_pay ? fd(r.last_pay) : '<span class="sub">не платил</span>'}</td></tr>`; }).join('') || '<tr><td colspan="8" class="sub">Таких нет: у всех, кто должен, есть график.</td></tr>'}</table></div>`;
   bindHead();
   $$('[data-deal]').forEach(r => r.onclick = () => dealDialog(+r.dataset.deal, viewSales));
 }
