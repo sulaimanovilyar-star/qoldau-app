@@ -183,6 +183,7 @@ func run(stop <-chan struct{}) {
 
 	go backgroundLoop()
 	go minuteLoop()
+	go crmLeadsStart()                // заявки из соцсетей → сделки CRM (crmleads.go)
 	go serveDiscovery(stop, cfg.Port) // приложения сотрудников находят сервер сами (discover.go)
 
 	srv := &http.Server{
@@ -294,7 +295,11 @@ func securityHeaders(h http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(self), camera=(), payment=(), usb=()")
 		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
-		if !strings.HasPrefix(r.URL.Path, "/api/docs/") {
+		if strings.HasPrefix(r.URL.Path, "/crm/") {
+			// CRM открывается внутри окна Qoldau (раздел «CRM»): рамка — только со своего сервера
+			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
+		} else if !strings.HasPrefix(r.URL.Path, "/api/docs/") {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-src 'self'; object-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		}
 		h.ServeHTTP(w, r)
@@ -323,6 +328,7 @@ func routes() http.Handler {
 	// все сотрудники
 	a := func(p string, f func(http.ResponseWriter, *http.Request, *User)) { mux.Handle(p, auth(f, false)) }
 	d := func(p string, f func(http.ResponseWriter, *http.Request, *User)) { mux.Handle(p, auth(f, true)) }
+	crmRoutes(a) // CRM отдела продаж (crm.go, web/crm/)
 
 	a("GET /api/meta", hMeta)
 	a("POST /api/password", hChangePassword)

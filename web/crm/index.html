@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qoldau CRM</title>
+<meta name="claude:search" content="Qoldau CRM — CRM-система для отдела продаж: рабочий стол с планом продаж, несколько настраиваемых воронок сделок в виде канбан-доски с автозадачами на этапах, карточки сделок с товарами, историей и шаблонами сообщений для WhatsApp, контакты с импортом, компании, задачи со списком и недельным календарём, каталог товаров со скидками и НДС, коммерческие предложения, быстрые заявки, повторяющиеся задачи, дни рождения клиентов, фильтры и сортировка, резервная копия, дополнительные поля, прогноз продаж и аналитика. Оформление как у программы Qoldau: светлая и тёмная темы, «Защита глаз», вкладки разделов.">
+<style>
+/* Оформление — как у окна программы Qoldau (web/style.css): те же цвета и темы («Как в Windows», «День», «Ночь»,
+   «Защита глаз»), шрифт, кнопки, поля, вкладки, белые листы с тенью. Тему CRM берёт у окна Qoldau (labels.js).
+   Строки с цветами ниже — копия из web/style.css; что они совпадают, проверяет тест TestCRMStyleTokens. */
+:root{color-scheme:light dark;--fld:light-dark(#aab2bd,#5b6470);--bg:light-dark(#f3f4f6,#15171b);--win:light-dark(#fff,#1d2025);--pan:light-dark(#f1f3f5,#262a30);--inp:light-dark(#fff,#23272d);--ink:light-dark(#1d2129,#eceef1);--mut:light-dark(#5f6672,#a1a8b3);--line:light-dark(#e4e7eb,#2f343b);--acc:light-dark(#2563eb,#4d8dff);--acct:light-dark(#1d4fd8,#7eabff);--acch:light-dark(#1d4fd8,#6a9eff);--acc2:light-dark(#eaf1fe,#1f2a3d);--ok:light-dark(#15803d,#34c77b);--okb:light-dark(#e8f6ee,#17291f);--warn:light-dark(#b45309,#f0a83a);--warnb:light-dark(#fdf3e3,#2d2416);--bad:light-dark(#c62828,#f26464);--badb:light-dark(#fdecec,#2f1b1c);--okt:light-dark(#fff,#0c1a12);--r:12px;--sh:light-dark(0 1px 2px rgba(16,24,40,.05),0 0 0 1px #2c3138);--sh2:light-dark(0 4px 14px rgba(16,24,40,.10),0 0 0 1px #3a4049)}
+:root{--sh:0 1px 2px rgba(16,24,40,.05),0 1px 4px rgba(16,24,40,.06);--sh2:0 6px 18px rgba(16,24,40,.10)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=day]):not([data-theme=eye]){--sh:0 0 0 1px #2c3138;--sh2:0 0 0 1px #3d434c,0 6px 18px rgba(0,0,0,.35)}}
+:root[data-theme=night]{--sh:0 0 0 1px #2c3138;--sh2:0 0 0 1px #3d434c,0 6px 18px rgba(0,0,0,.35)}
+:root[data-theme=day]{color-scheme:light}
+:root[data-theme=night]{color-scheme:dark}
+:root[data-theme=eye]{color-scheme:light;--fld:#a99567;--bg:#efe6d2;--win:#f9f2e2;--pan:#f1e7d1;--inp:#fdf8ec;--ink:#1c150d;--mut:#463a2c;--line:#d2c09c;--acc:#8a4a0c;--acct:#7c4108;--acch:#6f3a07;--acc2:#f0dcb8;--ok:#36601a;--okb:#e2ebcb;--warn:#774a03;--warnb:#f4e0b6;--bad:#922b18;--badb:#f4dacd}
+:root[data-theme=day],:root[data-theme=eye]{--wsub:600;--wlab:600}
+@media (prefers-color-scheme:light){:root:not([data-theme]){--wsub:600;--wlab:600}}
+/* прежние имена цветов CRM (ими пользуется crm.js) → цвета Qoldau */
+:root{--pn:var(--win);--pn2:var(--pan);--ln:var(--line);--mu:var(--mut);--sky:var(--acc);--pk:var(--bad);--wa:var(--warn)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(12px,1.8vw,22px);padding-left:max(2vw,14px,env(safe-area-inset-left,0px));padding-right:max(2vw,14px,env(safe-area-inset-right,0px))}
+.emb .band{padding:10px 6px} /* внутри окна Qoldau поля вокруг уже есть */
+.emb header.band{padding-top:4px}
+.emb #lng{display:none} /* язык CRM внутри Qoldau — из выбора Qoldau (crm.js) */
+.wrap{max-width:1600px;margin:0 auto}
+h1{font-size:22px;font-weight:700;line-height:1.25;margin:0}
+h2{font-size:17px;font-weight:600;margin:0}
+h3{font-size:15px;font-weight:600;margin:0}
+a{color:var(--acct)}
+button,input,select,textarea{font:inherit;color:inherit}
+button,a.btn,label.btn{min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--win);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:var(--ink);font-size:15px;font-weight:400}
+button:hover,a.btn:hover,label.btn:hover{background:var(--pan)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.pri:hover{background:var(--acch);border-color:var(--acch)}
+a.btn.wa{background:#25d366;border-color:#25d366;color:#06301a;font-weight:600}
+a.btn.wa:hover{background:#2fdc6f}
+button.ghost{background:transparent}
+button.ghost:hover{background:var(--pan)}
+button.ic{min-height:30px;min-width:30px;padding:0 7px}
+button.on,button.on:hover{background:var(--acc2);border-color:var(--acc);color:var(--acct);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;min-height:36px;padding:7px 10px;border-radius:9px;border:1px solid var(--fld);background:var(--inp);color:var(--ink);font-size:15px;font-weight:400}
+input:hover,select:hover,textarea:hover{border-color:var(--acc)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
+input[type=color]{padding:2px;width:52px}
+input[type=checkbox],input[type=radio]{width:18px;min-height:18px;height:18px;accent-color:var(--acc);margin:0;flex:none}
+textarea{min-height:70px;resize:vertical}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut);font-weight:var(--wlab,400)}
+label:has(>input:is([type=checkbox],[type=radio])),.chk{font-weight:400} /* жирные только подписи над полями, как в Qoldau */
+th .nm{font-size:inherit;font-weight:inherit!important;color:inherit} /* заголовки с сортировкой — как остальные */
+@media (pointer:coarse){button,a.btn,label.btn,input,select{min-height:44px}button.ic{min-height:40px;min-width:40px}input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:22px}}
+.m{font-size:13px;color:var(--mut)}
+.late{color:var(--bad)}
+.warn{color:var(--warn)}
+.scroll{overflow-x:auto}
+.g{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+#st{font-size:13px;color:var(--mut);margin:2px 0 0}
+nav{display:flex;margin-top:14px;border-bottom:1px solid var(--line)}
+nav a{flex:none;color:var(--mut);text-decoration:none;padding:10px 14px;border-bottom:2px solid transparent;min-height:42px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+nav a:hover{color:var(--ink)}
+nav a.on{color:var(--ink);border-color:var(--acc);font-weight:600}
+nav a:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+nav i{font-style:normal;min-width:20px;line-height:18px;padding:0 6px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:600;text-align:center}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tools input{flex:1 1 260px}
+.tools select{flex:0 0 auto;width:auto}
+.bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.bar2 select{width:auto}
+main{min-height:60vh}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}
+.figs div{background:var(--win);border-radius:14px;box-shadow:var(--sh);padding:12px 16px}
+.figs b{display:block;font-size:clamp(22px,2.4vw,28px);font-weight:700;letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums}
+.figs span{font-size:13px;color:var(--mut);font-weight:var(--wlab,400)}
+.figs .hot b{color:var(--bad)}
+#board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(250px,1fr);gap:12px;padding-bottom:8px}
+.col{background:var(--pan);border-top:4px solid var(--c,var(--acc));border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;min-height:min(62vh,560px)}
+.col.over{background:var(--acc2);outline:2px dashed var(--acc);outline-offset:-2px}
+.col header{display:flex;justify-content:space-between;gap:6px;align-items:start}
+.col header div{display:grid}
+.col header b{font-size:14.5px}
+.col header span{font-size:12px;color:var(--mut)}
+.cards{display:grid;gap:8px;align-content:start;flex:1}
+.card{background:var(--win);border-radius:10px;box-shadow:var(--sh);padding:10px 12px;cursor:grab}
+.card:hover{box-shadow:var(--sh2)}
+.card h4{font-size:14.5px;font-weight:600;margin:0 0 2px;cursor:pointer}
+.card h4:hover{color:var(--acct)}
+.card .a{font-size:16px;margin-top:2px;font-variant-numeric:tabular-nums}
+.card .r{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tag{font-size:12px;padding:1px 8px;border-radius:10px;background:var(--acc2);color:var(--acct);white-space:nowrap}
+.none{color:var(--mut);font-size:13px;margin:4px 2px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:6px}
+table{width:100%;border-collapse:collapse}
+#main>.scroll:has(>table){background:var(--win);border-radius:var(--r);box-shadow:var(--sh)} /* списки — на белом листе, как таблицы Qoldau */
+#main>.scroll>table tbody tr:last-child>td{border-bottom:0}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:12.5px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.nm{background:none;border:0;padding:0;min-height:0;font-weight:600;text-align:left;white-space:normal;display:inline;color:var(--ink)}
+button.nm:hover{color:var(--acct);background:none}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--pan);color:var(--mut);white-space:nowrap}
+.chip.lead{background:var(--acc2);color:var(--acct)}
+.chip.client{background:var(--okb);color:var(--ok)}
+.chip.archive{background:var(--pan);color:var(--mut)}
+.rt{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--acc2);border:1px solid var(--acc);border-radius:12px;padding:10px;margin-bottom:12px}
+.bulk select,.bulk input{width:auto}
+.tl{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:6px}
+.tl li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:6px;background:var(--win);border-radius:10px;box-shadow:var(--sh);padding:4px 8px 4px 0}
+.tl input{margin:auto}
+.tl .t{cursor:pointer}
+.tl .dn .t>div:first-child{text-decoration:line-through;color:var(--mut)}
+.ty{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-right:6px;color:var(--acct)}
+.gh{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0 0 8px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px}
+.day{background:var(--pan);border:2px solid transparent;border-radius:12px;padding:8px;min-height:220px;display:grid;align-content:start;gap:6px}
+.month{display:grid;grid-template-columns:repeat(7,minmax(110px,1fr));gap:6px}
+.mh{font-size:13px;color:var(--mut);padding:0 6px}
+.mday{background:var(--pan);border:2px solid transparent;border-radius:10px;padding:6px;min-height:118px;display:grid;align-content:start;gap:4px}
+.mday.out{opacity:.5}.mday.today,.day.today{border-color:var(--acc)}
+.mday.over,.day.over{border-color:var(--acc);background:var(--acc2)}
+.mday .wt{font-size:12.5px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wt{background:var(--win);border-radius:8px;box-shadow:var(--sh);padding:6px 8px;font-size:13.5px;cursor:pointer;overflow-wrap:anywhere}
+.wt.hi{border-left:3px solid var(--bad)}
+.wt:hover{box-shadow:var(--sh2)}
+.wt.dn{opacity:.5;text-decoration:line-through}
+.an{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.box{background:var(--win);border-radius:14px;box-shadow:var(--sh);padding:16px 18px}
+.box h3{margin-bottom:12px}
+.box.note{background:var(--acc2);box-shadow:none}
+.box .tl li{background:var(--pan);box-shadow:none} /* строки внутри листа — серые, без второй тени */
+.hb{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:13.5px}
+.hb .tr{height:20px;border-radius:6px;background:var(--pan);overflow:hidden}
+.hb .tr i{display:block;height:100%;background:var(--c,var(--acc));border-radius:6px}
+.srow{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto auto;gap:8px;align-items:center;margin-bottom:6px}
+.srow2{display:grid;grid-template-columns:minmax(0,1fr) auto 70px 70px;gap:8px;align-items:center;margin:0 0 14px 60px}
+.srow2 select{width:auto}
+.frow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.frow select{width:auto}
+.trow{display:grid;gap:6px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+@media(max-width:560px){.srow2{margin-left:0;grid-template-columns:minmax(0,1fr) auto}.srow2 input[type=number]{grid-column:1/-1}.frow{grid-template-columns:minmax(0,1fr) auto}}
+.empty{border:1px dashed var(--fld);border-radius:14px;padding:24px;text-align:center;display:grid;gap:12px;justify-items:center;margin-bottom:16px}
+.empty p{margin:0;color:var(--mut);max-width:56ch}
+dialog{background:var(--win);color:var(--ink);border:0;padding:0;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(10,14,22,.5)}
+#dr{margin:0 0 0 auto;height:100%;max-height:100%;width:min(1000px,100vw);border-left:1px solid var(--line)}
+#dr .in{padding:18px max(18px,env(safe-area-inset-right,0px)) 28px 18px;display:grid;gap:16px}
+#dr .hd{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#dr .hd h2{font-size:22px;overflow-wrap:anywhere}
+.chat{display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr);gap:12px;height:min(72vh,760px)}
+.wal{overflow-y:auto;background:var(--win);border-radius:14px;box-shadow:var(--sh);padding:4px}
+.wci{all:unset;box-sizing:border-box;display:grid;gap:2px;width:100%;padding:10px 12px;border-radius:10px;cursor:pointer}
+.wci:hover,.wci.on{background:var(--pan)}.wci:focus-visible{outline:2px solid var(--acc)}
+.wci .m{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wci .wt2{font-size:12.5px}
+.wn{display:flex;justify-content:space-between;gap:8px;font-weight:600}.wn i{font-style:normal;background:var(--bad);color:#fff;border-radius:99px;padding:0 7px;font-size:11px;font-weight:600}
+.wam{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--win);border-radius:14px;box-shadow:var(--sh);overflow:hidden;min-height:0}
+.wah{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.wml{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.wmsg{max-width:min(80%,560px);padding:8px 12px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.wmsg.in{background:var(--pan);align-self:flex-start}.wmsg.out{background:var(--okb);align-self:flex-end}
+.wmsg .m{font-size:12px;margin-top:2px}
+.wac{display:grid;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}.wac textarea{min-height:70px}
+@media(max-width:700px){.chat{grid-template-columns:minmax(0,1fr);height:auto}.wal{max-height:40vh}.wam{min-height:70vh}}
+/* цвет этапа или сегмента задаёт пользователь: подложка и текст смешиваются с цветами темы, чтобы читалось и днём, и ночью */
+.seg{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:color-mix(in srgb,var(--c) 20%,var(--win));color:color-mix(in srgb,var(--c) 35%,var(--ink));white-space:nowrap}
+.st{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;white-space:nowrap;background:var(--pan);color:var(--mut)}
+.st.ok{background:var(--okb);color:var(--ok)}.st.warn{background:var(--warnb);color:var(--warn)}.st.bad{background:var(--badb);color:var(--bad)}.st.acc{background:var(--acc2);color:var(--acct)}
+.ev.boss{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,transparent)}.box.boss{border-left:4px solid var(--warn)}.bossb{font-size:12px;color:var(--warn);font-weight:400}
+.dtp{display:grid;gap:6px;margin-bottom:12px}.mm td{vertical-align:top}.hm{background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 18%,transparent) var(--p),transparent var(--p));border-radius:4px;padding:1px 4px}.up{color:var(--ok)}.dn2{color:var(--bad)}.box.wide{grid-column:1/-1}
+.mtabs{display:none}
+@media(max-width:780px){#dr{width:100vw;max-width:100vw;border-left:0}#dr .in{padding:0 12px 24px;gap:10px}#dr .hd{position:sticky;top:0;z-index:3;background:var(--win);padding:12px 0 6px}#dr .hd h2{font-size:20px}.mtabs{display:flex;gap:6px;position:sticky;top:52px;z-index:3;background:var(--win);padding-bottom:8px}.mtabs button{flex:1;min-height:44px;white-space:normal;line-height:1.2}#dr .cpill{max-width:100%}#dr .cpill>button:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dr .comp .g>select{min-width:0;flex:1 1 160px}.mtabs .on{border-color:var(--acc);color:var(--acct)}#dr[data-m=s] #frm,#dr[data-m=f] #dside{display:none}#dr input,#dr select,#dr textarea{font-size:16px}#dr button{min-height:44px}#dr .fa{position:sticky;bottom:0;background:var(--win);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));margin:0;border-top:1px solid var(--line);z-index:2}#dr .fa .pri{flex:1}}
+.dupg{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}.chk{display:flex;gap:8px;align-items:baseline;cursor:pointer}.chk input{width:auto;margin:0}
+.cpill{display:inline-flex;align-items:center;gap:2px}.ckl{list-style:none;margin:6px 0 8px;padding:0;display:grid;gap:4px}.ckl li{display:flex;justify-content:space-between;align-items:center;gap:8px}.ckl .dn{text-decoration:line-through;opacity:.6}
+.abc{display:inline-block;min-width:22px;text-align:center;border-radius:6px;font-weight:600;font-size:12px;padding:1px 4px}.abc.A{background:var(--okb);color:var(--ok)}.abc.B{background:var(--warnb);color:var(--warn)}.abc.C{background:var(--pan);color:var(--mut)}
+.files{display:grid;gap:6px}.fil{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;background:var(--pan);border-radius:10px}
+.fil img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}.fil .fn{color:var(--acct);overflow-wrap:anywhere}.fil:not(:has(img)){grid-template-columns:minmax(0,1fr) auto auto}
+label.btn.up{cursor:pointer;width:fit-content}
+.tmr{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rform{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+[data-role=manager] :is([data-act=csv],[data-act=csv-deals],[data-act=b-del]){display:none}
+#doc{width:min(860px,calc(100vw - 24px));border-radius:14px}
+#docv{background:#fff;color:#111;padding:clamp(14px,3vw,32px);border-radius:8px;box-shadow:0 0 0 1px var(--line);font:14px/1.45 Arial,sans-serif;overflow-x:auto}
+#imp,#ql,#imp2{border-radius:14px}
+#imp,#ql{width:min(640px,calc(100vw - 24px))}
+#imp2 .in{width:min(760px,calc(100vw - 24px))}
+#doc .in,#imp .in,#ql .in,#imp2 .in{padding:20px;display:grid;gap:12px}
+#imp textarea{min-height:180px;font-size:14px}
+.dg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:780px){.dg{grid-template-columns:minmax(0,1fr)}}
+#ff{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#ff .w{grid-column:1/-1}
+@media(max-width:480px){#ff{grid-template-columns:minmax(0,1fr)}}
+.fa{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.fa span{flex:1}
+#fdel{color:var(--bad)}
+.links{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.feed{display:grid;gap:8px;margin-top:12px}
+.ev{border-left:3px solid var(--line);padding:4px 0 4px 12px}
+.ev.note{border-color:var(--acc)}
+.ev.call{border-color:var(--ok)}
+.ev.msg{border-color:#25d366}
+.ev.msg.out{border-color:var(--acc);margin-left:24px}
+.cchat{display:flex;flex-direction:column;gap:6px;margin:8px 0 16px;max-height:340px;overflow:auto;padding:4px}
+.bub{max-width:82%;align-self:flex-start;background:var(--pan);border-radius:12px 12px 12px 4px;padding:6px 10px}
+.bub.out{align-self:flex-end;border-radius:12px 12px 4px 12px;background:var(--acc2)}
+.bub .x{white-space:pre-wrap;overflow-wrap:anywhere}.bub .m{font-size:12px}
+.sale{background:var(--pan);border-radius:12px;padding:8px 12px;margin:6px 0}
+.sale details{margin-top:4px}.sale summary{cursor:pointer}.sale td{padding:5px 8px}
+.ev .x{white-space:pre-wrap;overflow-wrap:anywhere}
+.comp{display:grid;gap:8px;background:var(--pan);border-radius:12px;padding:10px;margin-bottom:16px}
+.comp select{width:auto}
+.sec{margin-bottom:6px}
+/* подсказка внизу — как у программы Qoldau: тёмная плашка в обеих темах */
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2330;color:#fff;border-radius:10px;padding:8px 8px 8px 18px;display:none;align-items:center;gap:12px;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:90;max-width:90vw;min-height:40px}
+#toast.on{display:flex}
+#toast:has(#tu[hidden]){padding-right:18px}
+#toast button{background:transparent;color:#7eabff;border:0;min-height:30px;font-weight:600}
+#toast button:hover{background:rgba(255,255,255,.1)}
+.foot{color:var(--mut);font-size:13px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut);font-size:12px}.stack td:empty{display:none}.rt{text-align:start}#main>.scroll:has(>table){padding:0 12px}}
+@media(prefers-reduced-motion:no-preference){.card,.col,button,.wt,.tl li{transition:border-color .15s,background .15s,box-shadow .15s}}
+</style>
+<script src="labels.js"></script>
+</head>
+<body>
+
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div><h1>Qoldau CRM</h1><p id="st">Загрузка…</p></div>
+    <div class="g">
+      <button class="pri" data-act="ql">+ Заявка</button>
+      <button data-act="new" data-col="deals">+ Сделка</button>
+      <button data-act="new" data-col="clients">+ Контакт</button>
+      <button data-act="new" data-col="tasks">+ Задача</button>
+    </div>
+  </div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Поиск по сделкам, контактам, компаниям, задачам и товарам" aria-label="Поиск">
+    <select id="mf" aria-label="Ответственный"></select>
+    <button type="button" class="ghost" id="lng" aria-label="Тіл / Язык">Қаз</button>
+  </div>
+  <nav class="scroll" id="nav"></nav>
+</div></header>
+
+<main class="band"><div class="wrap" id="main"></div></main>
+
+<footer class="band"><div class="wrap foot" id="ft">Данные хранятся в базе этой страницы и видны всем, с кем вы ею поделитесь.</div><div class="wrap foot">Горячие клавиши: / — поиск, N — новая сделка, Z — быстрая заявка, Esc — закрыть карточку.</div></footer>
+
+<dialog id="dr"><div class="in">
+  <div class="hd"><h2 id="dt"></h2><button class="ghost" id="dclose" type="button">Закрыть</button></div>
+  <div class="mtabs" role="tablist"><button type="button" data-act="mtab" data-v="f">Данные</button><button type="button" data-act="mtab" data-v="s">Работа: задачи, история</button></div>
+  <div class="dg">
+    <form id="frm"><div id="ff"></div><div class="links" id="dl"></div>
+      <div class="fa"><button type="button" id="fdel" class="ghost">Удалить</button><span></span><button class="pri">Сохранить</button></div>
+    </form>
+    <section id="dside"></section>
+  </div>
+</div></dialog>
+
+<dialog id="imp2"><div class="in">
+  <h2>Перенос из amoCRM или Bitrix24</h2>
+  <div class="g" style="margin-bottom:10px"><label>Что переносим <select id="i2e"><option value="clients">Контакты</option><option value="deals">Сделки</option></select></label></div>
+  <details class="m" style="margin-bottom:10px"><summary>Как выгрузить файл</summary>
+    <p><b>amoCRM:</b> Сделки или Контакты → «…» справа сверху → Экспорт → CSV. Если выбрали Excel — откройте файл и сохраните как «CSV UTF-8».</p>
+    <p><b>Bitrix24:</b> CRM → Сделки или Контакты → шестерёнка → Экспорт в CSV или в Excel. Подходят оба файла.</p>
+    <p>Сначала перенесите контакты, потом сделки: сделки сами найдут контакт по телефону, email или имени. Этапы сопоставляются по названию — заранее назовите этапы воронки так же, как в старой CRM. Повторный перенос того же файла не создаёт копий, если в нём есть столбец ID.</p>
+  </details>
+  <label class="btn up">Выбрать файл CSV или XLS<input type="file" id="i2f" accept=".csv,.txt,.xls,.html,text/csv" hidden></label>
+  <p class="m">или вставьте таблицу вместе со строкой заголовков:</p>
+  <textarea id="i2t" aria-label="Таблица для переноса" placeholder="Название сделки;Бюджет;Этап сделки;Ответственный;Основной контакт;Рабочий телефон"></textarea>
+  <div id="i2m"></div>
+  <div class="fa"><span></span><button type="button" class="ghost" id="i2c">Отмена</button><button type="button" class="pri" id="i2go" disabled>Перенести</button></div>
+</div></dialog>
+<dialog id="imp"><div class="in">
+  <h2>Импорт контактов</h2>
+  <p class="m">Вставьте строки из Excel или Google Таблиц. Порядок столбцов: имя, телефон, email, компания, должность. Разделитель — табуляция, точка с запятой или запятая. Строка заголовков пропускается, дубли по телефону и email не добавляются.</p>
+  <textarea id="impt" aria-label="Данные для импорта" placeholder="Айбек Нурланов;+7 701 555-12-34;aibek@example.kz;ТОО «Дала»;Директор"></textarea>
+  <p class="m" id="impp">Строк: 0</p>
+  <div class="fa"><span></span><button type="button" class="ghost" id="impc">Отмена</button><button type="button" class="pri" id="impgo">Импортировать</button></div>
+</div></dialog>
+
+<dialog id="doc"><div class="in">
+  <div class="hd" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="doct"></h2><button type="button" class="ghost" id="docc">Закрыть</button></div>
+  <div class="g"><button type="button" class="pri" data-act="doc-pdf" hidden>Скачать PDF</button><button type="button" class="ghost" data-act="doc-htmlf" hidden>Скачать HTML</button><button type="button" data-act="doc-html">Копировать для Word / Google Документов</button><button type="button" data-act="doc-txt">Копировать текст</button></div>
+  <p class="m" style="margin:0" id="dochint">Вставьте документ в Word или Google Документы, там его можно распечатать или сохранить в PDF.</p>
+  <div id="docv"></div>
+</div></dialog>
+
+<dialog id="ql"><form class="in" id="qlf">
+  <h2>Быстрая заявка</h2>
+  <p class="m">Создаст контакт (или найдёт его по телефону) и сделку на первом этапе выбранной воронки, с автозадачей этапа.</p>
+  <label>Имя клиента<input id="qn" required></label>
+  <label>Телефон<input id="qp" type="tel"></label>
+  <label>Что нужно клиенту<input id="qt" placeholder="Например: 3 кассовых терминала"></label>
+  <label>Бюджет<input id="qa" type="number" min="0"></label>
+  <label>Источник<select id="qs"></select></label>
+  <div class="fa"><span></span><button type="button" class="ghost" id="qlc">Отмена</button><button class="pri">Создать</button></div>
+</form></dialog>
+
+<div id="toast" role="status"><span id="tm"></span><button id="tu" type="button">Отменить</button></div>
+
+<script src="host.js"></script>
+<script src="crm.js"></script>
+</body>
+</html>

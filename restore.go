@@ -62,6 +62,10 @@ func cmdRestore() {
 	}
 	// возвращаем файлы документов, которых нет на месте
 	restored, _ := mirrorFiles(filepath.Join(bdir, "files"), filesDir)
+	if _, err := os.Stat(filepath.Join(bdir, "crm_files")); err == nil {
+		n, _ := mirrorFiles(filepath.Join(bdir, "crm_files"), crmFilesDir())
+		restored += n
+	}
 	fmt.Printf("\nГотово. База восстановлена из копии %s, возвращено файлов: %d.\n", backupStamp(names[k-1]), restored)
 	fmt.Println("Прежняя база сохранена в", aside)
 }

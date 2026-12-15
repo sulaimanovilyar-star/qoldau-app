@@ -96,6 +96,28 @@ func main() {
 			app += "\n" + read(filepath.Join("web", m[1]))
 		}
 	}
+	// CRM (web/crm/): страница со своими скриптами встраивается в файл целиком, вместо host.js — demo/crm-demo-host.js
+	if _, err := os.Stat(filepath.Join("web", "crm", "index.html")); err == nil {
+		crm := read(filepath.Join("web", "crm", "index.html"))
+		for tag, file := range map[string]string{
+			`<script src="labels.js"></script>`: filepath.Join("web", "crm", "labels.js"),
+			`<script src="host.js"></script>`:   filepath.Join("demo", "crm-demo-host.js"),
+			`<script src="crm.js"></script>`:    filepath.Join("web", "crm", "crm.js"),
+		} {
+			if !strings.Contains(crm, tag) {
+				fmt.Fprintln(os.Stderr, "В web/crm/index.html не найден "+tag+": сборщик демо нужно поправить")
+				os.Exit(1)
+			}
+			js := read(file)
+			if strings.Contains(strings.ToLower(js), "</script") {
+				fmt.Fprintln(os.Stderr, file+": содержит </script>, страница CRM сломается")
+				os.Exit(1)
+			}
+			crm = strings.Replace(crm, tag, "<script>"+js+"</script>", 1)
+		}
+		b, _ := json.Marshal(crm) // json.Marshal кодирует < и > (как u003c, u003e), поэтому закрывающего тега script в файле не будет
+		app += "\nwindow.__demoCrmDoc = " + string(b) + ";\n"
+	}
 	// просмотр документов: в демо нет pdf.js, документы рисуются образцом страницы с водяным знаком
 	if v := "async function viewDoc(id) {"; strings.Contains(app, v) {
 		app = strings.Replace(app, v, v+"\n  if (window.__demoViewDoc) return window.__demoViewDoc(id);", 1)

@@ -220,6 +220,14 @@ func backupTo(dir, from string) (string, int, error) {
 	if err != nil {
 		return "", 0, fmt.Errorf("копия файлов: %v", err)
 	}
+	// файлы из карточек CRM (на диске зашифрованы так же, как документы)
+	if _, err := os.Stat(crmFilesDir()); err == nil {
+		n, err := mirrorFiles(crmFilesDir(), filepath.Join(dir, "crm_files"))
+		if err != nil {
+			return "", 0, fmt.Errorf("копия файлов CRM: %v", err)
+		}
+		copied += n
+	}
 	pruneBackups(dbDir, settingInt("backup_keep"))
 	return target, copied, nil
 }
