@@ -26,10 +26,10 @@ function nsHTML(ns) {
         <select data-nss="${i}" style="width:260px;margin-left:auto"><option value="">— чья продажа? —</option>
           ${sug.length ? `<optgroup label="Похожие">${sug.map(opt).join('')}</optgroup>` : ''}
           <optgroup label="Все продажники">${ns.sellers.map(opt).join('')}</optgroup></select>
-        <button class="btn sm p" data-nsa="${i}">Закрепить</button></div>
+        <button class="btn sm p" data-nsa="${i}">Закрепить (<span data-nsn="${i}">${g.deals.length}</span>)</button></div>
       ${sug.length ? `<p class="sub" style="margin:4px 0 0">Похоже: ${sug.map(s => esc(s.name)).join(', ')}</p>` : ''}
       <details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Показать договоры (${g.deals.length})</summary>
-        <div class="tablewrap" style="margin-top:6px"><table><tr><th></th><th>Дата</th><th>Клиент</th><th>Программа</th><th class="n">Сумма</th><th>Зарплата</th></tr>
+        <div class="tablewrap" style="margin-top:6px"><table><tr><th><input type="checkbox" data-nsall="${i}" checked aria-label="Отметить все договоры" title="Отметить все договоры или снять все"></th><th>Дата</th><th>Клиент</th><th>Программа</th><th class="n">Сумма</th><th>Зарплата</th></tr>
         ${g.deals.map(x => `<tr><td><input type="checkbox" data-nsd="${i}" value="${x.id}" checked aria-label="Закрепить этот договор"></td><td>${fd(x.date) || '—'}</td>
           <td>${full ? `<a href="#" data-nsdeal="${x.id}">${dealName(x)}</a>` : dealName(x)}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td>${(NS_EFFECT[x.effect] || (() => ''))(x.month)}</td></tr>`).join('')}</table></div>
       </details></div>`;
@@ -38,6 +38,14 @@ function nsHTML(ns) {
 
 function nsBind(ns, again) {
   $$('[data-nsdeal]').forEach(a => a.onclick = e => { e.preventDefault(); dealDialog(+a.dataset.nsdeal, again); });
+  // галочка в заголовке: отметить все договоры группы или снять все; на кнопке — сколько отмечено
+  const nsCount = i => {
+    const l = $$(`[data-nsd="${i}"]`), n = l.filter(c => c.checked).length, all = $(`[data-nsall="${i}"]`);
+    if (all) { all.checked = n === l.length; all.indeterminate = n > 0 && n < l.length; }
+    const s = $(`[data-nsn="${i}"]`); if (s) s.textContent = n;
+  };
+  $$('[data-nsall]').forEach(a => a.onchange = () => { $$(`[data-nsd="${a.dataset.nsall}"]`).forEach(c => c.checked = a.checked); nsCount(a.dataset.nsall); });
+  $$('[data-nsd]').forEach(c => c.onchange = () => nsCount(c.dataset.nsd));
   $$('[data-nsa]').forEach(b => b.onclick = run(async () => {
     const i = +b.dataset.nsa, g = ns.groups[i];
     const staff = +($(`[data-nss="${i}"]`).value || 0);

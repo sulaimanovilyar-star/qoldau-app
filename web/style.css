@@ -55,14 +55,42 @@ h3{font-size:15px;margin:0}
 .gsit{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 10px;border-radius:7px;cursor:pointer}
 .gsit:hover,.gsit:focus{background:var(--acc2)}
 .gsit:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+/* телефон и планшет (app.js bindNavDrawer): меню слева — шторка по кнопке ☰; вверху одна строка:
+   ☰, название раздела, поиск, кнопки; у сотрудников ниже — статус, «Отойти», «Закончить» */
+.hamb,.gsbtn,.navbg{display:none}
+.hamb{position:relative}.hamb .cnt{position:absolute;top:-6px;right:-7px}
 @media (max-width:900px){
-  .shell{grid-template-columns:1fr}
-  .side{height:auto;flex-direction:row;align-items:center;overflow-x:auto;padding:6px;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:none}
-  .snav{flex-direction:row}.snav button{flex:none}.snav button.on{box-shadow:inset 0 -3px var(--acc)}
-  .brand{padding:0 8px}.brand small,.side .sp,.sfoot,.crumb{display:none}
-  .top{position:static;justify-content:flex-end}.main{padding:14px 12px 50px}
-  .snav .nhead{display:none}.gtabs{padding:8px 12px 0}
-  .gsearch{max-width:none;margin:0}
+  .shell{grid-template-columns:minmax(0,1fr)} /* меню-шторка вне сетки (position:fixed) */
+  .side{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(300px,86vw);transform:translateX(-105%);transition:transform .2s ease,visibility 0s .2s;visibility:hidden;z-index:50;box-shadow:0 0 40px rgba(0,0,0,.35);overscroll-behavior:contain}
+  body.navopen .side{transform:none;visibility:visible;transition:transform .2s ease}
+  body.navopen .navbg{display:block;position:fixed;inset:0;background:rgba(10,14,22,.5);z-index:49}
+  body.navopen{overflow:hidden}
+  .hamb{display:inline-flex}
+  .top{flex-wrap:wrap;justify-content:flex-start;gap:8px;min-height:0;padding:6px 10px}
+  .top .crumb,.emp .top:has(.gsearch) .crumb{display:block;order:1;flex:1 1 0;min-width:0}
+  .who{display:contents}
+  .who>*{order:3}
+  .gsearch,.emp .gsearch{order:2;flex:1 1 200px;min-width:0;max-width:none;margin:0}
+  .who>.wt{order:5;flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .top .live{max-width:100%}
+  .lbl{display:none}
+  .btn.me{padding:4px}
+  .main{padding:14px 12px 50px}.gtabs{padding:8px 12px 0}
+}
+@media (max-width:600px){
+  .gsbtn{display:inline-flex;order:3}
+  .gsearch,.emp .gsearch{display:none;order:6;flex-basis:100%}
+  .top.srch .gsearch{display:block}
+  .main{padding:12px 10px 50px}.gtabs{padding:6px 10px 0}
+  /* меню кнопок (имя, «Отойти», «Ещё») — снизу экрана, во всю ширину: удобно пальцем */
+  .menu:not([style]){position:fixed;left:8px;right:8px;top:auto;bottom:8px;margin:0;min-width:0;max-height:70vh;overflow-y:auto;z-index:70;box-shadow:0 -6px 30px rgba(0,0,0,.35)}
+  .menu:not([style]) button{padding:12px}
+}
+/* сенсорный экран: поля ввода 16px (иначе iPhone и iPad увеличивают страницу при вводе), кнопки повыше */
+@media (pointer:coarse){
+  input[type=text],input[type=password],input[type=tel],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],select,textarea{font-size:16px}
+  .btn{min-height:38px}.btn.sm{min-height:32px}
+  .menu button{padding:11px 12px}
 }
 
 /* элементы */
@@ -183,7 +211,7 @@ tr.click:hover td{background:var(--pan)}
 .pane{flex:1;overflow-y:auto;padding:4px 20px 30px}
 .pane .tp>h2:first-child{margin-top:12px}
 @media (max-width:900px){
-  .ov{padding:6px}.cwin{height:calc(100vh - 12px)}.ctb{cursor:default}
+  .ov{padding:6px}.cwin{height:calc(100vh - 12px);height:calc(100dvh - 12px)}.ctb{cursor:default}
   .cbody{grid-template-columns:1fr;grid-template-rows:auto auto;align-content:start;overflow-y:auto}
   .info{border-right:0;border-bottom:1px solid var(--line)}.info dl{margin:10px 0}
   .cright{min-height:auto}.pane{overflow:visible;padding:4px 14px 30px}
@@ -207,7 +235,7 @@ tr.click:hover td{background:var(--pan)}
 
 /* модальные окна */
 .modal{position:fixed;inset:0;background:rgba(10,14,22,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
-.modal>div{background:var(--win);border-radius:14px;padding:20px;width:min(460px,100%);max-height:90vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.modal>div{background:var(--win);border-radius:14px;padding:20px;width:min(460px,100%);max-height:90vh;max-height:90dvh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .modal h2{margin-top:0}
 .away-ov{position:fixed;inset:0;z-index:50;background:rgba(10,14,22,.75);display:flex;align-items:center;justify-content:center;color:#fff;text-align:center}
 .away-ov .big{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -252,7 +280,7 @@ body.webv .main{flex:1;min-height:0;max-width:none;padding:0;display:flex;flex-d
 .wbar .btn:disabled{opacity:.4;cursor:default}
 .wload{color:var(--mut);font-size:12px}
 body.webv .toast{bottom:auto;top:8px}
-@media (max-width:900px){body.webv .shell{grid-template-rows:auto minmax(0,1fr)}}
+@media (max-width:900px){body.webv .shell{grid-template-rows:minmax(0,1fr)}}
 .cmdl{display:inline-block;font:600 15px/1.4 Consolas,monospace;background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;user-select:all}
 .gptwarn{font-size:12.5px;color:var(--mut)}
 /* Расходы: месяцы и группы */
@@ -359,4 +387,5 @@ html.fest body{background:radial-gradient(1100px 520px at 75% -12%,#123266 0%,tr
 .festlogin{display:flex;align-items:center;justify-content:center;gap:8px;margin:-4px 0 10px;text-align:center;color:#F4D27A;font-size:14px}.festlogin img{width:36px;height:18px;border-radius:2px;flex:none}.festlogin b{color:#F4C430}
 @media (max-width:1350px){.fb-t small{display:none}}
 @media (max-width:1150px){.fb-t{display:none}}
+@media (max-width:600px){.festbadge{display:none}.festhero{min-height:0;padding:16px}.fh-text h2{font-size:17px}.fh-text p{font-size:13px}.festhero{padding-bottom:26px}.fh-credit{font-size:9px;bottom:8px}}
 @media (max-width:900px){.festwrap{padding:12px 12px 0}.festhero{background:linear-gradient(90deg,rgba(10,26,58,.92),rgba(10,26,58,.7)),url(fest/astana-night.jpg) right 36%/cover no-repeat,#0A1A3A}.fh-text{max-width:100%}.fh-text h2{font-size:20px}.fh-flag{display:none}}

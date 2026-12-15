@@ -332,9 +332,12 @@ const NAV_ICON = {
 const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NAV_ICON[k] || ''}"/></svg>`;
 // красные счётчики в меню: разделы сами обновляют своё число, когда загружают данные
 S.badges = {};
-function navBadge(k) {
+function navCount(k) {
   const tabs = grouped() && NAV_TABS[k]; // у пункта с вкладками — сумма их счётчиков
-  const n = k === 'mine' ? S.returns.filter(x => x.incoming).length + (S.badges.mine || 0) : tabs ? tabs.reduce((a, t) => a + tabBadge(t), 0) : (S.badges[k] || 0);
+  return k === 'mine' ? S.returns.filter(x => x.incoming).length + (S.badges.mine || 0) : tabs ? tabs.reduce((a, t) => a + tabBadge(t), 0) : (S.badges[k] || 0);
+}
+function navBadge(k) {
+  const n = navCount(k);
   return n ? `<span class="cnt">${n}</span>` : '';
 }
 function drawNav() {
@@ -343,6 +346,9 @@ function drawNav() {
   nav.innerHTML = navMenu().map(([h, list]) => (h ? `<div class="nhead">${esc(h)}</div>` : '')
     + list.map(([k, t]) => `<button data-nav="${k}" class="${cur === k ? 'on' : ''}"><span class="nl">${navIcon(k)}<span>${t}</span></span>${navBadge(k)}</button>`).join('')).join('');
   $$('[data-nav]', nav).forEach(b => b.onclick = () => { S.view = b.dataset.nav; S.flt = 'all'; S.q = ''; render(); });
+  // на телефоне меню спрятано за кнопкой ☰: на ней — сумма красных счётчиков
+  const hc = $('#hambCnt');
+  if (hc) { const n = navMenu().reduce((a, [, l]) => a + l.reduce((b, [k]) => b + navCount(k), 0), 0); hc.textContent = n; hc.hidden = !n; }
   drawTabs();
 }
 const setBadge = (k, n) => { if ((S.badges[k] || 0) !== n) { S.badges[k] = n; drawNav(); } };
@@ -352,19 +358,24 @@ function render() {
   const isDir = fullRole(S.me.role), as = !!S.me.as_by;
   const title = navTitle();
   document.body.classList.toggle('webv', !!WEBV[S.view]);
-  $('#app').innerHTML = `<div class="shell"><aside class="side">
+  document.body.classList.remove('navopen');
+  const sb = searchBox();
+  $('#app').innerHTML = `<div class="shell"><aside class="side" id="side">
       <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b><small>${salesRole(S.me.role) ? 'Отдел продаж' : S.me.role === 'marketing' ? 'Отдел маркетинга' : 'Отдел исполнения'}</small></span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
       <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>${S.me.role === 'rop' ? 'Видишь свой отдел продаж' : S.me.role === 'sales' ? 'Видишь только свои продажи' : S.me.role === 'marketing' ? 'Лента, задачи и сообщения' : 'Видишь только своих студентов'}`}</div></aside>
+    <div class="navbg" id="navbg"></div>
     <div class="mainw">${as ? `<div class="asbar"><span>Ты в учётке сотрудника <b>${esc(S.me.name)}</b>. Сотруднику пришло сообщение, что ты зашёл. Всё, что ты здесь делаешь, пишется в журнал от твоего имени.</span><button class="btn sm" id="asBack">Вернуться к себе</button></div>` : ''}
-    <header class="top"><div class="crumb">${esc(title)}</div>${searchBox()}
-    <div class="who">${isDir ? '' : `<button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить работу</button>`}`}
-      ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам">🐞 Ошибка</button>'}
+    <header class="top"><button class="btn ic hamb" id="hamb" aria-label="Меню" aria-controls="side" aria-expanded="false">${HAMB_ICON}<span class="cnt" id="hambCnt" hidden></span></button>
+    <div class="crumb">${esc(title)}</div>${sb}${sb ? `<button class="btn ic gsbtn" id="gsBtn" aria-label="Поиск" title="Поиск">${SEARCH_ICON}</button>` : ''}
+    <div class="who">${isDir ? '' : `<span class="wt"><button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить<span class="lbl"> работу</span></button>`}</span>`}
+      ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">🐞<span class="lbl"> Ошибка</span></button>'}
       ${festBadge()}<span style="position:relative">${themeButton()}</span>
-      <span style="position:relative"><button class="btn me" id="meBtn"><span class="av">${esc(initials(S.me.name))}</span>${esc(S.me.name)} ▾</button></span></div></header>
+      <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
     ${festHero()}<div class="gtabs" id="gtabs" hidden></div>
     <main class="main" id="main"><p class="sub">Загрузка…</p></main></div></div>`;
   drawNav();
+  bindNavDrawer();
   bindThemeButton();
   if ($('#bugBtn')) $('#bugBtn').onclick = run(bugReportDialog);
   bindSearchBox();
@@ -379,6 +390,24 @@ function render() {
   const v = VIEWS[S.view] || VIEWS.feed;
   run(v)();
 }
+
+// ---------- телефон и планшет (экран уже 900 точек, style.css) ----------
+// Меню слева превращается в шторку: открывается кнопкой ☰, закрывается выбором раздела, нажатием мимо или «Назад» (Esc).
+// Строка поиска на телефоне прячется за кнопкой с лупой.
+const HAMB_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+const SEARCH_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5"/></svg>';
+function setNavOpen(on) {
+  document.body.classList.toggle('navopen', on);
+  const h = $('#hamb'); if (h) h.setAttribute('aria-expanded', on ? 'true' : 'false');
+  if (on) { const b = $('#nav button.on') || $('#nav button'); if (b) b.focus({ preventScroll: true }); }
+}
+function bindNavDrawer() {
+  $('#hamb').onclick = () => setNavOpen(!document.body.classList.contains('navopen'));
+  $('#navbg').onclick = () => setNavOpen(false);
+  const g = $('#gsBtn');
+  if (g) g.onclick = () => { const t = $('.top'), on = t.classList.toggle('srch'); g.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) $('#gsQ').focus(); };
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('navopen')) { setNavOpen(false); $('#hamb') && $('#hamb').focus(); } });
 
 // полоска статуса вверху: зелёная — работаешь, жёлтая — обед или отошёл, красная — опоздание или нет на месте
 function drawLive() {
@@ -1279,7 +1308,7 @@ async function viewAll() {
     const users = S.meta.users.filter(u => !fullRole(u.role));
     $('#main').innerHTML = `<div class="bar"><div><h1>Цепочка: у кого сейчас каждый студент</h1><p class="sub">${L.length} студентов · ${L.filter(fltFn.bad).length} с просроченным сроком</p></div>
       <div class="row"><button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button><select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
-      <p class="sub" style="margin:-4px 0 10px">Нажми на карточку, чтобы открыть, или перетащи её мышкой на другой этап.</p>
+      <p class="sub" style="margin:-4px 0 10px">${matchMedia('(pointer:coarse)').matches ? 'Нажми на карточку, чтобы открыть её и перевести на другой этап.' : 'Нажми на карточку, чтобы открыть, или перетащи её мышкой на другой этап.'}</p>
       <div class="kb">${S.meta.stages.map((t, i) => { const C = L.filter(s => s.stage === i); return `<div class="col" data-col="${i}"><h3><span>${t}<small>${users.some(u => u.role === S.meta.stageRole[i] && u.active) ? '' : '<span style="color:var(--bad)">нет сотрудника на этой должности</span>'}</small></span><span>${C.length}</span></h3>
         ${C.map(s => studentCard(s, { owner: true, stageText: `${i === 4 ? 'учится' : 'на этапе'} ${since(s.days)}` })).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`;
     bindFilters(draw); bindOpen();
