@@ -687,6 +687,7 @@
     ...(q.get('mode') === 'archive' ? { archive: { '4+6': T0, '6+6': T0 } } : {}) }), dir);
   route('GET', '/api/deals/due', () => [], dir);
   route('GET', '/api/deals/control', () => [], dir);
+  route('GET', '/api/deals/register', () => ({ rows: [], max: 0, numbers: 0, gaps: 0, dups: 0, no_file: 0, no_number: 0 }), dir);
   route('POST', '/api/deals', () => fail(400, 'В демо продажи не сохраняются'), dir);
   route('POST', '/api/deals/import', () => fail(400, 'В демо перенос из Бугмашины недоступен'), dir);
   route('GET', '/api/expenses', q => ({ mode: q.get('mode') || 'month', month: q.get('month') || '', rows: [], total: 0, count: 0, no_dept: 0, undated: 0, by_group: [], other_warn: false, months: [], departments: [], categories: [], groups: ['Аренда', 'Маркетинг', 'Зарплата', 'Прочее'], prev_total: 0 }), dir);

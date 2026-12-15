@@ -385,6 +385,7 @@ func routes() http.Handler {
 	d("GET /api/deals", hDeals)
 	d("POST /api/deals", hCreateDeal)
 	a("GET /api/deals/next-no", hNextContractNo)
+	d("GET /api/deals/register", hContractRegister) // реестр договоров с №1
 	d("GET /api/deals/due", hDealsDue)
 	d("GET /api/deals/control", hDealsControl)
 	d("POST /api/deals/import", hDealsImport)

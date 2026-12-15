@@ -1896,7 +1896,7 @@ const payTag = st => st ? `<span class="tag ${PAY_TAG[st] || ''}">${PAY_NAME[st]
 const PAY_METHODS = [['', '—'], ['kaspi', 'Kaspi'], ['cash', 'Наличные'], ['card', 'Карта'], ['bank', 'Банк'], ['installment', 'Рассрочка'], ['other', 'Другое']];
 const methodName = m => (PAY_METHODS.find(([k]) => k === m) || [, m || ''])[1];
 const PROGRAMS = ['1', '4+1', '4+6', '6+6', 'Бакалавриат'];
-const SALES_TABS = [['main', 'Активные'], ['archive', 'Архив 4+6 / 6+6'], ['refunds', 'Архив возвратов'], ['all', 'Все сделки'], ['due', 'Оплаты по графику'], ['control', 'Контроль данных']];
+const SALES_TABS = [['main', 'Активные'], ['archive', 'Архив 4+6 / 6+6'], ['refunds', 'Архив возвратов'], ['all', 'Все сделки'], ['due', 'Оплаты по графику'], ['register', 'Реестр договоров'], ['control', 'Контроль данных']];
 const debtText = deals => { if (!deals || !deals.length) return ''; const n = deals.reduce((a, x) => a + x.left, 0); return n ? money(n) : 'нет'; };
 const dealName = d =>esc(d.client || 'без клиента') + (d.contract_no ? ` <span class="sub">№${esc(d.contract_no)}</span>` : '');
 
@@ -1911,6 +1911,7 @@ async function viewSales() {
     $('#slImp').onclick = () => importDealsDialog();
   };
   if (F.mode === 'due') return salesDue(head, bindHead);
+  if (F.mode === 'register') return salesRegister(head, bindHead);
   if (F.mode === 'control') return salesControl(head, bindHead);
   const qs = new URLSearchParams({ mode: F.mode, ...Object.fromEntries(['month', 'q', 'status', 'commission', 'manager', 'link'].filter(k => F[k]).map(k => [k, F[k]])) });
   const d = await api('GET', '/api/deals?' + qs);
