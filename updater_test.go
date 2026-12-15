@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,6 +58,10 @@ func TestUpdateFlow(t *testing.T) {
 	oldKey := updatePublicKey
 	updatePublicKey = base64.StdEncoding.EncodeToString(pub)
 	t.Cleanup(func() { updatePublicKey = oldKey; exePath = os.Executable; githubAPI = "https://api.github.com" })
+	oldExeVersion := exeVersion
+	t.Cleanup(func() { exeVersion = oldExeVersion })
+	inFile := "9.0.0" // какую версию «говорит» скачанный файл
+	exeVersion = func(string) string { return inFile }
 
 	// «установленная» программа — временный файл
 	exeDir := t.TempDir()
@@ -88,6 +93,18 @@ func TestUpdateFlow(t *testing.T) {
 	if b, _ := os.ReadFile(cur); string(b) != "OLD" {
 		t.Fatal("при неверной подписи exe не должен меняться")
 	}
+
+	// 1б) подпись настоящая, но внутри старая версия (откат на сборку с уже закрытой дырой) — отказ
+	gh1 := fakeGitHub(t, next, newBin, goodSig)
+	githubAPI = gh1.URL
+	inFile = "1.0.0"
+	if _, err := applyUpdate(); err == nil || !strings.Contains(err.Error(), "не новее") {
+		t.Fatalf("старая подписанная сборка под видом новой должна отклоняться: %v", err)
+	}
+	if b, _ := os.ReadFile(cur); string(b) != "OLD" {
+		t.Fatal("при откате exe не должен меняться")
+	}
+	inFile = "9.0.0"
 
 	// 2) правильная подпись — ставится, старая версия отложена, сделана копия
 	gh2 := fakeGitHub(t, next, newBin, goodSig)
@@ -173,6 +190,9 @@ func indexOf(s, sub string) int {
 // днём и при выключенной галочке не трогает ничего.
 func TestAutoUpdateAtMidnight(t *testing.T) {
 	setupServer(t)
+	oldExeVersion := exeVersion
+	exeVersion = func(string) string { return "9.0.0" } // ÑÐºÐ°ÑÐ°Ð½Ð½ÑÐ¹ ÑÐ°Ð¹Ð» Â«Ð³Ð¾Ð²Ð¾ÑÐ¸ÑÂ» ÑÐ²Ð¾Ñ Ð²ÐµÑÑÐ¸Ñ
+	t.Cleanup(func() { exeVersion = oldExeVersion })
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	oldKey, oldNow, oldSvc, oldExit := updatePublicKey, now, isService, exitProcess
 	updatePublicKey = base64.StdEncoding.EncodeToString(pub)

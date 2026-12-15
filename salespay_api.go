@@ -1201,6 +1201,7 @@ func hMyDealCreate(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hMyDealPay(w http.ResponseWriter, r *http.Request, u *User) {
+	defer lockKey("deal", pathID(r))() // оплаты по договору — по очереди (keylock.go)
 	sw, st := spSeller(w, u)
 	if st == nil {
 		return

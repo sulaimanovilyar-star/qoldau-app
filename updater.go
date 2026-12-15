@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -294,6 +295,12 @@ func applyUpdate() (string, error) {
 		os.Remove(newExe)
 		return "", err
 	}
+	// версия внутри подписанного файла, а не только в описании выпуска: старую подписанную сборку
+	// не выдать за новую (откат на версию с уже закрытой дырой)
+	if v := exeVersion(newExe); !newerVersion(v, Version) {
+		os.Remove(newExe)
+		return "", fmt.Errorf("скачанная программа не новее этой (в файле версия %q, сейчас %s): обновление отменено", v, Version)
+	}
 	if err := doBackup(); err != nil {
 		return "", fmt.Errorf("резервная копия перед обновлением не получилась, обновление отменено: %v", err)
 	}
@@ -518,4 +525,17 @@ func maybeAutoUpdate() {
 	log.Printf("Ночное обновление до %s поставлено, перезапуск", to)
 	db.Close()
 	exitProcess(3) // служба Windows сама запустит новую версию
+}
+
+// exeVersion: версия, которую говорит сама программа (qoldau.exe version); "" — не запустилась.
+// Переменная — чтобы в тестах подставить ответ вместо запуска файла.
+var exeVersion = func(p string) string {
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	out, err := exec.Command(p, "version").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }

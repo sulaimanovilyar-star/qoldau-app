@@ -459,7 +459,7 @@ func TestFullChain(t *testing.T) {
 		bad.no("POST", "/api/login", map[string]string{"login": "eldar", "password": "wrong"})
 	}
 	msg = bad.no("POST", "/api/login", map[string]string{"login": "eldar", "password": "passeldar"})
-	if !strings.Contains(msg, "неудачных") {
+	if !strings.Contains(msg, "Слишком много") {
 		t.Fatalf("ожидали блокировку, получили %q", msg)
 	}
 	// отключённый сотрудник выкидывается

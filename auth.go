@@ -140,6 +140,8 @@ func sessionUser(r *http.Request) *User {
 	return u
 }
 
+const sessionMaxAge = 30 * 24 * time.Hour
+
 // sessionUserWhy: кто вошёл; если никто — почему (например, программа вышла сама в конце рабочего дня).
 func sessionUserWhy(r *http.Request) (*User, string) {
 	key := sessionKey(r)
@@ -147,9 +149,9 @@ func sessionUserWhy(r *http.Request) (*User, string) {
 		return nil, ""
 	}
 	var uid int64
-	var last, kicked string
+	var last, kicked, created string
 	var asBy sql.NullInt64
-	if db.QueryRow(`SELECT user_id,last_seen,as_by,kicked FROM sessions WHERE token=?`, key).Scan(&uid, &last, &asBy, &kicked) != nil {
+	if db.QueryRow(`SELECT user_id,last_seen,as_by,kicked,created_at FROM sessions WHERE token=?`, key).Scan(&uid, &last, &asBy, &kicked, &created) != nil {
 		return nil, ""
 	}
 	if kicked != "" {
@@ -161,6 +163,12 @@ func sessionUserWhy(r *http.Request) (*User, string) {
 		hours = 8
 	}
 	if now().Sub(parseTS(last)) > time.Duration(hours)*time.Hour {
+		db.Exec(`DELETE FROM sessions WHERE token=?`, key)
+		return nil, ""
+	}
+	// общий предел: даже если программой пользуются каждый день, раз в 30 дней — войти заново
+	// (украденный ключ входа не работает вечно)
+	if c := parseTS(created); !c.IsZero() && now().Sub(c) > sessionMaxAge {
 		db.Exec(`DELETE FROM sessions WHERE token=?`, key)
 		return nil, ""
 	}
@@ -332,21 +340,21 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Неверный логин или пароль")
 		return
 	}
-	if locked != "" && now().Before(parseTS(locked)) {
-		fail(w, 400, "Слишком много неудачных попыток. Попробуй через 15 минут или попроси директора сбросить пароль.")
+	pcKey, acctKey := strconv.FormatInt(id, 10)+"|"+ip, strconv.FormatInt(id, 10)
+	if d := max(pcLogins.wait(pcKey), acctLogins.wait(acctKey)); d > 0 {
+		fail(w, 400, "Слишком много неверных паролей. Попробуй через "+strconv.Itoa(int(d.Minutes())+1)+" мин. или попроси администратора поставить новый пароль.")
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(pass), []byte(in.Password)) != nil {
-		failed++
-		lock := ""
-		if failed >= 5 {
-			lock = now().Add(15 * time.Minute).Format(tsLayout)
-			failed = 0
-		}
-		db.Exec(`UPDATE users SET failed=?, locked_until=? WHERE id=?`, failed, lock, id)
+		pcLocked, acctLocked := pcLogins.fail(pcKey), acctLogins.fail(acctKey)
 		d := "неверный пароль"
-		if lock != "" {
-			d += ", вход заблокирован на 15 минут"
+		if pcLocked {
+			d += ", вход в эту учётку с этого компьютера закрыт на 15 минут"
+		}
+		if acctLocked {
+			d += ", вход в учётку закрыт на 15 минут со всех компьютеров"
+		}
+		if pcLocked || acctLocked {
 			securityAlert(id, ip, in.Login)
 		}
 		if ipLogins.fail(ip) {
@@ -357,7 +365,7 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Неверный логин или пароль")
 		return
 	}
-	db.Exec(`UPDATE users SET failed=0, locked_until='' WHERE id=?`, id)
+	pcLogins.reset(pcKey) // вошёл — счёт неверных паролей с этого компьютера с нуля
 	setSession(w, r, id)
 	if !fullRole(role) {
 		if lu, err := loadUser(id); err == nil {
@@ -601,6 +609,10 @@ func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 403, "Учётки директора и администраторов заводит только директор")
 		return
 	}
+	if nameTaken(*in.Name, 0) {
+		fail(w, 400, nameTakenText)
+		return
+	}
 	res, err := db.Exec(`INSERT INTO users(login,name,role,created_at) VALUES(?,?,?,?)`, login, strings.TrimSpace(*in.Name), *in.Role, nowS())
 	if err != nil {
 		fail(w, 400, "Такой логин уже есть")
@@ -696,6 +708,16 @@ func applyUser(id int64, in *userIn, me *User) string {
 			return "Сделать администратором может только директор"
 		}
 	}
+	var oldName string
+	db.QueryRow(`SELECT name FROM users WHERE id=?`, id).Scan(&oldName)
+	newName := oldName
+	if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
+		newName = strings.TrimSpace(*in.Name)
+	}
+	activating := (oldRole == "pending" || oldActive == 0) && in.Active != nil && *in.Active
+	if (normName(newName) != normName(oldName) || activating) && nameTaken(newName, id) {
+		return nameTakenText
+	}
 	defer func() {
 		var role string
 		var active int
@@ -709,8 +731,9 @@ func applyUser(id int64, in *userIn, me *User) string {
 			assignOrphans(id, role, me.ID)
 		}
 	}()
-	if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
-		db.Exec(`UPDATE users SET name=? WHERE id=?`, strings.TrimSpace(*in.Name), id)
+	if newName != oldName {
+		db.Exec(`UPDATE users SET name=? WHERE id=?`, newName, id)
+		crmRenameManager(oldName, newName) // в CRM сделки привязаны к имени (crmrename.go)
 	}
 	if in.Login != nil {
 		l := strings.ToLower(strings.TrimSpace(*in.Login))
@@ -784,6 +807,7 @@ func applyUser(id int64, in *userIn, me *User) string {
 			return m
 		}
 		db.Exec(`UPDATE users SET pass=?, pass_view=?, failed=0, locked_until='' WHERE id=?`, hashPass(*in.Password), passViewFor(id, *in.Password, me), id)
+		loginUnlock(id)
 		if id != me.ID {
 			db.Exec(`DELETE FROM sessions WHERE user_id=?`, id)
 		}

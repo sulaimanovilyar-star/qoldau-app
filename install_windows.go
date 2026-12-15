@@ -368,17 +368,6 @@ func serviceState() (exists, running bool) {
 	return true, st.CurrentState == windows.SERVICE_RUNNING
 }
 
-func exeVersion(p string) string {
-	if _, err := os.Stat(p); err != nil {
-		return ""
-	}
-	out, err := exec.Command(p, "version").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
-}
-
 func ask(text string) bool {
 	t, _ := windows.UTF16PtrFromString(text)
 	c, _ := windows.UTF16PtrFromString("Qoldau")

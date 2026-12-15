@@ -124,6 +124,7 @@ func hMyAdvance(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hAskAdvance(w http.ResponseWriter, r *http.Request, u *User) {
+	defer lockKey("adv", u.ID)() // недельный лимит не обойти, нажав много раз сразу (keylock.go)
 	if u.IsDirector() {
 		fail(w, 400, "Аванс просит сотрудник")
 		return

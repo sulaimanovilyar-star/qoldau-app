@@ -128,7 +128,25 @@ func (l *limiter) reset(key string) {
 	l.mu.Unlock()
 }
 
-var ipLogins, userPass, ipRegister *limiter
+// resetPrefix: снять все записи, чей ключ начинается с prefix (все компьютеры одной учётки).
+func (l *limiter) resetPrefix(prefix string) {
+	l.mu.Lock()
+	for k := range l.m {
+		if strings.HasPrefix(k, prefix) {
+			delete(l.m, k)
+		}
+	}
+	l.mu.Unlock()
+}
+
+// loginUnlock: администратор поставил новый пароль — вход в учётку открыт со всех компьютеров.
+func loginUnlock(id int64) {
+	k := strconv.FormatInt(id, 10)
+	acctLogins.reset(k)
+	pcLogins.resetPrefix(k + "|")
+}
+
+var ipLogins, userPass, ipRegister, pcLogins, acctLogins *limiter
 
 func init() { resetLimiters() }
 
@@ -137,6 +155,11 @@ func resetLimiters() {
 	ipLogins = newLimiter(15, 15*time.Minute, 15*time.Minute) // неверные входы с одного адреса
 	userPass = newLimiter(5, 15*time.Minute, 15*time.Minute)  // неверный пароль при смене пароля, логина, показе ключа
 	ipRegister = newLimiter(60, time.Hour, time.Hour)         // заявки на учётку с одного адреса: не больше 60 в час (вся команда разом помещается)
+	// неверный пароль к учётке: 5 раз с одного компьютера — закрыт вход в неё только с этого компьютера
+	// (иначе любой в офисе закрывал бы чужую учётку); 20 раз со всех компьютеров вместе за 15 минут —
+	// закрыта сама учётка (подбор сразу с нескольких компьютеров)
+	pcLogins = newLimiter(5, 15*time.Minute, 15*time.Minute)
+	acctLogins = newLimiter(20, 15*time.Minute, 15*time.Minute)
 }
 
 func waitText(d time.Duration) string {

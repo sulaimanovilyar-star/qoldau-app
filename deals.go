@@ -680,6 +680,7 @@ type itemIn struct {
 }
 
 func hDealItem(w http.ResponseWriter, r *http.Request, u *User) {
+	defer lockKey("deal", pathID(r))() // оплаты по договору — по очереди: сумма не превысит договор (keylock.go)
 	d := dealFor(w, r)
 	if d == nil {
 		return
