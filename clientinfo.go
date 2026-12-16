@@ -9,6 +9,7 @@ package main
 import (
 	"net/http"
 	"regexp"
+	"sort"
 	"time"
 )
 
@@ -19,6 +20,7 @@ type clientInfo struct {
 	Kiosk bool   // заблокированный компьютер: учётка Windows «Сотрудник», только Qoldau на весь экран
 	Renew bool   // окно умеет обновиться само
 	Win   bool   // в окне есть «Экран сотрудника» (окно 1.19.5 и новее)
+	IP    string // адрес компьютера в сети офиса
 }
 
 var (
@@ -33,6 +35,9 @@ const clientGone = 2 * time.Minute
 func readClientInfo(r *http.Request) *clientInfo {
 	q := r.URL.Query()
 	c := &clientInfo{At: now(), Win: q.Get("win") == "1", App: q.Get("app") == "1", Kiosk: q.Get("kiosk") == "1", Renew: q.Get("renew") == "1"}
+	if ip := clientIP(r); ip != nil {
+		c.IP = ip.String()
+	}
 	if h := q.Get("host"); hostVerRe.MatchString(h) {
 		c.Host = h
 	}
@@ -77,4 +82,48 @@ func clientOf(uid int64) *appInfo {
 		return nil
 	}
 	return &appInfo{Kind: k, Ver: c.Host}
+}
+
+// GET /api/clients — компьютеры сотрудников на связи: кто, с какого компьютера, какая программа. Видит тот же,
+// кто видит строку установки (администратор, а без него — директор): там же «Открыть и управлять».
+func hClients(w http.ResponseWriter, r *http.Request, u *User) {
+	if !passEditor(u) {
+		fail(w, 403, "Это видит администратор")
+		return
+	}
+	type row struct {
+		UserID int64  `json:"user_id"`
+		Name   string `json:"name"`
+		Role   string `json:"role"`
+		IP     string `json:"ip"`
+		Ver    string `json:"ver"`
+		Kind   string `json:"kind"`
+		Kiosk  bool   `json:"kiosk"`
+		Screen bool   `json:"screen"` // в окне есть «Экран сотрудника»
+		Seen   string `json:"seen"`
+	}
+	scrMu.Lock()
+	snap := map[int64]clientInfo{}
+	for id, c := range scrClients {
+		if c.kind() != "" {
+			snap[id] = *c
+		}
+	}
+	scrMu.Unlock()
+	out := []row{}
+	for id, c := range snap {
+		x, err := loadUser(id)
+		if err != nil || !x.Active {
+			continue
+		}
+		out = append(out, row{UserID: id, Name: x.Name, Role: x.Role, IP: c.IP, Ver: c.Host, Kind: c.kind(), Kiosk: c.Kiosk, Screen: c.Win, Seen: c.At.Format(tsLayout)})
+	}
+	// сначала те, у кого старая программа или браузер, — их надо обновить
+	sort.Slice(out, func(i, j int) bool {
+		if (out[i].Kind == "ok") != (out[j].Kind == "ok") {
+			return out[j].Kind == "ok"
+		}
+		return out[i].Name < out[j].Name
+	})
+	writeJSON(w, map[string]any{"version": Version, "clients": out})
 }

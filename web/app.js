@@ -2374,6 +2374,34 @@ function appSummary(list) {
   return `<p class="sub" style="margin:0 0 10px">${T('Программа Qoldau у сотрудников на связи')}: ${on.length}. ` +
     (bad.length ? `<b>${T('Старая или открыта в браузере')}: ${bad.length}</b> — ${T('отметки в списке ниже')}.` : `${T('У всех новая версия')} ${esc(pageVersion)}.`) + '</p>';
 }
+// appHint: что делать, если программа у сотрудника старая (в профиле и в списке компьютеров)
+const appHint = a => ({
+  old: 'Обновится сама в ближайшие минуты, как только сотрудник сделает паузу. Сразу — если открыть его «Экран».',
+  oldkiosk: 'Заблокированный компьютер со старой программой: сама она не обновится. Один раз: войдите на этом компьютере в Windows под администратором, откройте Qoldau и снова включите «Блокировка этого компьютера». Дальше — сама.',
+  oldmanual: 'Очень старая программа (до версии 1.6.0): обновляться сама она не умеет. Один раз запустите на этом компьютере строку установки («Настройки» → «Как поставить программу сотруднику»). Дальше — сама.',
+  browser: 'Qoldau открыт в браузере: пусть сотрудник закроет браузер и откроет ярлык «Qoldau» на рабочем столе.',
+})[a && a.kind] || '';
+
+// pcList: компьютеры сотрудников на связи — сколько их и у скольких уже последняя версия; у каждого
+// «Открыть и управлять» (экран с включённым управлением). Только администратору (clientinfo.go, /api/clients).
+async function pcList() {
+  if (!$('#pcList')) return;
+  const d = await api('GET', '/api/clients').catch(() => null);
+  const el = $('#pcList');
+  if (!d || !el) return;
+  const L = d.clients, ok = L.filter(c => c.kind === 'ok').length, pcs = new Set(L.map(c => c.ip)).size;
+  const tag = c => c.kind === 'ok' ? `<span class="tag ok">${esc(c.ver)}</span>` : c.kind === 'browser' ? '<span class="tag warn">в браузере</span>'
+    : `<span class="tag ${c.kind === 'old' ? 'warn' : 'bad'}">${c.kind === 'old' ? 'обновляется' : 'старая программа'}${c.ver ? ' ' + esc(c.ver) : ''}</span>`;
+  el.innerHTML = `<h3 style="margin:18px 0 6px">Компьютеры сотрудников на связи</h3>
+    <p>${L.length ? `Сотрудников в программе: <b>${L.length}</b>, компьютеров: <b>${pcs}</b>. С последней версией ${esc(d.version)}: <b>${ok}</b> из ${L.length}.` : 'Сейчас никого из сотрудников нет в программе.'}</p>
+    <div class="rp-rows">${L.map(c => `<div class="rp-r" style="align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>${esc(c.name)}</b> <span class="sub">${esc(S.meta.roles[c.role] || '')} · компьютер ${esc(c.ip || '—')}</span>
+      ${c.kind !== 'ok' ? `<br><span class="sub">${esc(appHint(c))}</span>` : ''}</span>
+      <span class="row" style="gap:6px;flex:none">${tag(c)}${c.kind === 'ok' || c.kind === 'old' ? `<button class="btn sm p" data-pcscr="${c.user_id}">${c.screen ? 'Открыть и управлять' : 'Обновить и открыть'}</button>` : ''}</span></div>`).join('')}</div>
+    <p class="sub" style="margin-top:6px">Обновляется само каждые 15 секунд. В списке — сотрудники, которые сейчас вошли в программу.</p>`;
+  $$('[data-pcscr]', el).forEach(b => b.onclick = run(async () => { const c = L.find(x => x.user_id === +b.dataset.pcscr); if (c) await scrOpen(c.user_id, c.name, false, true); }));
+}
+setInterval(() => { if ($('#pcList') && !SCR_V) pcList(); }, 15000);
+
 // ---------- профиль сотрудника: одно окно, где бы на сотрудника ни нажали ----------
 // «Сотрудники», «Рабочее время», «Сообщения» (имя вверху и правая кнопка мыши), «Лента», «Задачи» — везде
 // открывается этот профиль. Директору и администратору — всё о сотруднике и все действия с ним, остальным —
@@ -2439,6 +2467,7 @@ function userCard(u, extra = {}) {
     ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'], ...(app ? [['Программа', app]] : [])];
   modal(`<div class="ucard-h"><span class="ava big" data-uid="${u.id}">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>
     <div class="rp-rows" style="margin:12px 0">${rows.map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    ${u.app && u.app.kind !== 'ok' && appHint(u.app) ? `<p class="sub" style="margin:-4px 0 12px">${esc(appHint(u.app))}</p>` : ''}
     ${extra.html || ''}${locked ? '<p class="sub">Эту учётку меняет только директор.</p>' : ''}
     <div class="ucard-acts">${acts.map(([t, c], i) => `<button class="btn ${c}" data-ua="${i}">${t}</button>`).join('')}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
     $$('[data-ua]', el).forEach(b => b.onclick = () => { close(); acts[+b.dataset.ua][2](u); });
@@ -2610,7 +2639,7 @@ async function viewSettings() {
       ${S.meta.ny_edit ? '<p class="sub">Если поставить новое фото, поздравление покажется всем ещё раз.</p>' : ''}</div>${updatePanel(upd)}
     ${d.addresses ? `<div class="panel"><h3>Как поставить программу сотруднику</h3><p class="sub">${S.me.role === 'admin' ? 'Этот блок видит только администратор: сотрудники и директор его не видят.' : 'Этот блок видите только вы: администратора в программе нет.'}</p><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
       ${d.addresses.length ? `<p><b>Поставить программу сотруднику:</b> на его компьютере нажмите вместе клавиши <b>Windows</b> и <b>R</b>, наберите строку ниже и нажмите Enter. Программа скачается с этого сервера и спросит «Это компьютер сотрудника?» — ответьте «Да».</p>
-      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}</div>` : `<div class="panel"><h3>Программа</h3><p class="sub">Версия ${esc(d.version)}</p></div>`}</div>
+      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}<div id="pcList"></div></div>` : `<div class="panel"><h3>Программа</h3><p class="sub">Версия ${esc(d.version)}</p></div>`}</div>
     <form id="setF">
     <div class="panel" data-sec="work"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
     <div class="panel" data-sec="work"><h3>Сколько дней на каждый этап</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
@@ -2655,6 +2684,7 @@ async function viewSettings() {
   const showSec = k => { S.setSec = k; $$('[data-sec]').forEach(el => el.hidden = !el.dataset.sec.split(' ').includes(k)); $$('[data-sec-go]').forEach(b => b.classList.toggle('on', b.dataset.secGo === k)); };
   showSec(sec);
   $$('[data-sec-go]').forEach(b => b.onclick = () => showSec(b.dataset.secGo));
+  pcList(); // компьютеры сотрудников на связи — только администратору (блок установки)
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
   $('#updAuto').onchange = run(async e => { await api('POST', '/api/update/settings', { auto: e.target.checked }); toast(e.target.checked ? 'Будет обновляться само в 00:00' : 'Автообновление выключено'); });

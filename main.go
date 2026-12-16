@@ -388,6 +388,7 @@ func routes() http.Handler {
 	d("POST /api/students/{id}/move", hMove)
 	d("DELETE /api/students/{id}", hDeleteStudent)
 	d("GET /api/users", hUsers)
+	d("GET /api/clients", hClients) // компьютеры сотрудников на связи и их программа (clientinfo.go)
 	d("POST /api/users", noRepeat(hCreateUser))
 	d("GET /api/users/bm", hBmUsers)
 	d("POST /api/users/bm", hBmUsersApply)

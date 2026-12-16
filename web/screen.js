@@ -85,16 +85,17 @@ const SCR_STATE = {
   on: 'Видно вживую',
 };
 
-// scrOpen: экран сотрудника uid. inMain — внутри страницы (пункт меню под учёткой сотрудника), иначе на весь экран.
+// scrOpen: экран сотрудника uid. inMain — внутри страницы (пункт меню под учёткой сотрудника), иначе на весь экран;
+// ctlOn — сразу с включённым «Управлять» (кнопка «Открыть и управлять» в списке компьютеров).
 let SCR_V = null; // открытый сейчас показ
-async function scrOpen(uid, name, inMain) {
+async function scrOpen(uid, name, inMain, ctlOn) {
   if (SCR_V) { SCR_V.quiet = SCR_V.id === uid; SCR_V.close(); }
   await api('POST', `/api/screen/${uid}/start`);
   const V = { id: uid, seq: 0, open: true, q: [], text: '', url: '', ac: new AbortController() };
   SCR_V = V;
   const on = { signal: V.ac.signal };
   const html = `<div class="scr-top"><b>${T('Экран')}: ${esc(name)}</b><span class="sub" id="scrSt">${T(SCR_STATE.starting)}</span>
-      <label class="chk" title="${T('Нажимать и печатать на компьютере сотрудника')}"><input type="checkbox" id="scrCtl"> ${T('Управлять')}</label>
+      <label class="chk" title="${T('Нажимать и печатать на компьютере сотрудника')}"><input type="checkbox" id="scrCtl" ${ctlOn ? 'checked' : ''}> ${T('Управлять')}</label>
       ${inMain ? '' : `<button class="btn" id="scrClose">${T('Закрыть')}</button>`}</div>
     <div class="scr-box" id="scrBox" tabindex="0"><img id="scrImg" alt="" draggable="false" hidden><div class="scr-msg" id="scrMsg">${T(SCR_STATE.starting)}</div></div>
     <p class="sub scr-help">${T('Сотрудник видит вверху красную полосу, что вы смотрите его экран. Начало и конец показа записываются в «Журнал».')}

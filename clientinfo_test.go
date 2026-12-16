@@ -159,3 +159,44 @@ func TestCRMOnlyAdmin(t *testing.T) {
 		t.Errorf("администратор не видит CRM: %d %v", st, menu)
 	}
 }
+
+// TestClientsList: список компьютеров сотрудников на связи — адрес, версия, отметка; сначала старые.
+// Видит администратор (а пока его нет — директор); сотрудники — нет.
+func TestClientsList(t *testing.T) {
+	oldVer := Version
+	Version = "1.19.9"
+	t.Cleanup(func() { Version = oldVer })
+	setClock(t, "2026-12-16 11:00:00")
+	dir, emp := setupTeam(t)
+	ids := teamIDs(t, dir)
+	emp["docs"].ok("GET", "/api/screen/poll?win=1&app=1&kiosk=0&renew=1&host=1.19.9", nil)
+	emp["visa"].ok("GET", "/api/screen/poll?win=0&app=1&kiosk=1&renew=0&host=1.19.4", nil)
+	cl := dir.ok("GET", "/api/clients", nil)["clients"].([]any)
+	if len(cl) != 2 {
+		t.Fatalf("на связи %d компьютеров, нужно 2: %v", len(cl), cl)
+	}
+	first, second := cl[0].(map[string]any), cl[1].(map[string]any)
+	if num(first["user_id"]) != ids["visa"] || first["kind"] != "oldkiosk" || first["ver"] != "1.19.4" || first["screen"] != false || first["ip"] != "127.0.0.1" {
+		t.Errorf("первым должен быть компьютер со старой программой: %v", first)
+	}
+	if num(second["user_id"]) != ids["docs"] || second["kind"] != "ok" || second["screen"] != true {
+		t.Errorf("второй — с новой программой: %v", second)
+	}
+	if st, _, _ := emp["docs"].do("GET", "/api/clients", nil); st != 403 {
+		t.Errorf("сотрудник видит список компьютеров: %d", st)
+	}
+	dir.ok("POST", "/api/users", map[string]any{"login": "adm", "name": "Админ Списка", "role": "admin", "password": "Adm-test-2026x"})
+	adm := newClient(t, dir.srv)
+	adm.ok("POST", "/api/login", map[string]string{"login": "adm", "password": "Adm-test-2026x"})
+	if st, _, _ := dir.do("GET", "/api/clients", nil); st != 403 {
+		t.Errorf("есть администратор, а директор видит список компьютеров: %d", st)
+	}
+	if st, _, _ := adm.do("GET", "/api/clients", nil); st != 200 {
+		t.Errorf("администратор не видит список компьютеров: %d", st)
+	}
+	// давно не на связи — в списке нет
+	setClock(t, "2026-12-16 11:05:00")
+	if cl := adm.ok("GET", "/api/clients", nil)["clients"].([]any); len(cl) != 0 {
+		t.Errorf("сотрудники давно не на связи, а в списке: %v", cl)
+	}
+}
