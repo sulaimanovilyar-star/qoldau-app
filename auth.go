@@ -79,8 +79,8 @@ func loadUser(id int64) (*User, error) {
 	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch FROM users WHERE id=?`, id).
 		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch)
 	u.Active = active == 1
-	u.MustChange = must == 1 && fullRole(u.Role)                        // сотрудник свой пароль не меняет (passEditor)
-	u.SeeAll = (seeAll == 1 || u.Role == "lawyer") && !fullRole(u.Role) // директору и так видно всё; юрист видит всех студентов (возвраты)
+	u.MustChange = must == 1 && fullRole(u.Role)                               // сотрудник свой пароль не меняет (passEditor)
+	u.SeeAll = (seeAll == 1 || u.Role == "lawyer") && !fullRole(u.Role)        // директору и так видно всё; юрист видит всех студентов (возвраты)
 	u.TeachWatch = teachWatch == 1 && !fullRole(u.Role) && u.Role != "teacher" // директору и учителю «Обучение» и так открыто
 	u.HasPass = pass != ""
 	if err == nil {
@@ -577,15 +577,15 @@ func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 type userIn struct {
-	Login    *string `json:"login"`
-	Name     *string `json:"name"`
-	Role     *string `json:"role"`
-	Active   *bool   `json:"active"`
-	Salary   *int    `json:"salary"`
-	Bonus    *int    `json:"bonus"`
-	Password *string `json:"password"`
-	SeeAll   *bool   `json:"see_all"` // «Видит всех студентов»: только смотреть
-	TeachWatch *bool `json:"teach_watch"` // «Контроль учителей»: «Обучение» целиком, только смотреть
+	Login      *string `json:"login"`
+	Name       *string `json:"name"`
+	Role       *string `json:"role"`
+	Active     *bool   `json:"active"`
+	Salary     *int    `json:"salary"`
+	Bonus      *int    `json:"bonus"`
+	Password   *string `json:"password"`
+	SeeAll     *bool   `json:"see_all"`     // «Видит всех студентов»: только смотреть
+	TeachWatch *bool   `json:"teach_watch"` // «Контроль учителей»: «Обучение» целиком, только смотреть
 }
 
 func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {

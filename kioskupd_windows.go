@@ -112,7 +112,7 @@ func prepareKioskRenew(find func() string) (*exec.Cmd, error) {
 	defer os.Remove(tmp + ".sig")
 	defer os.Remove(tmp)
 	if err := fetchFile(base+"/qoldau.exe", tmp, 200<<20); err != nil {
-		return nil, fmt.Errorf("не скачалась программа с сервера: %v", err)
+		return nil, fmt.Errorf("не скачалась программа с сервера: %v", hideAddr(err))
 	}
 	if err := fetchFile(base+"/qoldau.exe.sig", tmp+".sig", 4096); err != nil {
 		return nil, errors.New("сервер не дал подпись программы")

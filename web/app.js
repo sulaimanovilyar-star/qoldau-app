@@ -2405,6 +2405,36 @@ async function pcList() {
 }
 setInterval(() => { if ($('#pcList') && !SCR_V) pcList(); }, 15000);
 
+// tnDraw: «Вход учителей из дома» (teachnet.go) — включить, ссылка для учителей, своя постоянная ссылка.
+async function tnDraw() {
+  if (!$('#tnBox')) return;
+  const d = await api('GET', '/api/teachnet').catch(() => null);
+  const el = $('#tnBox');
+  if (!d || !el) return;
+  el.innerHTML = `<h3 style="margin:18px 0 6px">Вход учителей из дома</h3>
+    <p class="sub" style="margin:0 0 8px">Учитель открывает ссылку в браузере (на компьютере или телефоне) и входит своим логином и паролем. По этой ссылке пускают только учителей, и видят они только своё: учеников, задачи, сообщения, зарплату. Остальные сотрудники входят только из офиса. Адрес сервера в сети офиса по ссылке не виден.</p>
+    ${d.on ? (d.url ? `<p>Ссылка для учителей: <b>${esc(d.url)}</b> <button class="btn sm" id="tnCopy">Скопировать</button></p>
+        <p class="sub" style="margin:0 0 8px">${d.token_set ? 'Ссылка постоянная.' : 'Ссылка меняется после перезапуска сервера (обновление, перезагрузка компьютера) — тогда пришлите учителям новую. Постоянная ссылка — ниже.'}</p>`
+      : `<p class="sub">${esc(d.err || 'Запускаю…')}</p>`) : '<p class="sub">Сейчас выключено.</p>'}
+    <div class="row"><button class="btn ${d.on ? '' : 'p'}" id="tnOn">${d.on ? 'Выключить вход учителей из дома' : 'Включить вход учителей из дома'}</button></div>
+    ${d.on && !d.url && /скачиваю/.test(d.err || '') ? '<p class="sub">Первый раз Qoldau скачивает бесплатную программу туннеля Cloudflare с GitHub (около 60 МБ) и проверяет её отпечаток. Это пара минут.</p>' : ''}
+    <details class="setmore" style="margin-top:10px"><summary>Постоянная ссылка (необязательно)</summary>
+      <p class="sub">Нужен бесплатный аккаунт Cloudflare и свой адрес сайта в нём. В Cloudflare: Zero Trust → Networks → Tunnels → Create tunnel → скопируйте ключ (token); в Public Hostname укажите адрес, например teach.ваш-сайт.kz, и сервис <b>http://127.0.0.1:8095</b>. Вставьте ключ и адрес сюда.</p>
+      <form id="tnF" style="display:grid;gap:8px;max-width:560px"><label class="f">Ключ туннеля (token)<input type="password" name="token" placeholder="${d.token_set ? 'сохранён — вставьте новый, чтобы заменить' : 'вставьте ключ из Cloudflare'}" autocomplete="off"></label>
+        <label class="f">Адрес<input type="text" name="host" value="${esc(d.host || '')}" placeholder="teach.ваш-сайт.kz"></label>
+        <div class="row"><button class="btn p">Сохранить</button>${d.token_set ? '<button type="button" class="btn" id="tnClear">Убрать постоянную ссылку</button>' : ''}</div></form></details>`;
+  $('#tnOn', el).onclick = run(async () => { await api('POST', '/api/teachnet', { on: !d.on }); toast(d.on ? 'Вход учителей из дома выключен' : 'Включаю вход учителей из дома'); tnDraw(); });
+  if ($('#tnCopy', el)) $('#tnCopy', el).onclick = () => { navigator.clipboard ? navigator.clipboard.writeText(d.url).then(() => toast('Ссылка скопирована')) : prompt('Скопируйте ссылку:', d.url); };
+  $('#tnF', el).onsubmit = run(async e => {
+    e.preventDefault();
+    const body = { on: d.on, host: e.target.host.value };
+    if (e.target.token.value.trim()) body.token = e.target.token.value.trim();
+    await api('POST', '/api/teachnet', body); toast('Сохранено'); tnDraw();
+  });
+  if ($('#tnClear', el)) $('#tnClear', el).onclick = run(async () => { await api('POST', '/api/teachnet', { on: d.on, token: '', host: '' }); toast('Постоянная ссылка убрана'); tnDraw(); });
+  if (d.on && !d.url) setTimeout(() => { if ($('#tnBox')) tnDraw(); }, 4000); // пока запускается — смотрим снова
+}
+
 // ---------- профиль сотрудника: одно окно, где бы на сотрудника ни нажали ----------
 // «Сотрудники», «Рабочее время», «Сообщения» (имя вверху и правая кнопка мыши), «Лента», «Задачи» — везде
 // открывается этот профиль. Директору и администратору — всё о сотруднике и все действия с ним, остальным —
@@ -2645,7 +2675,7 @@ async function viewSettings() {
       ${S.meta.ny_edit ? '<p class="sub">Если поставить новое фото, поздравление покажется всем ещё раз.</p>' : ''}</div>${updatePanel(upd)}
     ${d.addresses ? `<div class="panel"><h3>Как поставить программу сотруднику</h3><p class="sub">${S.me.role === 'admin' ? 'Этот блок видит только администратор: сотрудники и директор его не видят.' : 'Этот блок видите только вы: администратора в программе нет.'}</p><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
       ${d.addresses.length ? `<p><b>Поставить программу сотруднику:</b> на его компьютере нажмите вместе клавиши <b>Windows</b> и <b>R</b>, наберите строку ниже и нажмите Enter. Программа скачается с этого сервера и спросит «Это компьютер сотрудника?» — ответьте «Да».</p>
-      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}<div id="pcList"></div></div>` : `<div class="panel"><h3>Программа</h3><p class="sub">Версия ${esc(d.version)}</p></div>`}</div>
+      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}<div id="pcList"></div><div id="tnBox"></div></div>` : `<div class="panel"><h3>Программа</h3><p class="sub">Версия ${esc(d.version)}</p></div>`}</div>
     <form id="setF">
     <div class="panel" data-sec="work"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
     <div class="panel" data-sec="work"><h3>Сколько дней на каждый этап</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
@@ -2691,6 +2721,7 @@ async function viewSettings() {
   showSec(sec);
   $$('[data-sec-go]').forEach(b => b.onclick = () => showSec(b.dataset.secGo));
   pcList(); // компьютеры сотрудников на связи — только администратору (блок установки)
+  tnDraw(); // вход учителей из дома (teachnet.go)
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
   $('#updAuto').onchange = run(async e => { await api('POST', '/api/update/settings', { auto: e.target.checked }); toast(e.target.checked ? 'Будет обновляться само в 00:00' : 'Автообновление выключено'); });

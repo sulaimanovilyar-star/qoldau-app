@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -85,7 +86,7 @@ func prepareRenew(find func() string) (*exec.Cmd, error) {
 		return nil, err
 	}
 	if err := fetchFile(base+"/qoldau.exe", exe, 200<<20); err != nil {
-		return bad(fmt.Errorf("не скачалась программа с сервера: %v", err))
+		return bad(fmt.Errorf("не скачалась программа с сервера: %v", hideAddr(err)))
 	}
 	if err := fetchFile(base+"/qoldau.exe.sig", sig, 4096); err != nil {
 		return bad(errors.New("сервер не дал подпись программы. Программу на этом компьютере нужно обновить строкой установки"))
@@ -157,4 +158,9 @@ func cmdRenewClient() {
 		time.Sleep(250 * time.Millisecond)
 	}
 	openApp(clientFind) // на место не встала: открываем окно отсюда, обновим в следующий раз
+}
+
+// hideAddr: ошибка без адреса сервера — сотрудник видит её на экране, а адрес сервера ему знать незачем.
+func hideAddr(err error) string {
+	return regexp.MustCompile(`https?://[^\s"']+`).ReplaceAllString(err.Error(), "сервер")
 }
