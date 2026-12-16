@@ -363,11 +363,15 @@ func TestTeachingImport(t *testing.T) {
 		p["marks_orphan"].(float64) != 1 || p["reports_new"].(float64) != 1 || p["log_new"].(float64) != 1 || p["done"].(bool) {
 		t.Fatalf("предпросмотр: %v", p)
 	}
-	if fmt.Sprint(p["teachers_unmatched"]) != "[Ушедший Учитель]" || fmt.Sprint(p["teachers_matched"]) != "[Гульнар Тестова]" || len(p["unknown"].([]any)) != 1 {
+	// учителя, которого нет в Qoldau, но у него есть ученик, который сейчас учится, перенос заведёт сам
+	if fmt.Sprint(p["teachers_matched"]) != "[Гульнар Тестова]" || len(p["teachers_unmatched"].([]any)) != 0 || len(p["unknown"].([]any)) != 1 {
 		t.Fatalf("учителя и файлы в предпросмотре: %v", p)
 	}
+	if cr := p["created"].([]any); len(cr) != 1 || cr[0].(map[string]any)["name"] != "Ушедший Учитель" || cr[0].(map[string]any)["password"] != "" {
+		t.Fatalf("предпросмотр: новая учётка без пароля: %v", p["created"])
+	}
 	var n int
-	db.QueryRow(`SELECT COUNT(*) FROM lang_marks`).Scan(&n)
+	db.QueryRow(`SELECT (SELECT COUNT(*) FROM lang_marks)+(SELECT COUNT(*) FROM users WHERE name='Ушедший Учитель')`).Scan(&n)
 	if n != 0 {
 		t.Fatal("предпросмотр не должен ничего записывать")
 	}
@@ -387,8 +391,18 @@ func TestTeachingImport(t *testing.T) {
 	}
 	all := studentsOf(teachList(dir, "period=all"))
 	pk := all["Перизат Ким"]
-	if pk["teacher_id"] != nil || pk["ext_teacher"] != "Ушедший Учитель" || pk["plan"].(float64) != 8 || pk["notes"] != "заметка, с запятой" {
-		t.Fatalf("ученик ненайденного учителя: %v", pk)
+	if pk["teacher"] != "Ушедший Учитель" || pk["ext_teacher"] != "" || pk["plan"].(float64) != 8 || pk["notes"] != "заметка, с запятой" {
+		t.Fatalf("ученик учителя, которому перенос завёл учётку: %v", pk)
+	}
+	// новая учётка учителя: логин и пароль директор видит один раз, в ответе переноса; с ними учитель входит
+	cr := c["created"].([]any)[0].(map[string]any)
+	if cr["login"] == "" || len(cr["password"].(string)) < 8 {
+		t.Fatalf("новая учётка учителя: %v", cr)
+	}
+	tn := newClient(t, dir.srv)
+	tn.ok("POST", "/api/login", map[string]string{"login": cr["login"].(string), "password": cr["password"].(string)})
+	if me := tn.ok("GET", "/api/state", nil); me["user"].(map[string]any)["role"] != "teacher" {
+		t.Fatalf("новая учётка — не учитель: %v", me["user"])
 	}
 	card := t1.ok("GET", fmt.Sprintf("/api/teaching/students/%d", idOf(o)), nil)
 	if len(card["reports"].([]any)) != 1 || len(card["log"].([]any)) != 1 {
@@ -403,14 +417,9 @@ func TestTeachingImport(t *testing.T) {
 	}
 	// повтор не создаёт дублей
 	again := send(true)
-	if again["students_new"].(float64) != 0 || again["marks_new"].(float64) != 0 || again["reports_new"].(float64) != 0 || again["log_new"].(float64) != 0 {
+	if again["students_new"].(float64) != 0 || again["marks_new"].(float64) != 0 || again["reports_new"].(float64) != 0 || again["log_new"].(float64) != 0 ||
+		len(again["created"].([]any)) != 0 || fmt.Sprint(again["teachers_matched"]) != "[Гульнар Тестова Ушедший Учитель]" {
 		t.Fatalf("повторный перенос создал дубли: %v", again)
-	}
-	// после того как директор завёл учётку учителя, повторный перенос сам назначает его ученикам
-	dir.ok("POST", "/api/users", map[string]any{"login": "old", "name": "Ушедший Учитель", "role": "teacher", "password": "Pass-old-77"})
-	send(true)
-	if studentsOf(teachList(dir, ""))["Перизат Ким"]["teacher"] != "Ушедший Учитель" {
-		t.Fatal("повторный перенос должен назначить найденного учителя")
 	}
 	// кредиты по перенесённым урокам идут текущему учителю ученика
 	m, _ := teachPrevMonth()

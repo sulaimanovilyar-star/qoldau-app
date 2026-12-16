@@ -3,7 +3,9 @@
 // Учитель видит и отмечает только своих учеников. Директор и администратор видят всех,
 // назначают учителей, смотрят уроки-кредиты учителей и переносят данные из Бугмашины.
 
-const T_ST = [['present', 'П', 'Был'], ['late', 'О', 'Опоздал'], ['excused', 'У', 'Уважительная причина'], ['absent', 'Н', 'Не был']];
+// отметки урока: подписи словами (раньше были буквы П, О, У, Н — непонятно)
+const T_ST = [['present', 'Был', 'Был на уроке'], ['late', 'Опоздал', 'Пришёл с опозданием'], ['excused', 'Уваж.', 'Не был по уважительной причине'], ['absent', 'Не был', 'Не был без причины']];
+const tLessons = n => n + ' ' + plural(n, 'урок', 'урока', 'уроков');
 const T_RISK = { stable: 'ok', attention: 'warn', critical: 'bad', nodata: '' };
 const T_WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
@@ -11,7 +13,7 @@ const T_WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
   const st = document.createElement('style');
   st.textContent = `
 .tq{display:flex;gap:3px;align-items:center;flex-wrap:nowrap}
-.tq button{all:unset;box-sizing:border-box;min-width:26px;height:26px;padding:0 4px;text-align:center;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--mut);background:var(--win)}
+.tq button{all:unset;box-sizing:border-box;min-width:26px;height:26px;padding:0 6px;white-space:nowrap;text-align:center;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--mut);background:var(--win)}
 .tq button:hover{background:var(--pan)}
 .tq button[disabled]{opacity:.35;cursor:default}
 /* «Контроль учителей»: всё видно, ничего не меняется — кнопки отметок не нажимаются, кнопок изменения нет */
@@ -62,7 +64,50 @@ th[data-tsort]{cursor:pointer;user-select:none}
 .tj-m.present{background:var(--ok)}.tj-m.late{background:var(--warn)}.tj-m.excused{background:var(--acc)}.tj-m.absent{background:var(--bad)}
 .tj-m.oth{opacity:.45}
 .tj-leg{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:13px}
-.tj-leg>span{display:inline-flex;gap:6px;align-items:center}`;
+.tj-leg>span{display:inline-flex;gap:6px;align-items:center}
+.tc-sum{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 8px}
+.tc-s{display:flex;align-items:baseline;gap:6px;padding:8px 12px;border-radius:12px;background:var(--win);box-shadow:var(--sh);font-size:13px}
+.tc-s b{font-size:20px}
+.tc-s.ok b{color:var(--ok)}.tc-s.warn b{color:var(--warn)}.tc-s.acc b{color:var(--acc)}.tc-s.bad b{color:var(--bad)}.tc-s.mute b{color:var(--mut)}
+.tcal2{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:8px 0}
+.tcal2 .h{font-size:12px;color:var(--mut);text-align:center;font-weight:600}
+.tc-day{all:unset;box-sizing:border-box;min-height:80px;padding:6px 8px;border-radius:10px;background:var(--win);box-shadow:var(--sh);cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0;overflow:hidden}
+.tc-day:hover{filter:brightness(.97)}
+.tc-n{font-weight:700;font-size:14px;line-height:1.2}
+.tc-day.we .tc-n{color:var(--mut)}
+.tc-st{align-self:flex-start;max-width:100%;padding:1px 8px;border-radius:999px;font-weight:600;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc-x{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc-day.present{background:var(--okb)}.tc-day.present .tc-st{background:var(--ok);color:var(--okt)}
+.tc-day.late{background:var(--warnb)}.tc-day.late .tc-st{background:var(--warn);color:#fff}
+.tc-day.excused{background:var(--acc2)}.tc-day.excused .tc-st{background:var(--acc);color:#fff}
+.tc-day.absent{background:var(--badb)}.tc-day.absent .tc-st{background:var(--bad);color:#fff}
+.tc-day.nomark .tc-st{border:1px dashed var(--warn);color:var(--warn)}
+.tc-day.plan .tc-st{background:var(--acc2);color:var(--acct)}
+.tc-day.plan{box-shadow:0 0 0 1px var(--acc)}
+.tc-day.off{opacity:.5}
+.tc-day.fut{cursor:default}
+.tc-day.fut:not(.plan) .tc-n{opacity:.45}
+.tc-day.today{box-shadow:0 0 0 2px var(--ink)}
+.tc-day.sel{box-shadow:0 0 0 2px var(--acc)}
+.tc-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:2px 0 12px}
+.tc-leg span{display:inline-flex;align-items:center;gap:5px}
+.tc-leg i{display:inline-block;width:12px;height:12px;border-radius:4px;box-sizing:border-box}
+@media (max-width:640px){.tc-day{min-height:56px;padding:4px}.tc-x{display:none}.tc-st{font-size:9px;padding:0 4px}}
+.tt-head{margin-bottom:12px}
+.tt-week{display:grid;grid-template-columns:repeat(7,minmax(118px,1fr));gap:8px;overflow-x:auto;padding:2px 2px 6px}
+.tt-day{background:var(--pan);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:96px}
+.tt-day.now{box-shadow:0 0 0 2px var(--acc)}
+.tt-dh{font-weight:700;font-size:13px}
+.tt-day.we .tt-dh{color:var(--mut)}
+.tt-les{all:unset;box-sizing:border-box;display:grid;gap:2px;padding:7px 9px;border-radius:9px;background:var(--win);box-shadow:var(--sh);cursor:pointer;font-size:12px;min-width:0}
+.tt-les:hover{background:var(--acc2)}
+.tt-les b{font-size:13px}
+.tt-les span{overflow:hidden;text-overflow:ellipsis}
+.tt-free{font-size:12px;color:var(--mut)}
+.tj-who{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:14px;align-items:center;flex:1;min-width:0;border-radius:12px}
+.tj-who:hover h2{color:var(--acct)}
+.tj-who .sub b{color:var(--acct);font-weight:600}
+`;
   document.head.appendChild(st);
 })();
 
@@ -171,9 +216,9 @@ function tQuick(s) {
   if (s.archived) return '<span class="sub">в архиве</span>';
   const m = s.mark, dis = m ? '' : 'disabled', info = m ? [m.topic && 'Тема: ' + m.topic, m.note].filter(Boolean).join(' · ') : '';
   return `<div class="tq" data-sid="${s.id}">${T_ST.map(([k, l, t]) => `<button class="${m && m.status === k ? 'on ' + k : ''}" data-tst="${k}" title="${t}">${l}</button>`).join('')}
-    <input type="number" min="1" max="10" placeholder="балл" data-tsc value="${m && m.score != null ? m.score : ''}" ${dis} title="Оценка от 1 до 10">
+    ${m ? `<input type="number" min="1" max="10" placeholder="балл" data-tsc value="${m && m.score != null ? m.score : ''}" ${dis} title="Оценка от 1 до 10">
     <select data-thw ${dis} title="Домашнее задание"><option value="">ДЗ —</option><option value="1" ${m && m.homework === true ? 'selected' : ''}>сделал</option><option value="0" ${m && m.homework === false ? 'selected' : ''}>не сделал</option></select>
-    <button data-tnote ${dis} class="${info ? 'has' : ''}" title="${esc(info || 'Тема урока и комментарий')}">${ic('edit')}</button>${m ? '<button data-tclr title="Снять отметку">✕</button>' : ''}</div>`;
+    <button data-tnote ${dis} class="${info ? 'has' : ''}" title="${esc(info || 'Тема урока и комментарий')}">${ic('edit')}</button><button data-tclr title="Снять отметку">✕</button>` : ''}</div>`;
 }
 
 function tDrawList() {
@@ -194,9 +239,9 @@ function tDrawList() {
       ${isDir ? `<td>${s.teacher_id ? esc(s.teacher) : `<span class="tag warn">не назначен</span>${s.ext_teacher ? `<br><span class="sub">в Бугмашине: ${esc(s.ext_teacher)}</span>` : ''}`}</td>` : ''}
       <td>${esc(s.group || '—')}<br><span class="sub">${esc([s.program, s.level].filter(Boolean).join(' · '))}</span></td>
       <td>${tPlan(s.month_lessons, s.plan)}</td>
-      <td>${s.start_date ? fd(s.start_date) : '—'}${s.end_date ? `<br><span class="${left < 0 ? 'tag bad' : left <= 14 ? 'tag warn' : 'sub'}">${left < 0 ? 'завершён ' + fd(s.end_date) : 'до ' + fd(s.end_date)}</span>` : ''}</td>
+      <td><span style="white-space:nowrap">${s.start_date ? 'с ' + fd(s.start_date) : '—'}</span>${s.end_date ? `<br><span class="${left < 0 ? 'tag bad' : left <= 14 ? 'tag warn' : 'sub'}">${left < 0 ? 'завершён ' + fd(s.end_date) : 'до ' + fd(s.end_date)}</span>` : ''}</td>
       <td>${tQuick(s)}</td>
-      <td class="n">${st.total ? st.att + '%' : '—'}<br><span class="sub">${st.total} ур.</span></td><td class="n">${st.avg == null ? '—' : st.avg}</td><td class="n">${tPct(st.hw)}</td>
+      <td class="n">${st.total ? st.att + '%' : '—'}<br><span class="sub">${st.total ? tLessons(st.total) : 'уроков нет'}</span></td><td class="n">${st.avg == null ? '—' : 'оценка ' + st.avg}<br><span class="sub">ДЗ ${tPct(st.hw)}</span></td>
       <td>${tRiskTag(s.risk, d.risk_names)}</td></tr>`;
   };
   $('#tBody').innerHTML = `<div class="row" style="margin-bottom:10px">
@@ -211,9 +256,9 @@ function tDrawList() {
       <button class="btn sm p" id="tBP">Отметить «Был» на ${fd(d.date)}</button><button class="btn sm" id="tBR">Отметить за период…</button>
       ${isDir ? `<select id="tBT" style="width:190px"><option value="">— учитель —</option>${tOpt('0', '', 'снять учителя')}${d.teachers.map(t => tOpt(t.id, '', t.name)).join('')}</select><button class="btn sm" id="tBA">Назначить</button>` : ''}
       <button class="btn sm" id="tBX">${anyArch ? 'Вернуть из архива' : 'В архив'}</button><button class="btn sm" id="tB0">Снять выбор</button></div>` : ''}
-    <p class="sub" style="margin:0 0 8px">Отметка урока: выбери дату сверху, нажми <b>П</b> (был), <b>О</b> (опоздал), <b>У</b> (уважительная причина) или <b>Н</b> (не был), затем поставь оценку и ДЗ. Карандаш — тема урока и комментарий.</p>
-    <div class="tablewrap"><table><tr><th><input type="checkbox" id="tSelAll" ${L.length && sel.length === L.length ? 'checked' : ''} title="Выбрать всех"></th>${th('name', 'Ученик')}${isDir ? th('teacher', 'Учитель') : ''}<th>Группа</th>${th('lessons', 'План месяца')}${th('end', 'Сроки')}<th>Отметка на ${fd(d.date)}</th>${th('att', 'Посещ.', 'n')}${th('avg', 'Ср.', 'n')}${th('hw', 'ДЗ', 'n')}${th('risk', 'Состояние')}</tr>
-    ${L.map(row).join('') || `<tr><td colspan="11" class="sub">${d.students.length ? 'Под фильтр никто не подходит' : isDir ? 'Учеников пока нет. Ученики из сделок 4+1 появляются сами; можно добавить вручную или перенести из Бугмашины.' : 'У тебя пока нет учеников. Их назначает директор, или добавь ученика сам.'}</td></tr>`}</table></div>`;
+    <p class="sub" style="margin:0 0 8px">Отметить урок: выбери дату вверху и нажми у ученика <b>«Был»</b>, <b>«Опоздал»</b>, <b>«Уваж.»</b> (уважительная причина) или <b>«Не был»</b>. После отметки можно поставить оценку (1–10), ДЗ и тему урока (карандаш).</p>
+    <div class="tablewrap"><table><tr><th><input type="checkbox" id="tSelAll" ${L.length && sel.length === L.length ? 'checked' : ''} title="Выбрать всех"></th>${th('name', 'Ученик')}${isDir ? th('teacher', 'Учитель') : ''}<th>Группа</th>${th('lessons', 'Уроков в месяце')}${th('end', 'Учится')}<th>Отметка на ${fd(d.date)}</th>${th('att', 'Посещаемость', 'n')}${th('avg', 'Оценка и ДЗ', 'n')}${th('risk', 'Состояние')}</tr>
+    ${L.map(row).join('') || `<tr><td colspan="${isDir ? 10 : 9}" class="sub">${d.students.length ? 'Под фильтр никто не подходит' : isDir ? 'Учеников пока нет. Ученики из сделок 4+1 появляются сами; можно добавить вручную или перенести из Бугмашины.' : 'У тебя пока нет учеников. Их назначает директор, или добавь ученика сам.'}</td></tr>`}</table></div>`;
   const re = () => tDrawList();
   $('#tQ').oninput = e => { F.q = e.target.value; clearTimeout(tDrawList.t); tDrawList.t = setTimeout(() => { re(); const q = $('#tQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 250); };
   [['#tFT', 'teacher'], ['#tFG', 'group'], ['#tFP', 'program'], ['#tFL', 'level'], ['#tFS', 'status']].forEach(([id, k]) => { if ($(id)) $(id).onchange = e => { F[k] = e.target.value; re(); }; });
@@ -312,24 +357,52 @@ function tCardDraw(el, c, tab, month, close) {
         <div class="tile"><span class="sub">Посещаемость</span><b>${st.total ? st.att + '%' : '—'}</b></div><div class="tile"><span class="sub">Ср. оценка</span><b>${st.avg == null ? '—' : st.avg}</b></div>
         <div class="tile"><span class="sub">ДЗ выполнено</span><b>${tPct(st.hw)}</b></div><div class="tile ${T_RISK[s.risk] || ''}"><span class="sub">Состояние</span><b style="font-size:18px">${esc(c.risk_names[s.risk])}</b></div></div>`;
   } else if (tab === 'journal') {
+    // календарь месяца: в каждом дне словами — был, опоздал, не был; дни уроков по расписанию и пропущенные отметки
     const [y, mo] = month.split('-').map(Number), first = new Date(y, mo - 1, 1), dim = new Date(y, mo, 0).getDate(), lead = (first.getDay() + 6) % 7;
     const by = {}; c.marks.forEach(m => by[m.day] = m);
     const inMonth = c.marks.filter(m => m.day.startsWith(month)), td = today(), sel = el.dataset.tday && el.dataset.tday.startsWith(month) ? el.dataset.tday : '';
-    let cells = T_WD.map(w => `<div class="h">${w}</div>`).join('') + '<div></div>'.repeat(lead);
+    const grp = (d.groups || []).find(g => g.id === s.group_id);
+    const plan = tSched(s.schedule) || tSched(grp && grp.schedule);
+    const from = s.start_date || '', to = s.end_date || '9999-12-31';
+    const WORD = { present: 'Был', late: 'Опоздал', excused: 'Уваж. причина', absent: 'Не был' };
+    let cells = T_WD.map((w, i) => `<div class="h">${w}</div>`).join('') + '<div></div>'.repeat(lead), noMark = 0;
     for (let i = 1; i <= dim; i++) {
-      const iso = `${month}-${pad(i)}`, m = by[iso];
-      cells += `<button data-tday="${iso}" class="${m ? m.status : ''} ${iso === td ? 'today' : ''} ${iso > td ? 'fut' : ''} ${iso === sel ? 'sel' : ''}" title="${fd(iso)}${m ? ' · ' + esc(c.mark_names[m.status]) : ''}">${i}</button>`;
+      const iso = `${month}-${pad(i)}`, m = by[iso], wd = (lead + i - 1) % 7;
+      const lesson = plan && plan.days.includes(wd) && iso >= from && iso <= to;
+      let cls = '', inner = '', tip = fd(iso);
+      if (m) {
+        cls = m.status;
+        inner = `<span class="tc-st">${WORD[m.status] || esc(c.mark_names[m.status])}</span>${m.score != null ? `<span class="tc-x">оценка ${m.score}</span>` : ''}${m.homework != null ? `<span class="tc-x">ДЗ ${m.homework ? 'сделал' : 'не сделал'}</span>` : ''}${m.topic ? `<span class="tc-x">${esc(m.topic)}</span>` : ''}`;
+        tip += ' · ' + [c.mark_names[m.status], m.score != null ? 'оценка ' + m.score : '', m.homework != null ? 'ДЗ ' + (m.homework ? 'сделал' : 'не сделал') : '', m.topic, m.note].filter(Boolean).join(' · ');
+      } else if (lesson && iso < td) {
+        cls = 'nomark'; noMark++;
+        inner = '<span class="tc-st">нет отметки</span>';
+        tip += ' · по расписанию был урок, отметки нет';
+      } else if (lesson) {
+        cls = 'plan';
+        inner = `<span class="tc-st">урок${plan.time ? ' ' + esc(plan.time) : ''}</span>`;
+        tip += ' · урок по расписанию';
+      }
+      if (iso < from || iso > to) cls += ' off';
+      cells += `<button data-tday="${iso}" class="tc-day ${cls} ${wd > 4 ? 'we' : ''} ${iso === td ? 'today' : ''} ${iso > td ? 'fut' : ''} ${iso === sel ? 'sel' : ''}" title="${esc(tip)}"><span class="tc-n">${i}</span>${inner}</button>`;
     }
+    const n = k => inMonth.filter(m => m.status === k).length;
+    const last = c.marks.filter(m => m.status === 'present' || m.status === 'late').map(m => m.day).sort().pop();
     const sm = sel ? by[sel] : null;
-    const shift = n => { const x = new Date(y, mo - 1 + n, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; };
+    const shift = k => { const x = new Date(y, mo - 1 + k, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; };
+    const chip = (cls, v, l) => `<div class="tc-s ${cls}"><b>${v}</b><span>${l}</span></div>`;
     body = `<div class="bar" style="margin:0"><div class="row"><button class="btn sm" data-tmon="${shift(-1)}">‹</button><b style="min-width:130px;text-align:center">${monthLabel(month)}</b><button class="btn sm" data-tmon="${shift(1)}">›</button></div>
         <div>Проведено за месяц: ${tPlan(inMonth.length, s.plan)}</div></div>
-      <div class="tcal">${cells}</div>
+      <div class="tc-sum">${chip('ok', n('present'), 'был на уроке')}${chip('warn', n('late'), 'опоздал')}${chip('acc', n('excused'), 'не был по уважительной причине')}${chip('bad', n('absent'), 'не был')}${plan ? chip('mute', noMark, 'урок прошёл, отметки нет') : ''}</div>
+      <p class="sub" style="margin:0 0 4px">${plan ? `Уроки по расписанию: <b>${esc(plan.days.map(i => T_WD[i]).join(', '))}${plan.time ? ' ' + esc(plan.time) : ''}</b>.` : `Расписание не указано: впишите дни и время в «Изменить» (например «Пн, Ср, Пт 18:00») — тогда в календаре будут видны дни уроков и пропуски.`}
+        ${last ? ` Последний раз был на уроке: <b>${fd(last)}</b>.` : ''}</p>
+      <div class="tcal2">${cells}</div>
+      <div class="tc-leg"><span><i style="background:var(--ok)"></i>был</span><span><i style="background:var(--warn)"></i>опоздал</span><span><i style="background:var(--acc)"></i>уважительная причина</span><span><i style="background:var(--bad)"></i>не был</span>${plan ? '<span><i style="background:var(--acc2);box-shadow:0 0 0 1px var(--acc)"></i>урок по расписанию</span><span><i style="border:1px dashed var(--warn)"></i>урок прошёл, отметки нет</span>' : ''}</div>
       ${s.archived ? '<p class="sub">Ученик в архиве: отмечать нельзя.</p>' : sel ? `<div class="panel" style="padding:10px 12px"><b>${fd(sel)}</b> <span class="sub">${sm ? esc(c.mark_names[sm.status]) : 'нет отметки'}</span>
         <div class="row" style="margin-top:6px"><div class="tq">${T_ST.map(([k, l, t]) => `<button class="${sm && sm.status === k ? 'on ' + k : ''}" data-cst="${k}" title="${t}">${l}</button>`).join('')}${sm ? '<button data-cclr title="Снять отметку">✕</button>' : ''}</div>
-        ${sm ? '<button class="btn sm" data-cnote>Тема и комментарий</button>' : ''}</div></div>` : '<p class="sub">Нажми на день, чтобы поставить или снять отметку. Оценку и ДЗ удобнее ставить в списке учеников.</p>'}
+        ${sm ? '<button class="btn sm" data-cnote>Тема и комментарий</button>' : ''}</div></div>` : '<p class="sub">Нажмите на день, чтобы поставить или снять отметку. Оценку и ДЗ удобнее ставить в списке учеников.</p>'}
       <h3 style="margin:14px 0 8px">Все уроки</h3>
-      <div class="tablewrap"><table><tr><th>Дата</th><th>Отметка</th><th class="n">Оценка</th><th>ДЗ</th><th>Тема</th><th>Комментарий</th></tr>
+      <div class="tablewrap"><table><tr><th>Дата</th><th>Был ли на уроке</th><th class="n">Оценка</th><th>ДЗ</th><th>Тема</th><th>Комментарий</th></tr>
       ${c.marks.slice().reverse().map(m => `<tr><td>${fd(m.day)}</td><td><span class="tag ${{ present: 'ok', late: 'warn', excused: 'acc', absent: 'bad' }[m.status]}">${esc(c.mark_names[m.status])}</span></td><td class="n">${m.score == null ? '—' : m.score}</td>
         <td>${m.homework == null ? '—' : m.homework ? 'сделал' : 'не сделал'}</td><td>${esc(m.topic)}</td><td>${esc(m.note)}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Отметок пока нет</td></tr>'}</table></div>`;
   } else if (tab === 'reports') {
@@ -472,6 +545,7 @@ async function tDrawJournal() {
     || '<span class="sub">Учителей пока нет. Заведи сотрудника с должностью «Учитель» в разделе «Сотрудники».</span>'}</div></div>` : '';
   if (!j.teacher) { $('#tBody').innerHTML = pick; tJournalBind(); return; }
   const studs = j.students, days = j.days, marked = studs.filter(s => s.total);
+  const bmWait = (d.students || []).filter(s => !s.archived && !s.teacher_id && s.ext_teacher && tNorm(s.ext_teacher) === tNorm(j.name)).length;
   const avg = marked.length ? Math.round(marked.reduce((a, s) => a + s.att, 0) / marked.length) : null;
   const wd = s => T_WD[(new Date(s + 'T00:00:00').getDay() + 6) % 7];
   const L = { present: 'П', late: 'О', excused: 'У', absent: 'Н' };
@@ -492,9 +566,9 @@ async function tDrawJournal() {
     ${sec.map(x => (sec.length > 1 || x.k !== 'Без группы' ? `<tr class="tj-g"><td colspan="${days.length + 4}">${esc(x.k)}</td></tr>` : '') + x.l.map(row).join('')).join('')}</table></div>
     ${days.length ? '' : '<p class="sub">В этом месяце уроки ещё не отмечали.</p>'}
     <div class="tj-leg"><span><span class="tj-m present">П</span> был</span><span><span class="tj-m late">О</span> опоздал</span><span><span class="tj-m excused">У</span> уважительная причина</span><span><span class="tj-m absent">Н</span> не был</span></div>`
-    : `<div class="panel sub">У ${isDir ? 'этого учителя' : 'тебя'} пока нет учеников.</div>`;
+    : `<div class="panel sub">У ${isDir ? 'этого учителя' : 'тебя'} пока нет учеников.${isDir && bmWait ? ` В Бугмашине к нему записаны ${tStudents(bmWait)}: нажмите на его имя выше, чтобы назначить их.` : ''}</div>`;
   $('#tBody').innerHTML = `${pick}
-    <div class="panel tj-head"><span class="ava big">${esc(initials(j.name || S.me.name))}</span><div style="flex:1;min-width:0"><h2 style="margin:0">${esc(j.name || S.me.name)}</h2><span class="sub">Учитель</span></div>
+    <div class="panel tj-head"><button class="tj-who" id="tjWho" title="Профиль, график на неделю и все ученики"><span class="ava big">${esc(initials(j.name || S.me.name))}</span><div style="flex:1;min-width:0"><h2 style="margin:0">${esc(j.name || S.me.name)}</h2><span class="sub">Учитель · <b>профиль, график и ученики</b></span></div></button>
       <div class="row tj-mon"><button class="btn" id="tjPrev" title="Прошлый месяц">‹</button><b>${esc(monthLabel(F.jMonth))}</b><button class="btn" id="tjNext" title="Следующий месяц" ${F.jMonth >= thisMonth() ? 'disabled' : ''}>›</button></div></div>
     <div class="tiles">
       <div class="tile"><span class="sub">Учеников</span><b>${studs.filter(s => !s.moved).length}</b></div>
@@ -508,13 +582,14 @@ async function tDrawJournal() {
     <h3 style="margin:18px 0 8px">Журнал за ${esc(monthLabel(F.jMonth))}</h3>
     ${grid}`;
   tJournalBind();
+  $('#tjWho').onclick = () => tTeacherCard(j.teacher);
   $('#tjPrev').onclick = () => { F.jMonth = tAddMonths(F.jMonth + '-01', -1).slice(0, 7); tDrawJournal(); };
   $('#tjNext').onclick = () => { F.jMonth = tAddMonths(F.jMonth + '-01', 1).slice(0, 7); tDrawJournal(); };
   $$('[data-js]').forEach(a => a.onclick = run(async e => { e.preventDefault(); await tCard(+a.dataset.js); }));
   $$('[data-jg]').forEach(b => b.onclick = run(() => tGroupCard(d.groups.find(g => g.id === +b.dataset.jg) || j.groups.find(g => g.id === +b.dataset.jg))));
 }
 function tJournalBind() {
-  $$('[data-jt]').forEach(b => b.onclick = () => { tState().jt = +b.dataset.jt; tDrawJournal(); });
+  $$('[data-jt]').forEach(b => b.onclick = () => { tState().jt = +b.dataset.jt; tDrawJournal(); tTeacherCard(+b.dataset.jt); });
 }
 
 // ---------- учителя и уроки-кредиты (директор) ----------
@@ -541,9 +616,9 @@ async function tDrawTeachers() {
       <li>Урок засчитывается тому учителю, кто его провёл. Если ученика передали другому учителю, прежний свои уроки не теряет.</li>
       <li>Сумма «по ставке» — подсказка для бонуса. В зарплату бонус директор вносит сам (как и в Бугмашине).</li></ul>
       <form id="tRate" class="row"><label class="f" style="width:240px">Ставка за урок, ₸ (14 000 ₸ за 12 уроков ≈ 1 167 ₸)<input type="number" name="rate" min="0" step="1" value="${cr.rate}"></label><button class="btn p">Сохранить</button></form></div>` : ''}`;
-  if (!cr) { $$('[data-tt]').forEach(a => a.onclick = e => { e.preventDefault(); F.tab = 'list'; F.teacher = a.dataset.tt; F.status = 'active'; tDraw(); }); return; }
+  if (!cr) { $$('[data-tt]').forEach(a => a.onclick = e => { e.preventDefault(); tTeacherCard(+a.dataset.tt); }); return; }
   $('#tCrM').onchange = e => { if (e.target.value) { F.crMonth = e.target.value; tDrawTeachers(); } };
-  $$('[data-tt]').forEach(a => a.onclick = e => { e.preventDefault(); F.tab = 'list'; F.teacher = a.dataset.tt; F.status = 'active'; tDraw(); });
+  $$('[data-tt]').forEach(a => a.onclick = e => { e.preventDefault(); tTeacherCard(+a.dataset.tt); });
   $('#tRate').onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/teaching/rate', { rate: +e.target.rate.value || 0 }); toast('Ставка сохранена'); tDrawTeachers(); });
 }
 
@@ -581,15 +656,102 @@ async function tDossier(id) {
   toast('Открылось окно печати: можно распечатать или сохранить в PDF');
 }
 
+// ---------- расписание словами и карточка учителя ----------
+
+// tSched: дни недели (0 — понедельник) и время из расписания: «Пн, Ср, Пт 18:00», «вт/чт 19:30–21:00»,
+// «пн-пт 10:00», «будни». null — если дней в тексте нет.
+function tSched(text) {
+  const t = String(text || '').toLowerCase().replace(/ё/g, 'е');
+  const K = [['пн', 'понед', 'mon'], ['вт', 'втор', 'tue'], ['ср', 'сред', 'wed'], ['чт', 'четв', 'thu'], ['пт', 'пятн', 'fri'], ['сб', 'субб', 'sat'], ['вс', 'воскр', 'sun']];
+  const dayOf = w => K.findIndex(k => w === k[0] || k.slice(1).some(p => w.startsWith(p)));
+  const days = new Set();
+  t.replace(/([a-zа-я]+)\s*[-–—]\s*([a-zа-я]+)/g, (m, a, b) => {
+    const i = dayOf(a), j = dayOf(b);
+    if (i >= 0 && j >= 0) for (let k = i; ; k = (k + 1) % 7) { days.add(k); if (k === j) break; }
+    return m;
+  });
+  for (const w of t.match(/[a-zа-я]+/g) || []) { const i = dayOf(w); if (i >= 0) days.add(i); }
+  if (/будн/.test(t)) [0, 1, 2, 3, 4].forEach(i => days.add(i));
+  if (/выходн/.test(t)) [5, 6].forEach(i => days.add(i));
+  if (/ежеднев|каждый день/.test(t)) [0, 1, 2, 3, 4, 5, 6].forEach(i => days.add(i));
+  if (!days.size) return null;
+  const m = t.match(/(\d{1,2})[:.](\d{2})(?:\s*[-–—]\s*(\d{1,2})[:.](\d{2}))?/);
+  const time = m ? `${m[1].padStart(2, '0')}:${m[2]}${m[3] ? '–' + m[3].padStart(2, '0') + ':' + m[4] : ''}` : '';
+  return { days: [...days].sort((a, b) => a - b), time };
+}
+
+const T_WDF = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+const tNorm = x => String(x || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+
+// tTeacherCard: нажали на учителя — его профиль, график уроков на неделю и все его ученики
+function tTeacherCard(tid) {
+  tid = +tid;
+  if (!tid) return;
+  modal('<div id="ttBox"></div>', (el, close) => { el.classList.add('twide'); tTeacherDraw(el, tid, close); });
+}
+
+function tTeacherDraw(el, tid, close) {
+  const d = S.teachData || {}, canEdit = d.is_dir && !d.watch;
+  const t = (d.teachers || []).find(x => x.id === tid) || { id: tid, name: tid === S.me.id ? S.me.name : 'Учитель' };
+  const byName = (a, b) => a.name.localeCompare(b.name, 'ru');
+  const mine = (d.students || []).filter(s => !s.archived && s.teacher_id === tid).sort(byName);
+  const fromBm = (d.students || []).filter(s => !s.archived && !s.teacher_id && s.ext_teacher && tNorm(s.ext_teacher) === tNorm(t.name)).sort(byName);
+  const groups = (d.groups || []).filter(g => !g.archived && g.teacher_id === tid);
+  // неделя: группы — по расписанию группы, ученик без группы — по своему
+  const week = T_WDF.map(() => []), loose = [];
+  for (const g of groups) {
+    const who = mine.filter(s => s.group_id === g.id), p = tSched(g.schedule);
+    const it = { time: p ? p.time : '', title: g.name, who: who.map(s => s.name), gid: g.id };
+    if (p) p.days.forEach(i => week[i].push(it)); else loose.push({ ...it, raw: g.schedule });
+  }
+  for (const s of mine.filter(s => !s.group_id || !groups.some(g => g.id === s.group_id))) {
+    const p = tSched(s.schedule), it = { time: p ? p.time : '', title: s.name, who: [], sid: s.id };
+    if (p) p.days.forEach(i => week[i].push(it)); else loose.push({ ...it, raw: s.schedule });
+  }
+  week.forEach(l => l.sort((a, b) => (a.time || '99').localeCompare(b.time || '99')));
+  const now = (new Date().getDay() + 6) % 7, perWeek = week.reduce((a, l) => a + l.length, 0);
+  const marked = mine.filter(s => s.stats.total), att = marked.length ? Math.round(marked.reduce((a, s) => a + s.stats.att, 0) / marked.length) : null;
+  const les = x => `<button class="tt-les" ${x.gid ? `data-ttg="${x.gid}"` : `data-tts="${x.sid}"`} title="${esc(x.who.join(', ') || x.title)}"><b>${esc(x.time || 'время не указано')}</b><span>${esc(x.title)}</span>${x.who.length ? `<span class="sub">${esc(x.who.slice(0, 3).join(', '))}${x.who.length > 3 ? ' и ещё ' + (x.who.length - 3) : ''}</span>` : ''}</button>`;
+  el.innerHTML = `<div class="tj-head tt-head"><span class="ava big">${esc(initials(t.name))}</span>
+      <div style="flex:1;min-width:0"><h2 style="margin:0">${esc(t.name)}</h2><span class="sub">Учитель · ${tStudents(mine.length)}${groups.length ? ' · ' + groups.length + ' ' + plural(groups.length, 'группа', 'группы', 'групп') : ''}</span></div>
+      <div class="row"><button class="btn" id="ttProf">Профиль сотрудника</button><button class="btn" data-close>Закрыть</button></div></div>
+    <div class="tiles">
+      <div class="tile"><span class="sub">Учеников</span><b>${mine.length}</b></div>
+      <div class="tile"><span class="sub">Уроков в неделю</span><b>${perWeek}</b><span class="sub">по расписанию</span></div>
+      <div class="tile ${att == null ? '' : att >= 85 ? 'ok' : att >= 70 ? 'warn' : 'bad'}"><span class="sub">Посещаемость</span><b>${att == null ? '—' : att + '%'}</b><span class="sub">в среднем по ученикам</span></div>
+    </div>
+    <h3 style="margin:16px 0 8px">График на неделю</h3>
+    <div class="tt-week">${week.map((l, i) => `<div class="tt-day ${i === now ? 'now' : ''} ${i > 4 ? 'we' : ''}"><div class="tt-dh">${T_WDF[i]}${i === now ? ' <span class="tag acc">сегодня</span>' : ''}</div>
+      ${l.map(les).join('') || '<span class="tt-free">нет уроков</span>'}</div>`).join('')}</div>
+    ${loose.length ? `<p class="sub">Без дней недели в расписании: ${loose.map(x => `<a href="#" ${x.gid ? `data-ttg="${x.gid}"` : `data-tts="${x.sid}"`}>${esc(x.title)}</a>${x.raw ? ' («' + esc(x.raw) + '»)' : ''}`).join(', ')}. Чтобы урок попал в график, впишите дни и время, например «Пн, Ср, Пт 18:00».</p>` : ''}
+    <h3 style="margin:16px 0 8px">Ученики (${mine.length})</h3>
+    ${mine.length ? `<div class="tablewrap"><table><tr><th>Ученик</th><th>Группа</th><th>Уроков в месяце</th><th class="n">Посещаемость</th><th>Состояние</th></tr>
+      ${mine.map(s => `<tr><td><a href="#" data-tts="${s.id}"><b>${esc(s.name)}</b></a>${s.schedule ? `<br><span class="sub">${esc(s.schedule)}</span>` : ''}</td><td>${esc(s.group || '—')}</td><td>${tPlan(s.month_lessons, s.plan)}</td>
+        <td class="n">${s.stats.total ? s.stats.att + '%' : '—'}</td><td>${tRiskTag(s.risk, d.risk_names)}</td></tr>`).join('')}</table></div>` : '<p class="sub">Учеников пока нет.</p>'}
+    ${fromBm.length ? `<div class="panel" style="margin-top:12px"><b>В Бугмашине к этому учителю записаны ещё ${tStudents(fromBm.length)}, здесь они без учителя</b>
+      <p class="sub" style="margin:6px 0">${fromBm.map(s => esc(s.name)).join(', ')}</p>
+      ${canEdit ? `<button class="btn p" id="ttAssign">Назначить их этому учителю</button>` : ''}</div>` : ''}
+    <div class="row" style="margin-top:12px"><button class="btn" id="ttList">Открыть его учеников в списке</button></div>`;
+  $('#ttProf', el).onclick = () => openProfile(tid);
+  $('#ttList', el).onclick = () => { const F = tState(); F.tab = 'list'; F.teacher = String(tid); F.status = 'active'; close(); tDraw(); };
+  $$('[data-tts]', el).forEach(a => a.onclick = run(async e => { e.preventDefault(); await tCard(+a.dataset.tts); }));
+  $$('[data-ttg]', el).forEach(a => a.onclick = run(async e => { e.preventDefault(); const g = (d.groups || []).find(x => x.id === +a.dataset.ttg); if (g) await tGroupCard(g); }));
+  if ($('#ttAssign', el)) $('#ttAssign', el).onclick = run(async () => {
+    if (!confirm(`Назначить ${tStudents(fromBm.length)} учителю ${t.name}?`)) return;
+    const r = await api('POST', '/api/teaching/assign', { ids: fromBm.map(s => s.id), teacher_id: tid });
+    toast(`Назначено: ${r.changed != null ? r.changed : fromBm.length}`);
+    await tReload();
+    tTeacherDraw(el, tid, close);
+  });
+}
+
 // ---------- перенос из Бугмашины (директор) ----------
 
 function tImportDialog() {
   let files = [];
   modal(`<h2>Перенос обучения из Бугмашины</h2>
-    <p>В Бугмашине обучение хранится в отдельных таблицах. Выгрузи их в CSV (Supabase → Table editor → таблица → Export → CSV) и выбери все файлы сразу:</p>
-    <ul class="sub" style="padding-left:18px;margin:4px 0 10px"><li><b>language_students</b> — ученики</li><li><b>language_attendance</b> — отметки уроков</li><li><b>language_student_reports</b> — отчёты учителей</li>
-      <li><b>language_student_teacher_log</b> — смены учителей</li><li><b>user_profiles</b> или <b>employees</b> — чтобы узнать имена учителей (почта не сохраняется)</li></ul>
-    <p class="sub">Сначала программа покажет, что будет перенесено, и ничего не запишет. Учителя находятся по ФИО среди сотрудников с должностью «Учитель». Кого нет — ученики останутся без учителя; заведи учётку и перенеси ещё раз, учитель назначится сам. Повтор не создаёт дублей. Саму Бугмашину перенос не меняет.</p>
+    <p>Выберите сразу все файлы из папки с выгрузкой обучения (в окне выбора нажмите Ctrl+A): ученики, отметки уроков, отчёты, смены учителей и списки сотрудников. Лишние файлы программа пропустит.</p>
+    <p class="sub">Сначала программа покажет, что будет перенесено, и ничего не запишет. Учитель узнаётся по его входу в Бугмашине, даже если ФИО там написано иначе. Нынешним учителям без учётки в Qoldau программа заведёт её сама и покажет логин и пароль. Повторный перенос ничего не удваивает.</p>
     <div class="row"><label class="btn p upl">Выбрать файлы<input type="file" id="tbFile" accept=".csv" multiple></label><span class="sub" id="tbName"></span></div>
     <div id="tbRes" style="margin-top:12px"></div>
     <div class="row" style="margin-top:12px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
@@ -601,26 +763,52 @@ function tImportDialog() {
       if (!r.ok) throw new Error(res.error || 'Не получилось прочитать файлы');
       return res;
     };
+    const HOW = { found: ['ok', 'учётка есть'], create: ['acc', 'заведём учётку'], left: ['', 'ушёл — учётка не нужна'], ambiguous: ['warn', 'похожих учёток несколько — назначьте вручную'] };
+    const how = (x, done) => done && x.how === 'create' ? ['ok', 'учётка заведена'] : HOW[x.how];
+    const teachers = (r, done) => r.teachers.length ? `<h3 style="margin:14px 0 6px">Учителя</h3>
+      <div class="tablewrap"><table><tr><th>В Бугмашине</th><th class="n">Учеников сейчас</th><th class="n">Уроков</th><th>В Qoldau</th></tr>
+      ${r.teachers.map(x => `<tr><td>${esc(x.name)}</td><td class="n">${x.students}</td><td class="n">${x.marks}</td><td><span class="tag ${how(x, done)[0]}">${how(x, done)[1]}</span>${x.how === 'found' && x.user !== x.name ? ' ' + esc(x.user) : ''}${x.login ? ` <span class="sub">логин ${esc(x.login)}</span>` : ''}</td></tr>`).join('')}</table></div>` : '';
+    const credits = r => r.marks ? `<p class="sub">Кому засчитаны уроки: учителю, который поставил отметку, — ${r.marks_by_author}; учителю, у которого ученик был в тот день (отметку ставил директор или администратор), — ${r.marks_by_student}${r.marks_no_teacher ? `; без учителя — ${r.marks_no_teacher}` : ''}.</p>` : '';
+    const printList = html => {
+      const f = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      document.body.appendChild(f);
+      const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
+      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (err) { toast('Печать не открылась: ' + err.message, true); } setTimeout(() => f.remove(), 60000); }, 300);
+    };
+    const finished = r => {
+      const acc = r.created;
+      $('#tbRes', el).innerHTML = `<div class="banner ok">Готово. Перенесено: учеников ${r.students_new + r.students_joined}, уроков ${r.marks_new}, отчётов ${r.reports_new}${r.students_fixed + r.marks_fixed ? `; учитель назначен ещё ${r.students_fixed} ученикам и ${r.marks_fixed} урокам, перенесённым раньше` : ''}.</div>
+        ${acc.length ? `<h3 style="margin:14px 0 6px">Новые учётки учителей</h3>
+          <p class="sub">Запишите или отправьте учителям: пароли видны только сейчас. Потом пароль меняется кнопкой «Новый пароль» в профиле сотрудника.</p>
+          <div class="tablewrap"><table><tr><th>Учитель</th><th>Логин</th><th>Пароль</th></tr>${acc.map(a => `<tr><td>${esc(a.name)}</td><td><code>${esc(a.login)}</code></td><td><code>${esc(a.password)}</code></td></tr>`).join('')}</table></div>
+          <div class="row" style="margin-top:8px"><button class="btn p" id="tbCopy">Скопировать логины и пароли</button><button class="btn" id="tbPrint">Распечатать</button></div>` : ''}
+        ${teachers(r, true)}${credits(r)}`;
+      const text = acc.map(a => `${a.name} — логин: ${a.login}, пароль: ${a.password}`).join('\n');
+      if ($('#tbCopy', el)) $('#tbCopy', el).onclick = () => { navigator.clipboard ? navigator.clipboard.writeText(text).then(() => toast('Скопировано')) : prompt('Скопируйте:', text); };
+      if ($('#tbPrint', el)) $('#tbPrint', el).onclick = () => printList(`<!doctype html><meta charset="utf-8"><title>Учётки учителей</title><style>body{font:14px system-ui,sans-serif;margin:24px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:8px 12px;text-align:left}code{font-size:15px}</style>
+        <h2>Qoldau: учётки учителей</h2><table><tr><th>Учитель</th><th>Логин</th><th>Пароль</th></tr>${acc.map(a => `<tr><td>${esc(a.name)}</td><td><code>${esc(a.login)}</code></td><td><code>${esc(a.password)}</code></td></tr>`).join('')}</table>`);
+    };
     $('#tbFile', el).onchange = run(async ev => {
       files = [...ev.target.files]; ev.target.value = ''; if (!files.length) return;
       $('#tbName', el).textContent = `${files.length} ${plural(files.length, 'файл', 'файла', 'файлов')} · читаю…`;
       const r = await send(false).finally(() => { $('#tbName', el).textContent = files.map(f => f.name).join(', '); });
-      const n = r.students_new + r.marks_new + r.reports_new + r.log_new + r.students_joined;
+      const n = r.students_new + r.marks_new + r.reports_new + r.log_new + r.students_joined + r.students_fixed + r.marks_fixed + r.created.length;
       $('#tbRes', el).innerHTML = `<div class="tiles">
-          <div class="tile ok"><span class="sub">Учеников</span><b>${r.students_new}</b><span class="sub">новых из ${r.students}${r.students_joined ? `, ещё ${r.students_joined} совпали с учениками из сделок` : ''}</span></div>
-          <div class="tile ok"><span class="sub">Отметок уроков</span><b>${r.marks_new}</b><span class="sub">новых из ${r.marks}</span></div>
+          <div class="tile ok"><span class="sub">Учеников</span><b>${r.students_new}</b><span class="sub">новых из ${r.students}${r.students_joined ? `, ещё ${r.students_joined} совпали с учениками из сделок` : ''}${r.students_fixed ? `; ещё ${r.students_fixed} получат учителя` : ''}</span></div>
+          <div class="tile ok"><span class="sub">Уроков</span><b>${r.marks_new}</b><span class="sub">новых из ${r.marks}${r.marks_fixed ? `; ещё ${r.marks_fixed} перенесённым раньше будет засчитан учитель` : ''}</span></div>
           <div class="tile"><span class="sub">Отчётов</span><b>${r.reports_new}</b><span class="sub">новых из ${r.reports}</span></div>
           <div class="tile"><span class="sub">Смен учителя</span><b>${r.log_new}</b><span class="sub">новых из ${r.log}</span></div></div>
+        ${teachers(r)}${credits(r)}
         <p class="sub">Узнаны файлы: ${r.files.map(esc).join('; ') || '—'}${r.students_deal ? `. Связано со сделками в «Продажах»: ${r.students_deal}` : ''}</p>
-        ${r.unknown.length ? `<div class="banner warn">Не похожи на таблицы обучения (пропущены): ${r.unknown.map(esc).join(', ')}</div>` : ''}
-        ${r.marks_orphan ? `<div class="banner warn">Отметок без ученика: ${r.marks_orphan}. Добавь в загрузку файл language_students.</div>` : ''}
-        ${r.teachers_matched.length ? `<p class="sub">Учителя найдены в Qoldau: ${r.teachers_matched.map(esc).join(', ')}</p>` : ''}
-        ${r.teachers_unmatched.length ? `<div class="banner warn">Нет учётки в Qoldau (ученики будут без учителя): ${r.teachers_unmatched.map(esc).join(', ')}</div>` : ''}
-        <button class="btn p" id="tbGo" ${n ? '' : 'disabled'}>Перенести</button>${n ? '' : ' <span class="sub">Всё уже перенесено</span>'}`;
+        ${r.unknown.length ? `<p class="sub">Пропущены (не про обучение): ${r.unknown.map(esc).join(', ')}</p>` : ''}
+        ${r.marks_orphan ? `<div class="banner warn">Уроков без ученика: ${r.marks_orphan}. Добавьте в загрузку файл language_students.</div>` : ''}
+        ${r.marks_kept ? `<div class="banner">В ${r.marks_kept} ${plural(r.marks_kept, 'дне', 'днях', 'днях')} у ученика уже есть отметка, поставленная в Qoldau, — она останется как есть.</div>` : ''}
+        <button class="btn p" id="tbGo" ${n ? '' : 'disabled'}>Перенести${r.created.length ? ` и завести учётки (${r.created.length})` : ''}</button>${n ? '' : ' <span class="sub">Всё уже перенесено</span>'}`;
       $('#tbGo', el).onclick = run(async () => {
         $('#tbGo', el).disabled = true;
         const res = await send(true).catch(err => { $('#tbGo', el).disabled = false; throw err; });
-        close(); toast(`Перенесено: учеников ${res.students_new + res.students_joined}, отметок ${res.marks_new}, отчётов ${res.reports_new}`); tReload();
+        finished(res); tReload();
       });
     });
   });

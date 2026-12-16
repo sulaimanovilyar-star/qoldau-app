@@ -623,6 +623,7 @@ var schema = []string{
 
 // Индексы по колонкам, которые добавляются через addColumns (создаются после них).
 var postSchema = []string{
+	`CREATE UNIQUE INDEX IF NOT EXISTS users_bm_uid ON users(bm_uid) WHERE bm_uid<>''`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS docs_ext ON docs(ext_id) WHERE ext_id<>''`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS attachments_ext ON attachments(ext_id) WHERE ext_id<>''`,
 }
@@ -638,6 +639,7 @@ var addColumns = [][3]string{
 	{"users", "pass_view", "TEXT NOT NULL DEFAULT ''"},      // пароль сотрудника от администратора — зашифрованным, для «Показать пароль» (passview.go)
 	{"users", "see_all", "INTEGER NOT NULL DEFAULT 0"},      // директор разрешил смотреть всех студентов (только смотреть)      // когда поставлено: адрес фото меняется вместе с ним
 	{"users", "teach_watch", "INTEGER NOT NULL DEFAULT 0"},  // «Контроль учителей»: видит раздел «Обучение» целиком, только смотреть (teaching.go)
+	{"users", "bm_uid", "TEXT NOT NULL DEFAULT ''"},         // id входа этого человека в Бугмашине: перенос обучения узнаёт учителя по нему (teachimport.go)
 	{"partners", "deadline", "TEXT NOT NULL DEFAULT ''"},    // вузы: дедлайн подачи (ГГГГ-ММ-ДД), его видят продажники
 	{"partners", "specialties", "TEXT NOT NULL DEFAULT ''"}, // специальности, по одной в строке
 	{"partners", "about", "TEXT NOT NULL DEFAULT ''"},       // о вузе: что рассказать клиенту
