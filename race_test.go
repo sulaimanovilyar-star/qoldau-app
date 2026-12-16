@@ -119,6 +119,8 @@ func doubleClickCases(t *testing.T) []dblCase {
 		}},
 		{"партнёр", "partners", dir, "POST", fix("/api/partners"), func(k int) any { return map[string]any{"name": fmt.Sprintf("Университет %d", k)} }},
 		{"группа курсов", "lang_groups", dir, "POST", fix("/api/teaching/groups"), func(k int) any { return map[string]any{"name": fmt.Sprintf("HSK %d", k)} }},
+		{"сотрудник в зарплате продаж", "sp_staff", dir, "POST", fix("/api/salespay/staff"), func(k int) any { return map[string]any{"name": fmt.Sprintf("Продажник Двойной %d", k)} }},
+		{"отдел в зарплате продаж", "sp_depts", dir, "POST", fix("/api/salespay/depts"), func(k int) any { return map[string]any{"name": fmt.Sprintf("Отдел %d", k)} }},
 	}
 }
 
@@ -236,5 +238,30 @@ func TestSlowBodyHoldsNoQueue(t *testing.T) {
 			t.Errorf("медленные данные %s держат очередь: %s ждёт больше 5 секунд", c.slow, c.victimPath)
 		}
 		conn.Close()
+	}
+}
+
+// TestClientSendOnce: «Передать клиента сборщику», нажатое 6 раз сразу, создаёт одного студента.
+func TestClientSendOnce(t *testing.T) {
+	setClock(t, "2026-12-15 10:00:00")
+	srv := setupServer(t)
+	dir := newClient(t, srv)
+	dir.ok("POST", "/api/setup", map[string]string{"password": "Dir-test-2026x"})
+	old := repeatWindow
+	repeatWindow = 5 * time.Second
+	defer func() { repeatWindow = old }()
+	seller := addSeller(t, dir, "asel", "Асель Тестова")
+	cid := num(seller.ok("POST", "/api/my/clients", map[string]any{"name": "Клиент Двух Нажатий", "wish": "общежитие"})["id"])
+	for _, typ := range []string{"contract", "receipt"} {
+		code, m := seller.uploadFile("/api/attachments", typ+".pdf", []byte("%PDF-1.4 тест"))
+		if code != 200 {
+			t.Fatalf("загрузка: %d %v", code, m)
+		}
+		seller.ok("POST", fmt.Sprintf("/api/my/clients/%d/files", cid), map[string]any{"attachment_id": num(m["id"]), "type": typ})
+	}
+	before := tableCount("students")
+	st := fire(seller, "POST", fmt.Sprintf("/api/my/clients/%d/send", cid), nil, 6, true, 0)
+	if n := tableCount("students") - before; n != 1 {
+		t.Errorf("6 нажатий «Передать» сразу: ответы %v, студентов %d — нужен один", st, n)
 	}
 }

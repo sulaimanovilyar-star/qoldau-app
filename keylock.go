@@ -2,9 +2,10 @@ package main
 
 import (
 	"bytes"
-	"fmt"
+	"hash/fnv"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 )
 
@@ -15,15 +16,21 @@ import (
 //
 // Данные запроса читаются целиком до очереди: иначе тот, кто присылает их по байту в минуту, держал бы
 // очередь сколько угодно, и «Готово», «Вернуть» или оплата по этому студенту или договору висели бы у всех.
-var keyLocks sync.Map // ключ → *sync.Mutex
+//
+// Замков постоянное число: номер записи выбирает один из них. Раньше на каждый номер заводился свой замок,
+// и запросы с миллионами выдуманных номеров понемногу занимали память сервера. Двум разным записям
+// изредка достаётся один замок — тогда одна подождёт другую долю секунды. Обработчик берёт только один
+// замок, поэтому общий замок не может «запереть» сам себя.
+var keyLocks [1024]sync.Mutex
 
 func lockKey(r *http.Request, kind string, id int64) func() {
 	if r != nil && r.Body != nil {
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // больше 1 МБ данные действия не читают (readJSON)
 		r.Body = io.NopCloser(bytes.NewReader(b))
 	}
-	m, _ := keyLocks.LoadOrStore(fmt.Sprintf("%s%d", kind, id), &sync.Mutex{})
-	mu := m.(*sync.Mutex)
+	h := fnv.New32a()
+	io.WriteString(h, kind+strconv.FormatInt(id, 10))
+	mu := &keyLocks[h.Sum32()%uint32(len(keyLocks))]
 	mu.Lock()
 	return mu.Unlock
 }
