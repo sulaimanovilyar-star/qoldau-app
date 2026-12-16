@@ -854,14 +854,15 @@ function hostBar(html, closable = true) {
 let hostHelpShown = false;
 function checkHost(mode) {
   if (!S.me || !hostOld()) return false;
-  const now = mode === 'now';
+  const force = mode === 'force', now = force || mode === 'now'; // force — администратор нажал «Обновить»: сразу, даже после неудачи
   if (window.qoldauRenew) {
     let last = 0;
     try { last = +localStorage.getItem('qoldau-renew') || 0; } catch (e) { }
-    if (Date.now() - last > (now ? 2 : 10) * 60000 && (mode || !busyNow())) { // если не вышло, не перезапускаемся по кругу
+    if ((force || Date.now() - last > (now ? 2 : 10) * 60000) && (mode || !busyNow())) { // если не вышло, не перезапускаемся по кругу
       try { localStorage.setItem('qoldau-renew', String(Date.now())); } catch (e) { }
       saveUpdState(afterUpdate && afterUpdate.open);
       hostBar(`Обновляю окно программы до версии ${esc(pageVersion)}. Окно закроется и через несколько секунд откроется само.`, false);
+      renewing = true; // администратор видит «скачивает, перезапускается» (screen.js scrInfo)
       window.qoldauRenew().catch(() => { });
       return true;
     }
@@ -873,6 +874,7 @@ function checkHost(mode) {
 setInterval(() => checkHost(false), 60000);
 // окно не обновилось: сотрудник видит причину, директор — тоже, в списке компьютеров (screen.js → clientinfo.go)
 window.qoldauRenewFail = msg => {
+  renewing = false;
   renewErr = String(msg || 'неизвестная ошибка').slice(0, 200);
   try { localStorage.removeItem('qoldau-updated'); } catch (e) { }
   hostBar(`Окно программы не обновилось: ${esc(renewErr)}.`);
@@ -1092,7 +1094,7 @@ const firstPing = () => S.me && !fullRole(S.me.role) && api('POST', '/api/time/p
 // студента возвращаются. Администратор может не ждать: «Обновить у всех сейчас» (clientinfo.go).
 const UPD_WAIT = 3 * 60000;
 let pageVersion = '', updPending = '', verCheckedAt = 0, lastInput = 0, uploading = 0;
-let updSince = 0, updLeft = 0, updForce = false, renewErr = '';
+let updSince = 0, updLeft = 0, updForce = false, renewErr = '', updSeen = 0, renewing = false;
 // saveUpdState: где сотрудник был до обновления. localStorage, а не sessionStorage: окно программы после
 // своего обновления открывается заново, и сессия страницы у него новая.
 function saveUpdState(open) {
@@ -1156,14 +1158,14 @@ async function checkVersion() {
   if (updForce || Date.now() - updSince >= UPD_WAIT) return updCountdown(reloadForUpdate, updForce ? 30 : 60, updPageText);
   if (!updLeft) updBar('Программу обновили. Страница перейдёт на новую версию, когда ты закроешь карточку или окно, но не позже чем через 3 минуты.', reloadForUpdate);
 }
-// updNow: администратор нажал «Обновить у всех сейчас» — без трёх минут ожидания. Страница старая —
-// отсчёт и переход; страница новая, а окно старое — отсчёт и перезапуск окна. Окно не обновилось
-// (renewErr) — больше не дёргаем: причину администратор видит в списке компьютеров.
+// updNow: администратор нажал «Обновить» или «Обновить все» — без трёх минут ожидания. Страница старая —
+// отсчёт и переход; страница новая, а окно старое — отсчёт и перезапуск окна. Каждую просьбу страница
+// выполняет один раз (screen.js scrPoll): окно, которое не обновилось, пробует снова только по новому нажатию.
 function updNow() {
   if (updLeft || renewErr) return;
   updForce = true;
   if (hostOld() && window.qoldauRenew) {
-    updCountdown(() => { const b = $('.page-bar'); if (b) b.remove(); checkHost('now'); }, 30,
+    updCountdown(() => { const b = $('.page-bar'); if (b) b.remove(); checkHost('force'); }, 30,
       n => `Директор обновляет программу. Через ${n} сек. окно Qoldau перезапустится: допиши и сохрани то, что пишешь.`);
     return;
   }
@@ -2504,35 +2506,59 @@ const appHint = a => ({
   browser: 'Qoldau открыт в браузере: пусть сотрудник закроет браузер и откроет ярлык «Qoldau» на рабочем столе.',
 })[a && a.kind] || '';
 
-// pcList: компьютеры сотрудников на связи — сколько их и у скольких уже последняя версия; у каждого
-// «Открыть и управлять» (экран с включённым управлением). Только администратору (clientinfo.go, /api/clients).
+// pcList: все компьютеры сотрудников в «Обновлениях» (clientinfo.go): «ПК-N», кто, какая версия стоит, «Обновить»
+// у каждого и «Обновить все» вверху; пока идёт обновление — полоска с процентами. Выключенные — с той версией,
+// что была при последнем входе. Только администратору (а без него — директору).
+let pcT = 0;
+const pcNext = ms => { clearTimeout(pcT); pcT = setTimeout(() => { if (!$('#pcList')) return; if (SCR_V) return pcNext(15000); pcList(); }, ms); };
 async function pcList() {
-  if (!$('#pcList')) return;
+  clearTimeout(pcT);
+  if (!$('#pcList') || !S.meta.pass_edit) return; // список видит тот же, кто ставит пароли (passEditor)
   const d = await api('GET', '/api/clients').catch(() => null);
   const el = $('#pcList');
   if (!d || !el) return;
-  const L = d.clients, ok = L.filter(c => c.kind === 'ok').length, pcs = new Set(L.map(c => c.ip)).size;
-  const waiting = L.filter(c => !c.err && (c.kind === 'old' || c.wait)).length; // их можно обновить сейчас
-  const tag = c => c.err ? '<span class="tag bad">не обновилось</span>' : c.kind === 'ok' ? `<span class="tag ok">${esc(c.ver)}</span>` : c.kind === 'browser' ? '<span class="tag warn">в браузере</span>'
-    : `<span class="tag ${c.kind === 'old' ? 'warn' : 'bad'}">${c.kind === 'old' ? 'обновляется' : 'старая программа'}${c.ver ? ' ' + esc(c.ver) : ''}</span>`;
-  const hint = c => c.err ? `Окно не обновилось: ${c.err}. Сотрудник видит эту же причину. Само попробует снова через 10 минут.`
-    : c.wait ? 'Ждёт, пока сотрудник закроет карточку или допишет: не дольше 3 минут, потом обновится само.' : appHint(c);
-  el.innerHTML = `<h3 style="margin:18px 0 6px">Компьютеры сотрудников на связи</h3>
-    <p>${L.length ? `Сотрудников в программе: <b>${L.length}</b>, компьютеров: <b>${pcs}</b>. С последней версией ${esc(d.version)}: <b>${ok}</b> из ${L.length}.` : 'Сейчас никого из сотрудников нет в программе.'}</p>
-    ${waiting ? `<div class="row" style="margin:0 0 10px;align-items:center"><button class="btn p" id="pcUpd">Обновить у всех сейчас (${waiting})</button>
-      <span class="sub">У сотрудника появится отсчёт 30 секунд, чтобы дописать, потом программа обновится. Открытая карточка вернётся.</span></div>` : ''}
-    <div class="rp-rows">${L.map(c => `<div class="rp-r" style="align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>${esc(c.name)}</b> <span class="sub">${esc(S.meta.roles[c.role] || '')} · компьютер ${esc(c.ip || '—')}</span>
-      ${c.kind !== 'ok' || c.err ? `<br><span class="sub">${esc(hint(c))}</span>` : ''}</span>
-      <span class="row" style="gap:6px;flex:none">${tag(c)}${c.kind === 'ok' || c.kind === 'old' ? `<button class="btn sm p" data-pcscr="${c.user_id}">${c.screen ? 'Открыть и управлять' : 'Обновить и открыть'}</button>` : ''}</span></div>`).join('')}</div>
-    <p class="sub" style="margin-top:6px">Обновляется само каждые 15 секунд. В списке — сотрудники, которые сейчас вошли в программу.</p>`;
+  const L = d.clients, on = L.filter(c => c.online), ok = on.filter(c => c.kind === 'ok').length;
+  const going = c => c.pct >= 0 && c.pct < 100; // обновляется прямо сейчас
+  const can = L.filter(c => c.can && !going(c)).length; // можно обновить кнопкой
+  const ver = c => c.ver ? esc(c.ver) : c.kind === 'oldmanual' ? 'старше 1.6.0' : '—';
+  const state = c => c.pct >= 0 ? `<span class="pc-prog"><span class="meter"><i style="width:${c.pct}%"></i></span><b>${c.pct}%</b></span>`
+    : !c.online ? '<span class="tag">не в сети</span>'
+    : c.err ? '<span class="tag bad">не обновилось</span>'
+    : c.kind === 'ok' ? '<span class="tag ok">✓ последняя</span>'
+    : c.kind === 'browser' ? '<span class="tag warn">в браузере</span>'
+    : c.kind === 'old' ? `<span class="tag warn">${c.wait ? 'ждёт сотрудника' : 'старая'}</span>`
+    : '<span class="tag bad">старая: нужно подойти</span>'; // заблокированный или очень старое окно
+  const note = c => c.pct >= 0 ? c.stage
+    : !c.online ? `Был на связи ${fdt(c.seen)}. Обновится сам, когда сотрудник откроет программу.`
+    : c.err ? `Окно не обновилось: ${c.err}. Нажмите «Обновить», чтобы попробовать ещё раз.`
+    : c.wait ? 'Ждёт, пока сотрудник закроет карточку или допишет: не дольше 3 минут. Не ждать — «Обновить».'
+    : c.kind === 'old' ? 'Обновится сама в ближайшие минуты. Не ждать — «Обновить».'
+    : c.kind === 'ok' ? '' : appHint(c);
+  el.innerHTML = `<div class="pc-head"><div><b>Компьютеры сотрудников: ${L.length}</b>
+      <span class="sub">${on.length ? `В сети: ${on.length}. С последней версией ${esc(d.version)}: ${ok} из ${on.length}.` : 'Сейчас никого нет в сети.'}</span></div>
+      <button class="btn ${can ? 'p' : ''}" id="pcUpdAll" ${can ? '' : 'disabled'}>Обновить все${can ? ` (${can})` : ''}</button></div>
+    ${L.length ? `<div class="pc-rows">${L.map(c => `<div class="pc-r${c.online ? '' : ' off'}">
+      <span class="pc-no">${c.no ? 'ПК-' + c.no : 'ПК'}</span>
+      <span class="pc-who"><b>${esc(c.name)}</b> <span class="sub">(${esc(c.login)})</span><br><span class="sub">${esc(S.meta.roles[c.role] || '')}${c.ip ? ' · ' + esc(c.ip) : ''}</span>${note(c) ? `<br><span class="sub pc-note">${esc(note(c))}</span>` : ''}</span>
+      <span class="pc-ver">версия <b>${ver(c)}</b></span>
+      <span class="pc-st">${state(c)}</span>
+      <span class="pc-act">${c.can && !going(c) ? `<button class="btn sm p" data-pcupd="${c.user_id}">Обновить</button>` : ''}${c.online && (c.kind === 'ok' || c.kind === 'old') ? `<button class="btn sm" data-pcscr="${c.user_id}">${c.screen ? 'Открыть и управлять' : 'Обновить и открыть'}</button>` : ''}</span></div>`).join('')}</div>
+    <p class="sub" style="margin-top:8px">«Обновить»: у сотрудника появится отсчёт 30 секунд, чтобы дописать, потом программа обновится сама и откроет ту же карточку.</p>`
+      : '<p class="sub">Пока ни один компьютер сотрудника не подключался.</p>'}`;
   $$('[data-pcscr]', el).forEach(b => b.onclick = run(async () => { const c = L.find(x => x.user_id === +b.dataset.pcscr); if (c) await scrOpen(c.user_id, c.name, false, true); }));
-  if ($('#pcUpd', el)) $('#pcUpd', el).onclick = run(async () => {
+  $$('[data-pcupd]', el).forEach(b => b.onclick = run(async () => {
+    const c = L.find(x => x.user_id === +b.dataset.pcupd);
+    await api('POST', `/api/clients/${b.dataset.pcupd}/update`, {});
+    toast(`Обновляю ${c && c.no ? 'ПК-' + c.no : 'компьютер'}${c ? ': ' + c.name : ''}`);
+    pcList();
+  }));
+  $('#pcUpdAll', el).onclick = run(async () => {
     const r = await api('POST', '/api/clients/update', {});
-    toast(r.n ? `Обновляю программу у сотрудников: ${r.n}. Через минуту загляните сюда снова.` : 'Сейчас обновлять некого');
-    setTimeout(pcList, 5000);
+    toast(r.n ? `Обновляю компьютеры: ${r.n}` : 'Сейчас обновлять некого');
+    pcList();
   });
+  pcNext(L.some(going) ? 2000 : 15000); // пока идёт обновление — проценты каждые 2 секунды
 }
-setInterval(() => { if ($('#pcList') && !SCR_V) pcList(); }, 15000);
 
 // tnDraw: «Вход из дома» для учителей и директора (teachnet.go) — включить, ссылка, своя постоянная ссылка.
 async function tnDraw() {
@@ -2718,7 +2744,7 @@ function updatePanel(u) {
     ${u.error ? `<div class="banner bad" style="margin-top:10px">${esc(u.error)}</div>` : ''}
     ${u.check_error ? `<div class="banner warn" style="margin-top:10px">Не получилось проверить: ${esc(u.check_error)}</div>` : ''}
     <label class="chk upd-auto"><input type="checkbox" id="updAuto" ${u.auto ? 'checked' : ''}> Обновлять само каждую ночь в 00:00</label>
-    ${u.done ? `<p class="sub" style="margin:6px 0 0">Последнее: ${esc(u.done)}</p>` : ''}</div>`;
+    ${u.done ? `<p class="sub" style="margin:6px 0 0">Последнее: ${esc(u.done)}</p>` : ''}<div id="pcList"></div></div>`;
 }
 
 // ---------- «Мой профиль»: фото, почта, телефон (profile.go) ----------
@@ -2804,7 +2830,7 @@ async function viewSettings() {
       ${S.meta.ny_edit ? '<p class="sub">Если поставить новое фото, поздравление покажется всем ещё раз.</p>' : ''}</div>${updatePanel(upd)}
     ${d.addresses ? `<div class="panel"><h3>Как поставить программу сотруднику</h3><p class="sub">${S.me.role === 'admin' ? 'Этот блок видит только администратор: сотрудники и директор его не видят.' : 'Этот блок видите только вы: администратора в программе нет.'}</p><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
       ${d.addresses.length ? `<p><b>Поставить программу сотруднику:</b> на его компьютере нажмите вместе клавиши <b>Windows</b> и <b>R</b>, наберите строку ниже и нажмите Enter. Программа скачается с этого сервера и откроется сама. Если спросит «Заблокировать этот компьютер…?», нажмите «Нет» (если блокировать не нужно). Старую программу удалять не нужно: новая встанет на её место, вход и WhatsApp сохранятся. Строку набирайте только на компьютере сотрудника, не на этом.</p>
-      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}<div id="pcList"></div><div id="tnBox"></div></div>` : `<div class="panel"><h3>Программа</h3><p class="sub">Версия ${esc(d.version)}</p></div>`}</div>
+      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}<div id="tnBox"></div></div>` : `<div class="panel"><h3>Программа</h3><p class="sub">Версия ${esc(d.version)}</p></div>`}</div>
     <form id="setF">
     <div class="panel" data-sec="work"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
     <div class="panel" data-sec="work"><h3>Сколько дней на каждый этап</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
@@ -2849,7 +2875,7 @@ async function viewSettings() {
   const showSec = k => { S.setSec = k; $$('[data-sec]').forEach(el => el.hidden = !el.dataset.sec.split(' ').includes(k)); $$('[data-sec-go]').forEach(b => b.classList.toggle('on', b.dataset.secGo === k)); };
   showSec(sec);
   $$('[data-sec-go]').forEach(b => b.onclick = () => showSec(b.dataset.secGo));
-  pcList(); // компьютеры сотрудников на связи — только администратору (блок установки)
+  pcList(); // все компьютеры сотрудников в «Обновлениях»: версия, «Обновить», проценты — только администратору
   tnDraw(); // вход из дома: учителя и директор (teachnet.go)
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));

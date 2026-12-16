@@ -161,8 +161,9 @@ func TestCRMOnlyAdmin(t *testing.T) {
 	}
 }
 
-// TestClientsList: список компьютеров сотрудников на связи — адрес, версия, отметка; сначала старые.
-// Видит администратор (а пока его нет — директор); сотрудники — нет.
+// TestClientsList: список компьютеров сотрудников — «ПК-N» по порядку первого входа, адрес, версия, отметка.
+// Выключенные остаются в списке с той версией, что была. Видит администратор (а пока его нет — директор);
+// сотрудники — нет.
 func TestClientsList(t *testing.T) {
 	oldVer := Version
 	Version = "1.19.9"
@@ -177,11 +178,11 @@ func TestClientsList(t *testing.T) {
 		t.Fatalf("на связи %d компьютеров, нужно 2: %v", len(cl), cl)
 	}
 	first, second := cl[0].(map[string]any), cl[1].(map[string]any)
-	if num(first["user_id"]) != ids["visa"] || first["kind"] != "oldkiosk" || first["ver"] != "1.19.4" || first["screen"] != false || first["ip"] != "127.0.0.1" {
-		t.Errorf("первым должен быть компьютер со старой программой: %v", first)
+	if num(first["user_id"]) != ids["docs"] || num(first["no"]) != 1 || first["kind"] != "ok" || first["screen"] != true || first["online"] != true || first["login"] != "udocs" {
+		t.Errorf("ПК-1 — первый вошедший, с новой программой: %v", first)
 	}
-	if num(second["user_id"]) != ids["docs"] || second["kind"] != "ok" || second["screen"] != true {
-		t.Errorf("второй — с новой программой: %v", second)
+	if num(second["user_id"]) != ids["visa"] || num(second["no"]) != 2 || second["kind"] != "oldkiosk" || second["ver"] != "1.19.4" || second["screen"] != false || second["ip"] != "127.0.0.1" || second["kiosk"] != true {
+		t.Errorf("ПК-2 — заблокированный со старой программой: %v", second)
 	}
 	if st, _, _ := emp["docs"].do("GET", "/api/clients", nil); st != 403 {
 		t.Errorf("сотрудник видит список компьютеров: %d", st)
@@ -195,16 +196,37 @@ func TestClientsList(t *testing.T) {
 	if st, _, _ := adm.do("GET", "/api/clients", nil); st != 200 {
 		t.Errorf("администратор не видит список компьютеров: %d", st)
 	}
-	// давно не на связи — в списке нет
+	// давно не на связи — в списке остаются: «не в сети», с версией и временем, когда были
 	setClock(t, "2026-12-16 11:05:00")
-	if cl := adm.ok("GET", "/api/clients", nil)["clients"].([]any); len(cl) != 0 {
-		t.Errorf("сотрудники давно не на связи, а в списке: %v", cl)
+	cl = adm.ok("GET", "/api/clients", nil)["clients"].([]any)
+	if len(cl) != 2 {
+		t.Fatalf("выключенные компьютеры пропали из списка: %v", cl)
+	}
+	for _, x := range cl {
+		m := x.(map[string]any)
+		if m["online"] != false || m["kind"] != "" || m["seen"] != "2026-12-16 11:00:00" || m["can"] != false || num(m["pct"]) != -1 {
+			t.Errorf("выключенный компьютер: %v", m)
+		}
+	}
+	if m := cl[1].(map[string]any); m["ver"] != "1.19.4" || m["kiosk"] != true {
+		t.Errorf("у выключенного видна версия, что была: %v", m)
+	}
+	// снова вошёл — тот же номер; уволенного в списке нет
+	emp["visa"].ok("GET", "/api/screen/poll?win=1&app=1&kiosk=0&renew=1&host=1.19.9", nil)
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["docs"]), map[string]any{"active": false})
+	cl = adm.ok("GET", "/api/clients", nil)["clients"].([]any)
+	if len(cl) != 1 {
+		t.Fatalf("уволенный сотрудник в списке компьютеров: %v", cl)
+	}
+	if m := cl[0].(map[string]any); num(m["no"]) != 2 || m["online"] != true || m["kind"] != "ok" || m["ver"] != "1.19.9" {
+		t.Errorf("снова на связи, номер прежний, версия новая: %v", m)
 	}
 }
 
-// TestClientsUpdateNow: «Обновить у всех сейчас» — окно со старой программой или страницей, которая ждёт,
-// пока сотрудник освободится, получает upd; окно с новой программой и окно, которое уже не смогло
-// обновиться, — нет. Причина ошибки видна администратору одной строкой. Нажать может только администратор.
+// TestClientsUpdateNow: «Обновить все» — окно со старой программой или страницей, которая ждёт, пока
+// сотрудник освободится, получает upd (номер просьбы: страница выполняет её один раз); окно с новой
+// программой — нет. Окно, которое уже не смогло обновиться, по новому нажатию пробует снова. Причина
+// ошибки видна администратору одной строкой. Нажать может только администратор.
 func TestClientsUpdateNow(t *testing.T) {
 	oldVer := Version
 	Version = "1.19.11"
@@ -214,7 +236,7 @@ func TestClientsUpdateNow(t *testing.T) {
 	ids := teamIDs(t, dir)
 	poll := func(who, q string) bool {
 		t.Helper()
-		return emp[who].ok("GET", "/api/screen/poll?"+q, nil)["upd"] == true
+		return num(emp[who].ok("GET", "/api/screen/poll?"+q, nil)["upd"]) > 0
 	}
 	oldWin := "win=1&app=1&kiosk=0&renew=1&host=1.19.10"
 	newWin := "win=1&app=1&kiosk=0&renew=1&host=1.19.11"
@@ -227,17 +249,17 @@ func TestClientsUpdateNow(t *testing.T) {
 		t.Errorf("сотрудник нажал «Обновить у всех»: %d", st)
 	}
 	r := dir.ok("POST", "/api/clients/update", map[string]any{})
-	if num(r["n"]) != 2 {
-		t.Errorf("обновлять надо двоих (старое окно и ждущую страницу), а насчитано %v", r["n"])
+	if num(r["n"]) != 3 {
+		t.Errorf("обновлять надо троих (два старых окна и ждущую страницу), а насчитано %v", r["n"])
 	}
 	for _, c := range []struct {
 		who, q string
 		want   bool
 	}{
-		{"docs", oldWin, true},                    // старая программа
-		{"visa", newWin + "&wait=1", true},        // программа новая, но страница ждёт, пока сотрудник освободится
-		{"visa", newWin, false},                   // уже обновился
-		{"apply", oldWin + "&rerr=" + bad, false}, // не смогло обновиться: по кругу не дёргаем
+		{"docs", oldWin, true},                   // старая программа
+		{"visa", newWin + "&wait=1", true},       // программа новая, но страница ждёт, пока сотрудник освободится
+		{"visa", newWin, false},                  // уже обновился
+		{"apply", oldWin + "&rerr=" + bad, true}, // не смогло обновиться: по новому нажатию — ещё раз (страница — один раз за нажатие)
 	} {
 		if got := poll(c.who, c.q); got != c.want {
 			t.Errorf("%s %s: upd=%v, нужно %v", c.who, c.q, got, c.want)

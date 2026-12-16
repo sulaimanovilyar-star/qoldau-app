@@ -374,10 +374,12 @@ func hScreenPoll(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	c := readClientInfo(r)
+	rememberPC(u.ID, c) // все компьютеры в «Обновлениях», и выключенные тоже (clientinfo.go)
 	scrMu.Lock()
 	defer scrMu.Unlock()
 	scrClients[u.ID] = c // какая программа у сотрудника — для директора (clientinfo.go)
-	upd := c.needsUpd()
+	notePoll(u.ID, c)    // проценты, если идёт обновление
+	upd := updReq(u.ID, c)
 	s := scrLive(u.ID)
 	if s == nil {
 		writeJSON(w, map[string]any{"watch": false, "upd": upd})

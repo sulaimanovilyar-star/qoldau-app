@@ -167,8 +167,13 @@ func resetLimiters() {
 	repeats.Unlock()
 	scrMu.Lock()
 	scrClients = map[int64]*clientInfo{} // какая программа у кого (clientinfo.go)
-	updAllAt = time.Time{}               // «Обновить у всех сейчас» не тянется в следующий тест
+	updAllAt = time.Time{}               // «Обновить все» не тянется в следующий тест
+	updOne = map[int64]time.Time{}
+	updTracks = map[int64]*updTrack{}
 	scrMu.Unlock()
+	pcSaved.Lock()
+	pcSaved.m = map[int64]pcNote{} // в новой базе компьютеры ещё не записаны
+	pcSaved.Unlock()
 }
 
 func waitText(d time.Duration) string {

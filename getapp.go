@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 )
 
 var hostPortRe = regexp.MustCompile(`^[A-Za-z0-9.\-]+(:[0-9]{1,5})?$`)
@@ -66,7 +67,33 @@ func hAppExe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="Qoldau-`+Version+`.exe"`)
 	w.Header().Set("Cache-Control", "no-store")
-	http.ServeFile(w, r, self)
+	dl := &dlCounter{ResponseWriter: w}
+	if st, err := os.Stat(self); err == nil {
+		dl.total = st.Size()
+	}
+	if ip := clientIP(r); ip != nil {
+		dl.ip = ip.String()
+	}
+	http.ServeFile(dl, r, self)
+}
+
+// dlCounter считает, сколько программы уже отдано компьютеру: проценты обновления в «Обновлениях»
+// (clientinfo.go noteDownload). Не чаще раза в 0,3 секунды и в самом конце.
+type dlCounter struct {
+	http.ResponseWriter
+	ip       string
+	n, total int64
+	last     time.Time
+}
+
+func (d *dlCounter) Write(p []byte) (int, error) {
+	n, err := d.ResponseWriter.Write(p)
+	d.n += int64(n)
+	if d.n >= d.total || time.Since(d.last) > 300*time.Millisecond {
+		d.last = time.Now()
+		noteDownload(d.ip, d.n, d.total)
+	}
+	return n, err
 }
 
 // hAppSig отдаёт подпись программы, которую отдаёт /qoldau.exe. Подпись остаётся после обновления

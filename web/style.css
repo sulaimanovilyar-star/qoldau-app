@@ -599,3 +599,19 @@ a.btn{text-decoration:none;color:inherit}
 .scr-msg{position:absolute;max-width:560px;padding:18px;text-align:center;color:#cbd5e1;font-size:15px;line-height:1.5}
 .scr-help{margin:0;padding:6px 14px;background:var(--pan);border-top:1px solid var(--line)}
 .scr-ov .scr-help{color:#94a3b8;background:#111827;border-color:#1f2937}
+/* «Обновления»: все компьютеры сотрудников — «ПК-N», версия, «Обновить», проценты (app.js pcList) */
+.pc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0 4px;padding-top:14px;border-top:1px solid var(--line)}
+.pc-head .sub{display:block}
+.pc-rows{display:flex;flex-direction:column}
+.pc-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.pc-r.off{opacity:.65}
+.pc-no{flex:0 0 44px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums}
+.pc-who{flex:1 1 260px;min-width:0}
+.pc-ver{flex:none;min-width:105px}
+.pc-st{flex:none;min-width:135px}
+.pc-ver b{font-variant-numeric:tabular-nums}
+.pc-act{flex:none;display:flex;gap:6px;justify-content:flex-end;min-width:250px;margin-left:auto}
+.pc-prog{display:flex;align-items:center;gap:8px}
+.pc-prog .meter{width:90px;height:8px;margin:0;border-radius:4px}
+.pc-prog .meter i{transition:width .6s}
+.pc-prog b{font-variant-numeric:tabular-nums;min-width:38px}

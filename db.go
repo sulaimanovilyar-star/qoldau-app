@@ -619,6 +619,15 @@ var schema = []string{
 		updated_at TEXT NOT NULL,
 		sent_at TEXT NOT NULL DEFAULT '')`,
 	`CREATE INDEX IF NOT EXISTS sales_clients_user ON sales_clients(user_id)`,
+	// компьютеры сотрудников для «Обновлений» (clientinfo.go): номер «ПК-N», адрес, версия, когда был на связи
+	`CREATE TABLE IF NOT EXISTS client_pcs(
+		user_id INTEGER PRIMARY KEY,
+		no INTEGER NOT NULL,
+		ip TEXT NOT NULL DEFAULT '',
+		ver TEXT NOT NULL DEFAULT '',
+		kind TEXT NOT NULL DEFAULT '',
+		kiosk INTEGER NOT NULL DEFAULT 0,
+		seen TEXT NOT NULL DEFAULT '')`,
 }
 
 // Индексы по колонкам, которые добавляются через addColumns (создаются после них).
