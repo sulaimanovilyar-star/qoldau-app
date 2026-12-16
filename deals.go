@@ -915,3 +915,44 @@ func releaseStudentPrice(studentID int64) {
 	}
 	syncStudentPrice(studentID)
 }
+
+// GET /api/deals/refused — кто отказался: договор расторгнут возвратом. Для колонки «Отказались (возврат)»
+// на доске «Студенты» (директор и администратор: там суммы). Студент — если договор связан с карточкой.
+func hDealsRefused(w http.ResponseWriter, r *http.Request, u *User) {
+	all, err := loadDeals(`ORDER BY date DESC, id DESC`)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	names := studentNames()
+	type row struct {
+		DealID    int64  `json:"deal_id"`
+		StudentID *int64 `json:"student_id"`
+		Name      string `json:"name"`
+		Program   string `json:"program"`
+		Refund    int64  `json:"refund"`
+		Date      string `json:"date"` // последний возврат
+		Reason    string `json:"reason"`
+		Archived  bool   `json:"archived"`
+	}
+	out := []row{}
+	for _, d := range all {
+		if !d.Terminated() {
+			continue
+		}
+		x := row{DealID: d.ID, Name: d.Client, Program: d.Program, Refund: d.RefundTotal()}
+		for _, rf := range d.Refunds {
+			if rf.Date >= x.Date {
+				x.Date, x.Reason = rf.Date, rf.Reason
+			}
+		}
+		if d.StudentID != nil {
+			if s, ok := names[*d.StudentID]; ok {
+				x.StudentID, x.Name, x.Archived = d.StudentID, s.name, s.archived
+			}
+		}
+		out = append(out, x)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Date > out[j].Date })
+	writeJSON(w, out)
+}

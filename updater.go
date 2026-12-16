@@ -217,10 +217,6 @@ func downloadAsset(rel *ghRelease, name, dst string, max int64) error {
 }
 
 func verifySignature(exe, sigFile string) error {
-	pub, err := base64.StdEncoding.DecodeString(updatePublicKey)
-	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return errors.New("в программе нет ключа проверки")
-	}
 	data, err := os.ReadFile(exe)
 	if err != nil {
 		return err
@@ -228,6 +224,15 @@ func verifySignature(exe, sigFile string) error {
 	raw, err := os.ReadFile(sigFile)
 	if err != nil {
 		return err
+	}
+	return verifySignatureData(data, raw)
+}
+
+// verifySignatureData: та же проверка для уже прочитанной программы и текста подписи.
+func verifySignatureData(data, raw []byte) error {
+	pub, err := base64.StdEncoding.DecodeString(updatePublicKey)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return errors.New("в программе нет ключа проверки")
 	}
 	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil || !ed25519.Verify(pub, data, sig) {

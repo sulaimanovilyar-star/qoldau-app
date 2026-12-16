@@ -78,8 +78,8 @@ func loadUser(id int64) (*User, error) {
 	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all FROM users WHERE id=?`, id).
 		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll)
 	u.Active = active == 1
-	u.MustChange = must == 1 && fullRole(u.Role) // сотрудник свой пароль не меняет (passEditor)
-	u.SeeAll = seeAll == 1 && !fullRole(u.Role)  // директору и так видно всё
+	u.MustChange = must == 1 && fullRole(u.Role)                        // сотрудник свой пароль не меняет (passEditor)
+	u.SeeAll = (seeAll == 1 || u.Role == "lawyer") && !fullRole(u.Role) // директору и так видно всё; юрист видит всех студентов (возвраты)
 	u.HasPass = pass != ""
 	if err == nil {
 		u.Label = userLabel(&u.ID)
@@ -510,13 +510,15 @@ func hChangeLogin(w http.ResponseWriter, r *http.Request, u *User) {
 func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 	users := []map[string]any{}
 	lb := labels()
-	rows, _ := db.Query(`SELECT id,name,role,active,photo_v FROM users WHERE role<>'pending' ORDER BY id`)
+	rows, _ := db.Query(`SELECT id,name,role,active,photo_v,deleted FROM users WHERE role<>'pending' ORDER BY id`)
 	for rows.Next() {
 		var id, photoV int64
 		var name, role string
-		var active int
-		rows.Scan(&id, &name, &role, &active, &photoV)
-		m := map[string]any{"id": id, "role": role, "active": active == 1, "label": lb[id], "photo": photoV} // photo: есть фото (profile.go)
+		var active, deleted int
+		rows.Scan(&id, &name, &role, &active, &photoV, &deleted)
+		// photo: есть фото (profile.go); deleted: учётку удалили — она нужна только для подписей в истории,
+		// в списки выбора сотрудников она не попадает
+		m := map[string]any{"id": id, "role": role, "active": active == 1, "label": lb[id], "photo": photoV, "deleted": deleted == 1}
 		if u.IsDirector() {
 			m["name"] = name
 		}
@@ -534,7 +536,7 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{
 		"stages": StageNames, "stageRole": StageRole, "roles": RoleNames, "cols": StageCols,
 		"slots": Slots, "checks": Checks, "away": AwayKinds, "violations": ViolationNames,
-		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "ny": setting("ny_decor"), "ny_photo": setting("ny_photo"), "ny_edit": nyEditor(u), "pass_edit": passEditor(u), "adv_pending": advPending, "update": upd,
+		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "ny": setting("ny_decor"), "ny_photo": setting("ny_photo"), "ny_edit": nyEditor(u), "pass_edit": passEditor(u), "adv_pending": advPending, "update": upd, "refund_new": refundNewFor(u), "crm": crmRoleOf(u) != "",
 		"work":   map[string]string{"start": setting("work_start"), "end": setting("work_end"), "lunch_start": setting("lunch_start"), "lunch_end": setting("lunch_end"), "late_after": setting("late_after")},
 		"limits": map[string]int{"wc": settingInt("limit_wc"), "brk": settingInt("limit_brk"), "dl_docs": settingInt("dl_docs"), "dl_visa": settingInt("dl_visa"), "dl_travel": settingInt("dl_travel")},
 	})
@@ -545,9 +547,10 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
 	type userRow struct { // директору — ещё почта и телефон из профиля (profile.go)
 		*User
-		Email string `json:"email"`
-		Phone string `json:"phone"`
-		Photo int64  `json:"photo"`
+		Email string   `json:"email"`
+		Phone string   `json:"phone"`
+		Photo int64    `json:"photo"`
+		App   *appInfo `json:"app,omitempty"` // какая программа сейчас у сотрудника (clientinfo.go)
 	}
 	var out []userRow
 	rows, _ := db.Query(`SELECT id FROM users WHERE deleted=0 ORDER BY id`)
@@ -565,6 +568,7 @@ func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		row := userRow{User: x}
 		db.QueryRow(`SELECT email,phone,photo_v FROM users WHERE id=?`, id).Scan(&row.Email, &row.Phone, &row.Photo)
+		row.App = clientOf(id)
 		out = append(out, row)
 	}
 	writeJSON(w, out)

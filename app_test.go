@@ -119,6 +119,7 @@ func setupServer(t *testing.T) *httptest.Server {
 	filesDir = filepath.Join(dataDir, "files")
 	mustInit()
 	resetLimiters()
+	crmStaffOpen = true // проверки CRM — в рабочем виде для отдела продаж; закрытую CRM проверяет TestCRMOnlyAdmin
 	srv := httptest.NewServer(securityHeaders(lanOnly(hostCheck(routes()))))
 	t.Cleanup(func() { srv.Close(); db.Close() })
 	return srv

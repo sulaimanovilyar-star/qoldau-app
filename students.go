@@ -13,6 +13,7 @@ import (
 
 type Student struct {
 	ID          int64           `json:"id"`
+	Refund      string          `json:"refund,omitempty"` // открытый возврат: new — ждёт юриста, work — у юриста (refunds.go)
 	Name        string          `json:"name"`
 	Phone       string          `json:"phone"`
 	MotherName  string          `json:"mother_name"`
@@ -485,6 +486,11 @@ func hStudents(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.IsDirector() {
 		fillPay(list)
 	}
+	if rf := refundOpenMap(); len(rf) > 0 { // «у юриста» на карточках доски
+		for _, s := range list {
+			s.Refund = rf[s.ID]
+		}
+	}
 	for _, s := range list {
 		redact(u, s)
 	}
@@ -588,6 +594,7 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.IsDirector() {
 		out["deals"] = studentDeals(s.ID)
 	}
+	out["refund"] = refundInfo(u, s) // возврат у юриста и кнопки «Отправить юристу», «Взять», «Закрыть» (refunds.go)
 	redact(u, s)
 	// у сотрудников не показываем этапы и историю
 	if !u.IsDirector() {

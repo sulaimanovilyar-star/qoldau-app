@@ -68,6 +68,19 @@ span.fe-ava{cursor:default}
 .fe-bub{display:inline-block;max-width:100%;background:var(--pan);border-radius:14px;padding:7px 12px}
 .fe-bub p{margin:2px 0 0}
 .fe-new{max-width:760px;border-radius:16px}
+/* «Лента» на широком экране: справа колонка с задачами и быстрыми действиями — без пустого места */
+.fe-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(300px,1fr);gap:22px;align-items:start}
+.fe-col .fe-post,.fe-col .fe-new{max-width:none}
+.fe-side{position:sticky;top:12px;display:grid;gap:14px;min-width:0}
+.fe-sbox{margin:0;min-width:0;overflow:hidden}
+.fe-sbox h3{margin:0 0 8px;font-size:15px}
+.fe-sitem{display:flex;gap:8px;align-items:center;width:100%;border:0;background:none;padding:7px 6px;border-radius:8px;text-align:left;color:var(--ink);cursor:pointer;font:inherit}
+.fe-sitem:hover{background:var(--pan)}
+.fe-sitem .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fe-sitem .ava{width:28px;height:28px;flex:none;border-radius:50%;background:var(--acc2);color:var(--acct);display:grid;place-items:center;font-weight:700;font-size:11px;overflow:hidden}
+.fe-quick{display:grid;gap:8px}
+.fe-sbox .btn.sm{margin-top:6px}
+@media (max-width:1150px){.fe-grid{grid-template-columns:minmax(0,1fr)}.fe-side{display:none}}
 .fe-newrow{display:flex;gap:10px;align-items:flex-start}
 .fe-newrow textarea{flex:1;min-height:56px;border:1px solid var(--fld);background:var(--pan);border-radius:14px;padding:10px 14px;resize:vertical}
 .fe-newbar{margin-top:10px;align-items:center}
@@ -108,6 +121,8 @@ span.fe-ava{cursor:default}
 .ms-main{display:flex;flex-direction:column;min-height:0}
 .ms-head{display:flex;gap:8px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
 .ms-head .t{flex:1;min-width:0;font-weight:600}
+.ms-prof{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.ms-prof:hover{text-decoration:underline}
 .ms-msgs{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
 .ms-b{max-width:74%;padding:8px 12px;border-radius:16px 16px 16px 4px;background:var(--win);box-shadow:var(--sh);word-wrap:break-word;align-self:flex-start;position:relative}
 .ms-b.me{align-self:flex-end;background:var(--acc2);border-radius:16px 16px 4px 16px;box-shadow:none}
@@ -657,6 +672,34 @@ const feAva = (name, id, cls = '') => id ? `<button class="fe-ava ${cls}" data-p
 const feWho = (name, id) => id ? `<a href="#" class="fe-name" data-prof="${id}">${esc(name)}</a>` : `<b>${esc(name)}</b>`;
 const feRole = id => { const u = id && feUser(id); return u && S.meta.roles[u.role] ? S.meta.roles[u.role] : ''; };
 // профиль коллеги: имя, должность, написать, дать задачу
+// feSide: правая колонка «Ленты» — чтобы на широком экране не было пустого места: свои открытые задачи,
+// быстрые действия, а директору и администратору — кто из сотрудников сейчас в программе и у кого она старая.
+async function feSide() {
+  if (!$('#feSide')) return;
+  const full = fullRole(S.me.role) && !S.me.as_by;
+  const [tk, us] = await Promise.all([api('GET', '/api/tasks').catch(() => null), full ? api('GET', '/api/users').catch(() => null) : null]);
+  const el = $('#feSide');
+  if (!el || S.view !== 'feed') return; // уже ушли со страницы
+  const open = tk ? tk.rows.filter(t => ['todo', 'accepted', 'in_progress'].includes(t.status)) : [];
+  const dueTag = t => t.due ? `<span class="sub${t.due.slice(0, 10) < today() ? ' badt' : ''}">${fd(t.due)}</span>` : '';
+  let html = `<div class="panel fe-sbox"><h3>${T('Мои задачи')}${open.length ? ` <span class="sub">${open.length}</span>` : ''}</h3>
+    ${open.slice(0, 6).map(t => `<button class="fe-sitem" data-ftask="${t.id}"><span class="tt">${esc(t.title)}</span>${dueTag(t)}</button>`).join('') || `<p class="sub">${T('Открытых задач нет')}</p>`}
+    <button class="btn sm" id="feAllTasks">${T('Все задачи')}</button></div>
+    <div class="panel fe-sbox"><h3>${T('Быстро')}</h3><div class="fe-quick"><button class="btn" id="feQTask">${T('Дать задачу')}</button><button class="btn" id="feQMsg">${T('Написать сообщение')}</button></div></div>`;
+  if (us) {
+    const on = us.filter(u => u.app && u.active && !fullRole(u.role)), bad = on.filter(u => u.app.kind !== 'ok');
+    html += `<div class="panel fe-sbox"><h3>${T('Сотрудники на связи')} <span class="sub">${on.length}</span></h3>
+      ${on.slice(0, 12).map(u => `<button class="fe-sitem" data-fuser="${u.id}"><span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span><span class="tt">${esc(u.name)}</span>${appTag(u)}</button>`).join('') || `<p class="sub">${T('Сейчас никого нет в программе')}</p>`}
+      ${bad.length ? `<p class="sub" style="margin:6px 0 0">${T('Старая программа или браузер')}: ${bad.length}</p>` : ''}</div>`;
+  }
+  el.innerHTML = html;
+  $$('[data-ftask]', el).forEach(b => b.onclick = run(async () => { await tkDetails(+b.dataset.ftask, () => feSide()); }));
+  $$('[data-fuser]', el).forEach(b => b.onclick = run(async () => { await openProfile(+b.dataset.fuser); }));
+  $('#feAllTasks', el).onclick = () => { S.view = 'tasks'; render(); };
+  $('#feQTask', el).onclick = run(async () => { await tkForm({ after: () => { toast('Задача отправлена'); feSide(); } }); });
+  $('#feQMsg', el).onclick = () => { S.view = 'messages'; render(); };
+}
+
 function feProfile(id) {
   const u = feUser(id); if (!u) return;
   const nm = u.name || u.label;
@@ -734,7 +777,7 @@ async function viewFeed() {
   setBadge('feed', 0);
   const kinds = [['all', 'Всё'], ['important', 'Объявления'], ['post', 'Записи'], ['event', 'События'], ['mine', 'Мои и где меня отметили']];
   $('#main').innerHTML = `<div class="bar"><div><h1>${esc(hello())}!</h1><p class="sub">${todayLong()}</p></div></div>
-    <div class="panel fe-new"><div class="fe-newrow">${feAva(S.me.name, 0)}<textarea id="feBody" maxlength="5000" placeholder="${isDir ? 'Что нового? Объявление, новость, поздравление…' : (firstName(S.me.name) ? `${T('Что нового')}, ${esc(firstName(S.me.name))}?` : 'Что нового?')}"></textarea></div>
+    <div class="fe-grid"><div class="fe-col"><div class="panel fe-new"><div class="fe-newrow">${feAva(S.me.name, 0)}<textarea id="feBody" maxlength="5000" placeholder="${isDir ? 'Что нового? Объявление, новость, поздравление…' : (firstName(S.me.name) ? `${T('Что нового')}, ${esc(firstName(S.me.name))}?` : 'Что нового?')}"></textarea></div>
       <div class="fe-chips" id="feChips"></div>
       <div class="row fe-newbar">
         <label class="btn sm upl">${ic('image')} Фото или файл<input type="file" id="feFile" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>
@@ -742,9 +785,10 @@ async function viewFeed() {
         ${isDir ? '<label class="chk" style="border:0;padding:0"><input type="checkbox" id="feImp"> Важное: все должны отметить «Я прочитал»</label><label class="chk" style="border:0;padding:0"><input type="checkbox" id="fePin"> Закрепить сверху</label>' : ''}
         <button class="btn p" id="feSend" style="margin-left:auto">Опубликовать</button></div></div>
     <div class="filters" style="margin-bottom:10px">${kinds.map(([k, t]) => `<button data-kind="${k}" class="${FE.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <div id="feList"></div>`;
+    <div id="feList"></div></div><aside class="fe-side" id="feSide"></aside></div>`;
   feChips();
   feDraw();
+  feSide();
   $$('[data-kind]').forEach(b => b.onclick = run(async () => { FE.kind = b.dataset.kind; await feLoad(false); $$('[data-kind]').forEach(x => x.classList.toggle('on', x === b)); feDraw(); }));
   $('#feMent').onchange = e => {
     const u = FE.users.find(x => x.id === +e.target.value); e.target.value = '';
@@ -792,7 +836,7 @@ function feDraw() {
   el.innerHTML = all.map(fePostHTML).join('') + (FE.more ? '<button class="btn" id="feMore">Показать ещё</button>' : '') + (all.length ? '' : '<div class="panel sub">Здесь пока пусто.</div>');
   tkBindFiles(el);
   bindOpen(el);
-  $$('[data-prof]', el).forEach(b => b.onclick = e => { e.preventDefault(); feProfile(+b.dataset.prof); });
+  $$('[data-prof]', el).forEach(b => b.onclick = e => { e.preventDefault(); run(async () => { await openProfile(+b.dataset.prof); })(); }); // общий профиль (app.js)
   const isDir = tkIsDir();
   const refresh = async () => { const y = window.scrollY; await feLoad(false); feDraw(); window.scrollTo(0, y); };
   if ($('#feMore')) $('#feMore').onclick = run(async () => { await feLoad(true); feDraw(); });
@@ -875,6 +919,26 @@ function msSide() {
     msSide();
     await msChat(true);
   }));
+  // правая кнопка мыши на сотруднике: его профиль, а директору — ещё «Удалить чат»
+  $$('[data-sel]', el).forEach(b => {
+    if (!/^\d+$/.test(b.dataset.sel)) return;
+    const id = +b.dataset.sel;
+    b.oncontextmenu = e => {
+      e.preventDefault();
+      menu(b, [['Профиль', run(async () => { await openProfile(id); })], ...(tkIsDir() ? [['Удалить чат', run(async () => { await msDelChat(id); })]] : [])], { at: { x: e.clientX, y: e.clientY } });
+    };
+  });
+}
+
+// msDelChat: удалить всю переписку с сотрудником (директор): у обоих, вместе с фото и файлами.
+async function msDelChat(id) {
+  if (!confirm('Удалить всю переписку с этим сотрудником? Она удалится и у вас, и у него вместе с фото и файлами. Вернуть нельзя.')) return;
+  await api('DELETE', `/api/chats/dm/${id}`);
+  toast('Переписка удалена');
+  if (String(MS.sel) === String(id)) { MS.sel = 'all'; MS.files = []; MS.imp = false; }
+  MS.list = await api('GET', '/api/chats');
+  msSide();
+  await msChat(true);
 }
 
 const msWho = c => esc(c.label) + (c.name && c.label.indexOf(c.name) < 0 ? ` <span class="sub">${esc(c.name)}</span>` : '');
@@ -928,7 +992,9 @@ async function msChat(first) {
     title = c.label + (c.name && c.label.indexOf(c.name) < 0 ? ' — ' + c.name : ''); sub = 'Личная переписка: видите вы двое и директор';
   }
   if (first) {
-    main.innerHTML = `<div class="ms-head"><div class="t">${esc(title)}<div class="sub" style="font-weight:400">${esc(sub)}</div></div>${isDir && MS.sel !== 'all' ? '<button class="btn sm" id="msDelChat" title="Удалить всю переписку">Удалить переписку</button>' : ''}</div>
+    // личная переписка: имя вверху — кнопка, открывает профиль сотрудника (app.js, openProfile)
+    const prof = !pair && MS.sel !== 'all';
+    main.innerHTML = `<div class="ms-head"><div class="t">${prof ? `<button type="button" class="ms-prof" id="msProf" title="Открыть профиль">${esc(title)}</button>` : esc(title)}<div class="sub" style="font-weight:400">${esc(sub)}</div></div>${isDir && MS.sel !== 'all' ? '<button class="btn sm" id="msDelChat" title="Удалить всю переписку">Удалить переписку</button>' : ''}</div>
       <div class="ms-msgs" id="msMsgs"><p class="sub">Загрузка…</p></div>
       ${pair ? '' : `<div class="ms-form"><div class="ms-chips" id="msChips"></div>
         <div class="ms-rec" id="msRecBar" hidden><span class="ms-recdot"></span><b id="msRecT">0:00</b><span class="sub">Идёт запись голосового…</span>
@@ -938,6 +1004,7 @@ async function msChat(first) {
         <textarea id="msText" maxlength="5000" placeholder="Напиши сообщение…"></textarea>
         ${msCanVoice() ? '<button class="btn ic ms-ic" id="msMic" title="Записать голосовое сообщение" aria-label="Записать голосовое">' + ic('mic') + '</button>' : ''}
         <div style="display:grid;gap:4px">${isDir && MS.sel !== 'all' ? `<label class="sub" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="msImp" ${MS.imp ? 'checked' : ''}> Важное</label>` : ''}<button class="btn p" id="msSend">Отправить</button></div></div></div>`}`;
+    if ($('#msProf')) $('#msProf').onclick = run(async () => { await openProfile(MS.sel); });
     if ($('#msDelChat')) $('#msDelChat').onclick = run(async () => {
       if (!confirm(pair ? 'Удалить всю переписку этих сотрудников? Она удалится у обоих вместе с фото и файлами. Вернуть нельзя.'
         : 'Удалить всю переписку с этим сотрудником? Она удалится и у вас, и у него вместе с фото и файлами. Вернуть нельзя.')) return;

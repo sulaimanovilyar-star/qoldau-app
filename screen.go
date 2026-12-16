@@ -232,14 +232,18 @@ func hScreenStop(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
-// scrStateOf: что видно директору прямо сейчас (под scrMu).
-func scrStateOf(s *scrSess) string {
+// scrStateOf: что видно директору прямо сейчас (под scrMu). Почему экрана нет — по тому, что сообщило окно
+// сотрудника (clientinfo.go): браузер, старое окно, которое обновится само, старое на заблокированном компьютере.
+func scrStateOf(id int64, s *scrSess) string {
 	t := now()
 	switch {
 	case s.frame != nil && t.Sub(s.frameAt) < scrClientGone:
 		return "on" // снимки идут
 	case t.Sub(s.pollAt) < scrClientGone && !s.win:
-		return "browser" // сотрудник в браузере или в старом окне
+		if k := scrClients[id].kind(); k != "" && k != "ok" {
+			return k // browser, old, oldkiosk, oldmanual
+		}
+		return "browser"
 	case t.Sub(s.pollAt) < scrClientGone:
 		return "starting"
 	}
@@ -254,7 +258,14 @@ func hScreenFrame(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-	deadline := time.NewTimer(8 * time.Second)
+	// пока снимков ещё нет, отвечаем чаще: директор сразу видит, почему экрана нет (браузер, старое окно)
+	wait := 8 * time.Second
+	scrMu.Lock()
+	if s := scrs[id]; s != nil && s.frame == nil {
+		wait = 2 * time.Second
+	}
+	scrMu.Unlock()
+	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	for {
 		scrMu.Lock()
@@ -265,7 +276,7 @@ func hScreenFrame(w http.ResponseWriter, r *http.Request, u *User) {
 			return
 		}
 		s.viewAt = now()
-		state := scrStateOf(s)
+		state, ver := scrStateOf(id, s), scrVer(id)
 		if s.seq > after && s.frame != nil {
 			frame, seq, fw, fh := s.frame, s.seq, s.w, s.h
 			scrMu.Unlock()
@@ -276,6 +287,7 @@ func hScreenFrame(w http.ResponseWriter, r *http.Request, u *User) {
 			h.Set("X-W", strconv.Itoa(fw))
 			h.Set("X-H", strconv.Itoa(fh))
 			h.Set("X-State", state)
+			h.Set("X-Ver", ver)
 			w.Write(frame)
 			return
 		}
@@ -284,7 +296,13 @@ func hScreenFrame(w http.ResponseWriter, r *http.Request, u *User) {
 		select {
 		case <-news:
 		case <-deadline.C:
+			scrMu.Lock() // состояние на момент ответа, а не на начало ожидания
+			if s := scrLive(id); s != nil && s.by == by {
+				state, ver = scrStateOf(id, s), scrVer(id)
+			}
+			scrMu.Unlock()
 			w.Header().Set("X-State", state)
+			w.Header().Set("X-Ver", ver)
 			w.WriteHeader(204)
 			return
 		case <-r.Context().Done():
@@ -308,7 +326,7 @@ func hScreenState(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	s.viewAt = now()
-	writeJSON(w, map[string]any{"state": scrStateOf(s), "seq": s.seq, "w": s.w, "h": s.h})
+	writeJSON(w, map[string]any{"state": scrStateOf(id, s), "ver": scrVer(id), "seq": s.seq, "w": s.w, "h": s.h})
 }
 
 // POST /api/screen/{id}/input {events:[…]} — нажатия и клавиши директора.
@@ -347,20 +365,23 @@ func hScreenInput(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"ok": true, "queued": n})
 }
 
-// GET /api/screen/poll?win=1 — окно сотрудника спрашивает, смотрит ли на него директор.
+// GET /api/screen/poll?win=1&app=1&host=…&kiosk=0&renew=1 — окно сотрудника спрашивает, смотрит ли на него
+// директор, и заодно сообщает, что это за программа (clientinfo.go).
 func hScreenPoll(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.AsBy != 0 || u.IsDirector() {
 		writeJSON(w, map[string]any{"watch": false})
 		return
 	}
+	c := readClientInfo(r)
 	scrMu.Lock()
 	defer scrMu.Unlock()
+	scrClients[u.ID] = c // какая программа у сотрудника — для директора (clientinfo.go)
 	s := scrLive(u.ID)
 	if s == nil {
 		writeJSON(w, map[string]any{"watch": false})
 		return
 	}
-	s.pollAt, s.win = now(), r.URL.Query().Get("win") == "1"
+	s.pollAt, s.win = now(), c.Win
 	writeJSON(w, map[string]any{"watch": true, "by": s.byName})
 }
 
@@ -404,4 +425,12 @@ func hScreenPush(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	b, _ := json.Marshal(ev)
 	writeJSON(w, map[string]any{"watch": true, "by": s.byName, "events": json.RawMessage(b)})
+}
+
+// scrVer: версия окна сотрудника, как он её сообщил (под scrMu); "" — не знаем.
+func scrVer(id int64) string {
+	if c := scrClients[id]; c != nil {
+		return c.Host
+	}
+	return ""
 }

@@ -342,6 +342,10 @@ func routes() http.Handler {
 	a("POST /api/students/{id}/sub", hSub)
 	a("POST /api/students/{id}/done", hDone)
 	a("POST /api/students/{id}/return", hReturn)
+	a("POST /api/students/{id}/refund", noRepeat(hRefundSend)) // отправить юристу на возврат или взять самому (refunds.go)
+	a("GET /api/refunds", hRefunds)
+	a("POST /api/refunds/{id}/take", hRefundTake)
+	a("POST /api/refunds/{id}/close", hRefundClose)
 	a("POST /api/students/{id}/graduate", hGraduate)
 	a("POST /api/students/{id}/comments", noRepeat(hComment))
 	a("POST /api/students/{id}/docs", hUpload)
@@ -422,6 +426,7 @@ func routes() http.Handler {
 	a("GET /api/deals/next-no", hNextContractNo)
 	d("GET /api/deals/register", hContractRegister) // реестр договоров с №1
 	d("GET /api/deals/due", hDealsDue)
+	d("GET /api/deals/refused", hDealsRefused) // колонка «Отказались (возврат)» на доске «Студенты»
 	d("GET /api/deals/control", hDealsControl)
 	a("GET /api/deals/noseller", hDealsNoSeller)           // договоры без продажника
 	a("POST /api/deals/{id}/seller", hDealSeller)          // директор, админ; РОП — только свой отдел (dealseller.go)

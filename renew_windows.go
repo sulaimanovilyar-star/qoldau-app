@@ -29,7 +29,8 @@ import (
 
 var renewNext *exec.Cmd // что запустить, когда окно закроется
 
-func bindRenew(w webview2.WebView, find func() string) {
+// bindRenew: window.qoldauRenew — скачать новую версию (prepare) и закрыть окно, чтобы открылась она.
+func bindRenew(w webview2.WebView, prepare func() (*exec.Cmd, error)) {
 	busy := false
 	w.Bind("qoldauRenew", func() string {
 		if busy {
@@ -38,7 +39,7 @@ func bindRenew(w webview2.WebView, find func() string) {
 		busy = true
 		// скачивание идёт не в потоке окна, чтобы окно не замирало
 		go func() {
-			cmd, err := prepareRenew(find)
+			cmd, err := prepare()
 			w.Dispatch(func() {
 				busy = false
 				if err != nil {

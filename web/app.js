@@ -1,5 +1,5 @@
 'use strict';
-// Qoldau — отдел исполнения. Интерфейс без сборщиков: обычный JS.
+// Qoldau Study. Интерфейс без сборщиков: обычный JS.
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -145,10 +145,11 @@ async function boot() {
   if (!S.view) S.view = 'feed'; // главный экран после входа — «Лента»
   if (!fullRole(S.me.role)) { await refreshStatus(); }
   if (fullRole(S.me.role)) S.badges.advances = S.meta.adv_pending || 0;
+  S.badges.refunds = S.meta.refund_new || 0; // возвраты ждут юриста (refunds.go)
   webProfile(true);
   render();
   if (afterUpdate) { afterUpdate = null; toast('Программа обновлена до версии ' + pageVersion); }
-  checkHost();
+  checkHost('boot');
 }
 
 function renderLogin(msg) {
@@ -242,11 +243,13 @@ function navItems0() {
   // «Экран сотрудника»: его WhatsApp и всё остальное живут на его компьютере, там их и видно (web/screen.js)
   const web = S.me.as_by ? [['screen', 'Экран сотрудника']] : hasWeb() ? Object.entries(WEBV) : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
-  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ['crm', 'CRM'], ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ['crm', 'CRM'], ['partners', 'Вузы'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['partners', 'Вузы'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  // юрист: возвраты (отказы) и все студенты — только смотреть (refunds.go), задачи и сообщения, зарплата и аванс
+  if (r === 'lawyer') return [['feed', 'Лента'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
   if (r === 'marketing') return [['feed', 'Лента'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   const n = [['feed', 'Лента'], ['mine', 'Мои студенты']];
@@ -263,7 +266,7 @@ function navItems0() {
 // navItems() — все разделы (по ним проверяются права и подписи); слева у директора их меньше:
 // бывшие отдельные пункты стали вкладками над разделом (#gtabs). Третий элемент вкладки — режим «Продаж».
 const NAV_TABS = {
-  all: [['all', 'Студенты'], ['admissions', 'Поступление'], ['groups', 'Группы вылета'], ['archive', 'Архив']],
+  all: [['all', 'Студенты'], ['admissions', 'Поступление'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['refunds', 'Возвраты']],
   sales: [['sales', 'Все сделки', 'deals'], ['sales', 'Кто должен заплатить', 'due'], ['contracts', 'Договоры'], ['sales', 'Ошибки в сделках', 'control']],
   pay: [['pay', 'Кому сколько платить'], ['payexec', 'Отдел исполнения'], ['spay', 'Продажники'], ['advances', 'Аванс']],
   users: [['users', 'Список'], ['time', 'Рабочее время'], ['audit', 'Журнал']],
@@ -332,6 +335,7 @@ const NAV_ICON = {
   teaching: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M8 7h8M8 11h6',
   groups: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
   archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+  refunds: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11', // стрелка назад: отказ и возврат денег
   partners: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
   users: 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
   audit: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
@@ -527,9 +531,9 @@ function render() {
   const sb = searchBox();
   clearTimeout(render.enterT); render.enterT = setTimeout(() => { const m = $('#main'); if (m) m.classList.remove('enter'); }, 1500);
   $('#app').innerHTML = `<div class="shell"><aside class="side" id="side">
-      <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b><small>${salesRole(S.me.role) ? 'Отдел продаж' : S.me.role === 'marketing' ? 'Отдел маркетинга' : 'Отдел исполнения'}</small></span></div>
+      <div class="brand"><img class="bico" src="${LOGO}" alt=""><span><b>Qoldau Study</b>${(t => t ? `<small>${t}</small>` : '')(salesRole(S.me.role) ? 'Отдел продаж' : S.me.role === 'marketing' ? 'Отдел маркетинга' : '')}</span></div>
       <nav class="snav" id="nav" aria-label="Разделы"></nav><div class="sp"></div>
-      <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>${S.me.role === 'rop' ? 'Видишь свой отдел продаж' : S.me.role === 'sales' ? 'Видишь только свои продажи' : S.me.role === 'marketing' ? 'Лента, задачи и сообщения' : 'Видишь только своих студентов'}`}</div></aside>
+      <div class="sfoot">${isDir ? `${esc(S.meta.roles[S.me.role] || '')} · полный доступ` : `${esc(S.meta.roles[S.me.role] || '')}<br>${S.me.role === 'rop' ? 'Видишь свой отдел продаж' : S.me.role === 'sales' ? 'Видишь только свои продажи' : S.me.role === 'marketing' ? 'Лента, задачи и сообщения' : S.me.role === 'lawyer' ? 'Возвраты; всех студентов — только смотреть' : 'Видишь только своих студентов'}`}</div></aside>
     <div class="navbg" id="navbg"></div>
     <div class="mainw">${as ? `<div class="asbar"><span>Ты в учётке сотрудника <b>${esc(S.me.name)}</b>. Сотруднику пришло сообщение, что ты зашёл. Всё, что ты здесь делаешь, пишется в журнал от твоего имени.</span><button class="btn sm" id="asBack">Вернуться к себе</button></div>` : ''}
     <header class="top"><button class="btn ic hamb" id="hamb" aria-label="Меню" aria-controls="side" aria-expanded="false">${HAMB_ICON}<span class="cnt" id="hambCnt" hidden></span></button>
@@ -772,9 +776,9 @@ const verNum = v => String(v || '').replace(/^v/, '').split('-')[0].split('.').m
 function verNewer(a, b) { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; }
 const hostOld = () => hasWeb() && !!pageVersion && (!hostVer || verNewer(pageVersion, hostVer));
 function hostHelp() {
-  if (window.qoldauKiosk) return 'Программа на этом компьютере старой версии: ChatGPT и новое в окне здесь не работают. Скажи директору.';
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return 'Окно программы осталось от прежней версии, поэтому ChatGPT в нём не открывается. Закрой Qoldau (крестик справа вверху) и открой снова ярлыком «Qoldau».';
-  return `Программа на этом компьютере старой версии, поэтому ChatGPT в ней не открывается. Обнови её один раз: закрой Qoldau, нажми Win+R, вставь <b>powershell irm ${esc(location.host)}/install|iex</b> и нажми Enter. Дальше программа будет обновляться сама.|iex</b> → Enter. Дальше окно будет обновляться само.`;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return 'Окно программы осталось от прежней версии, поэтому новое в нём не работает. Закрой Qoldau (крестик справа вверху) и открой снова ярлыком «Qoldau».';
+  // сотруднику — без команд и адресов: обновляет администратор (строка установки есть только у него)
+  return 'Программа на этом компьютере старой версии и сама обновиться не может, поэтому новое в ней не работает. Скажи директору или администратору: они обновят её один раз, дальше она будет обновляться сама.';
 }
 function hostBar(html, closable = true) {
   let b = $('.host-bar');
@@ -782,20 +786,28 @@ function hostBar(html, closable = true) {
   b.innerHTML = `<span>${html}</span>${closable ? '<button class="btn sm">Понятно</button>' : ''}`;
   if (closable) $('button', b).onclick = () => b.remove();
 }
-function checkHost() {
+// checkHost: окно старее сервера — обновиться самому. Пробует при входе, потом раз в минуту проверяет снова
+// (не чаще попытки в 10 минут и только когда сотрудник ничего не вводит), а если директор открыл «Экран»
+// этого сотрудника — сразу (mode 'now'). При входе ('boot') — не дожидаясь паузы во вводе.
+// Так окно обновляется у всех, даже если первая попытка сорвалась.
+// На заблокированном компьютере окно тоже обновляется само (kioskupd_windows.go).
+let hostHelpShown = false;
+function checkHost(mode) {
   if (!S.me || !hostOld()) return;
-  if (window.qoldauRenew && !window.qoldauKiosk) {
+  const now = mode === 'now';
+  if (window.qoldauRenew) {
     let last = 0;
     try { last = +localStorage.getItem('qoldau-renew') || 0; } catch (e) { }
-    if (Date.now() - last > 10 * 60000) { // не чаще раза в 10 минут: если не вышло, не перезапускаемся по кругу
+    if (Date.now() - last > (now ? 2 : 10) * 60000 && (mode || !busyNow())) { // если не вышло, не перезапускаемся по кругу
       try { localStorage.setItem('qoldau-renew', String(Date.now())); } catch (e) { }
       hostBar(`Обновляю окно программы до версии ${esc(pageVersion)}. Окно закроется и через несколько секунд откроется само.`, false);
       window.qoldauRenew().catch(() => { });
-      return;
     }
+    return;
   }
-  hostBar(hostHelp());
+  if (!hostHelpShown) { hostHelpShown = true; hostBar(hostHelp()); }
 }
+setInterval(() => checkHost(false), 60000);
 window.qoldauRenewFail = msg => hostBar(`Окно программы не обновилось: ${esc(msg)}.`);
 
 // webWait: если раздел окна долго не открывается, говорим, что делать, а не висим на «Открываю…»
@@ -1080,11 +1092,45 @@ function studentCard(s, opts = {}) {
     ${s.stage === 0 && !opts.owner ? `<div class="m"><span>документы ${have} из ${need.length}</span></div><div class="meter"><i style="width:${need.length ? have / need.length * 100 : 0}%"></i></div>` : ''}
     ${s.stage === 1 && s.sub === 3 ? `<div class="m"><span class="tag ${s.slots.includes('adm') ? 'ok' : ''}">приглашение</span><span class="tag ${s.slots.includes('jw') ? 'ok' : ''}">JW202</span><span class="tag ${s.checks.achk ? 'ok' : ''}">проверено</span></div>` : ''}
     ${s.pay ? `<div class="m">${s.debt ? `<span class="tag ${PAY_TAG[s.pay] || ''}" title="Долг по договору">долг ${money(s.debt)}</span>` : payTag(s.pay)}</div>` : ''}
+${s.refund ? `<div class="m"><span class="tag bad">${s.refund === 'new' ? 'отказ: ждёт юриста' : 'отказ: у юриста'}</span></div>` : ''}
     ${s.ret_pending ? '<div class="m"><span class="tag warn">ждёт ответа на возврат</span></div>' : ''}
     ${s.forgotten ? `<div class="m"><span class="tag bad" title="По студенту ничего не делали: ни документов, ни комментариев, ни изменений">забыт: ${days(s.idle)} без действий</span></div>` : ''}
   </div>`;
 }
 function bindOpen(root = document) { $$('[data-open]', root).forEach(c => c.onclick = () => openStudent(+c.dataset.open)); }
+
+// ---------- возвраты: отказ студента и возврат денег ведёт юрист (refunds.go) ----------
+// Юрист, директор и администратор: кто ждёт юриста, кто в работе, чем закончились прошлые.
+async function viewRefunds() {
+  const d = await api('GET', '/api/refunds');
+  const me = S.me, lawyer = me.role === 'lawyer', isDir = fullRole(me.role);
+  setBadge('refunds', d.open.filter(c => c.status === 'new').length);
+  const wait = d.open.filter(c => c.status === 'new'), work = d.open.filter(c => c.status === 'work');
+  const row = c => {
+    const mine = lawyer && (!c.lawyer_id || c.lawyer_id === me.id);
+    const btns = c.status === 'new' && lawyer ? `<button class="btn sm p" data-rtake="${c.id}">Взять</button>`
+      : (c.status === 'new' || c.status === 'work') && (mine || isDir) ? `<button class="btn sm bad" data-rdone="${c.id}">Возврат оформлен</button><button class="btn sm" data-rstay="${c.id}">Студент остался</button>` : '';
+    return `<div class="rp-r rf-row"><span style="flex:1;min-width:0"><a href="#" data-open="${c.student_id}"><b>${esc(c.student)}</b></a>
+      <span class="sub">${esc(S.meta.stages[c.stage] || '')}${c.archived ? ' · в архиве' : ''}</span><br>
+      ${c.reason ? esc(c.reason) + '<br>' : ''}<span class="sub">отправил ${esc(c.sent_by || '—')} · ${fdt(c.created_at)}${c.lawyer ? ' · юрист ' + esc(c.lawyer) : ''}${c.closed_at ? ' · закрыт ' + fdt(c.closed_at) : ''}</span>
+      ${c.note ? `<br><span class="sub">Итог: ${esc(c.note)}</span>` : ''}</span>
+      <span class="row" style="gap:6px;flex:none">${c.closed_at ? `<span class="tag ${c.status === 'done' ? 'bad' : 'ok'}">${esc(d.names[c.status])}</span>` : btns}</span></div>`;
+  };
+  const block = (title, l, empty) => `<div class="panel"><h3>${title} <span class="sub">${l.length}</span></h3>${l.map(row).join('') || `<p class="sub">${empty}</p>`}</div>`;
+  $('#main').innerHTML = `<div class="bar"><div><h1>Возвраты</h1><p class="sub">Студенты, которые отказываются. Отправить юристу можно из карточки студента; юрист может взять студента и сам.</p></div></div>
+    ${block('Ждут юриста', wait, 'Никто не ждёт')}${block('У юриста', work, 'Сейчас возвратов в работе нет')}${block('Закрытые', d.closed, 'Пока ни одного')}`;
+  bindOpen($('#main'));
+  $$('[data-open]', $('#main')).forEach(a => a.addEventListener('click', e => e.preventDefault()));
+  $$('[data-rtake]').forEach(b => b.onclick = run(async () => { await api('POST', `/api/refunds/${b.dataset.rtake}/take`); toast('Возврат у тебя'); viewRefunds(); }));
+  const close = (attr, result) => $$(`[${attr}]`).forEach(b => b.onclick = run(async () => {
+    const note = prompt(result === 'done' ? 'Возврат оформлен. Коротко: сумма и условия. Директору придёт задача внести возврат денег в «Продажи», студент уйдёт в архив.' : 'Студент остался. Коротко: о чём договорились?', '');
+    if (note === null) return;
+    await api('POST', `/api/refunds/${b.getAttribute(attr)}/close`, { result, note });
+    toast(result === 'done' ? 'Возврат оформлен, студент в архиве' : 'Студент остался'); viewRefunds();
+  }));
+  close('data-rdone', 'done');
+  close('data-rstay', 'stay');
+}
 
 // ---------- мои студенты ----------
 async function viewMine() {
@@ -1347,6 +1393,13 @@ function drawCard() {
       ${d.can_return ? `<button class="btn" id="retBtn">Вернуть: ${esc(d.return_to)}</button>` : ''}</div>
       ${d.done_block ? `<p class="sub" style="margin:6px 0 0">${esc(d.done_block)}</p>` : ''}</div>` : '';
 
+  // отказ и возврат денег ведёт юрист (refunds.go): открытый — плашка и кнопки юриста; иначе — «Отправить юристу»
+  const rf = d.refund || {}, rc = rf.case;
+  const refundBox = rc ? `<div class="banner" style="border-color:var(--bad);margin-bottom:12px"><b>${rc.status === 'new' ? 'Отказ: ждёт юриста' : 'Отказ: у юриста' + (rc.lawyer ? ' — ' + esc(rc.lawyer) : '')}</b>${rc.reason ? ` · ${esc(rc.reason)}` : ''}
+      <br><span class="sub">отправил ${esc(rc.sent_by || '—')} · ${fdt(rc.created_at)}</span>
+      ${rf.can_take || rf.can_close ? `<div class="row" style="margin-top:8px">${rf.can_take ? '<button class="btn p" id="rfTake">Взять на возврат</button>' : ''}${rf.can_close ? '<button class="btn bad" id="rfDone">Возврат оформлен</button><button class="btn" id="rfStay">Студент остался</button>' : ''}</div>` : ''}</div>`
+    : rf.can_send ? `<div class="row" style="margin:0 0 12px"><button class="btn sm bad" id="rfSend">${me.role === 'lawyer' ? 'Взять на возврат' : 'Отправить юристу: отказ, возврат денег'}</button></div>` : '';
+
   const dirCtl = isDir ? `<div class="panel"><b>Управление (видит только директор)</b>
       <div class="grid2" style="margin-top:8px"><label class="f">Этап<select id="mvStage">${S.meta.stages.map((t, i) => `<option value="${i}" ${i === stage ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="f">Колонка<select id="mvSub"></select></label>
@@ -1361,7 +1414,7 @@ function drawCard() {
 
   // вкладки: содержимое всех вкладок в окне сразу, видна одна (формы не теряют введённое при переключении)
   const tabs = [];
-  if (dirCtl || work || actions) tabs.push(['work', isDir ? 'Этап' : S.meta.stages[stage], `${dirCtl}${work}${actions}`]);
+  if (refundBox || dirCtl || work || actions) tabs.push(['work', isDir ? 'Этап' : S.meta.stages[stage], `${refundBox}${dirCtl}${work}${actions}`]);
   tabs.push(['info', 'Студент и родители', canInfo ? `<form id="infoF" class="panel">${studentFields(s, false)}<div class="row" style="margin-top:10px"><button class="btn">Сохранить данные</button></div></form>`
     : `<div class="panel grid2">${[['phone', 'Телефон студента', s.phone], ['mother_phone', 'Мама', s.mother_name + (s.mother_phone ? ', ' + s.mother_phone : '')], ['father_phone', 'Отец', s.father_name + (s.father_phone ? ', ' + s.father_phone : '')], ['university', 'Вуз (пожелание)', s.university], ['wish', 'Пожелание', s.wish], ['manager', 'Продажник', s.manager]].filter(([k]) => (d.fields || []).includes(k)).map(([, a, b]) => `<div><span class="sub">${a}</span><br>${esc(b || '—')}</div>`).join('') || '<p class="sub">Данные студента тебе не видны</p>'}</div>`]);
   if (hasInv && !(asOwner && stage === 1)) tabs.push(['inv', 'Приглашение', invView(s)]);
@@ -1453,6 +1506,27 @@ function bindCard(dr) {
   }));
   if ($('#invSave', dr)) $('#invSave', dr).onclick = run(async () => { await saveInv(dr); await reload('Сохранено'); });
   if ($('#flight', dr)) $('#flight', dr).onchange = run(async e => { await api('PATCH', '/api/students/' + id, { flight: e.target.value }); toast('Рейс сохранён'); });
+  // отказ и возврат денег: отправить юристу, взять, закрыть (refunds.go)
+  const rcase = (d.refund || {}).case;
+  if ($('#rfSend', dr)) $('#rfSend', dr).onclick = run(async () => {
+    let reason = '';
+    if (S.me.role !== 'lawyer') {
+      reason = prompt('Почему студент отказывается? Это увидит юрист.', '');
+      if (reason === null) return;
+      if (!reason.trim()) throw new Error('Напиши причину: юристу это нужно');
+    }
+    await api('POST', `/api/students/${id}/refund`, { reason });
+    await reload(S.me.role === 'lawyer' ? 'Возврат у тебя' : 'Отправлено юристу');
+  });
+  if ($('#rfTake', dr)) $('#rfTake', dr).onclick = run(async () => { await api('POST', `/api/refunds/${rcase.id}/take`); await reload('Возврат у тебя'); });
+  const rfClose = result => run(async () => {
+    const note = prompt(result === 'done' ? 'Возврат оформлен. Коротко: сумма и условия. Директору придёт задача внести возврат денег в «Продажи», студент уйдёт в архив.' : 'Студент остался. Коротко: о чём договорились?', '');
+    if (note === null) return;
+    await api('POST', `/api/refunds/${rcase.id}/close`, { result, note });
+    await reload(result === 'done' ? 'Возврат оформлен, студент в архиве' : 'Студент остался');
+  });
+  if ($('#rfDone', dr)) $('#rfDone', dr).onclick = rfClose('done');
+  if ($('#rfStay', dr)) $('#rfStay', dr).onclick = rfClose('stay');
   if ($('#doneBtn', dr)) $('#doneBtn', dr).onclick = run(async () => {
     await saveInv(dr, true);
     const r = await api('POST', `/api/students/${id}/done`);
@@ -1506,24 +1580,37 @@ async function saveInv(dr, quiet) {
 // ---------- директор: студенты ----------
 async function viewAll() {
   const isDir = fullRole(S.me.role);
-  const list = await api('GET', isDir ? '/api/students' : '/api/students?scope=all'); // сотруднику — по разрешению директора, только смотреть
+  // сотруднику — по разрешению директора, только смотреть; директору — ещё кто отказался (договор расторгнут возвратом);
+  // директору и юристу — кто сейчас у юриста (refunds.go)
+  const lawyer = S.me.role === 'lawyer';
+  const [list, refused, rcases] = await Promise.all([api('GET', isDir ? '/api/students' : '/api/students?scope=all'), isDir ? api('GET', '/api/deals/refused').catch(() => []) : [],
+    isDir || lawyer ? api('GET', '/api/refunds').then(r => r.open).catch(() => []) : []]);
+  // колонка «Отказались (возврат)»: не этап — сюда не перетаскивают; карточка открывает студента, если договор с ним связан
+  const refCol = () => !(isDir || lawyer) ? '' : `<div class="col kb-ref"><h3><span>Отказались (возврат)<small>у юриста и расторгнутые договоры</small></span><span>${rcases.length + refused.length}</span></h3>
+    ${rcases.map(c => `<div class="card bad" data-open="${c.student_id}"><b>${esc(c.student)}</b><span class="u">${esc(S.meta.stages[c.stage] || '')}</span>
+      <div class="m"><span class="tag bad">${c.status === 'new' ? 'ждёт юриста' : 'у юриста'}</span>${c.lawyer ? `<span>${esc(c.lawyer)}</span>` : ''}</div>${c.reason ? `<div class="m"><span>${esc(c.reason)}</span></div>` : ''}</div>`).join('')}
+    ${refused.map(x => `<div class="card bad"${x.student_id ? ` data-open="${x.student_id}"` : ''}><b>${esc(x.name)}</b><span class="u">${esc(x.program || '—')}</span>
+      <div class="m"><span class="tag bad">возврат ${money(x.refund)}</span>${x.date ? `<span>${fd(x.date)}</span>` : ''}</div>${x.reason ? `<div class="m"><span>${esc(x.reason)}</span></div>` : ''}
+      <div class="m"><span class="sub">${x.student_id ? (x.archived ? 'в архиве' : 'ещё в работе — уберите в архив') : 'без карточки студента'}</span></div></div>`).join('')}${rcases.length + refused.length ? '' : '<p class="sub">Пусто</p>'}</div>`;
   const draw = () => {
     let L = applyFilters(list);
     if (S.ownerFlt) L = L.filter(s => String(s.owner_id) === S.ownerFlt);
     L.sort((a, b) => urgency(a) - urgency(b) || b.id - a.id);
-    const users = S.meta.users.filter(u => !fullRole(u.role));
+    // в фильтре — работающие сотрудники; отключённые — только если за ними ещё числятся студенты; удалённые — никогда
+    const owners = new Set(list.map(s => s.owner_id).filter(Boolean));
+    const users = S.meta.users.filter(u => !fullRole(u.role) && !u.deleted && (u.active || owners.has(u.id)));
     $('#main').innerHTML = `<div class="bar"><div><h1>Цепочка: у кого сейчас каждый студент</h1><p class="sub">${L.length} студентов · ${L.filter(fltFn.bad).length} с просроченным сроком</p></div>
-      <div class="row">${isDir ? '<button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button>' : ''}<select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}</option>`).join('')}</select>${filterBar()}</div></div>
+      <div class="row">${isDir ? '<button class="btn p" id="addSt">+ Добавить студента</button><button class="btn" id="impBtn">Импорт из Excel</button>' : ''}<select id="ownF" style="width:180px"><option value="">Все сотрудники</option>${users.map(u => `<option value="${u.id}" ${String(u.id) === S.ownerFlt ? 'selected' : ''}>${uopt(u)}${u.active ? '' : ' — отключён'}</option>`).join('')}</select>${filterBar()}</div></div>
       <p class="sub" style="margin:-4px 0 10px">${!isDir ? 'Нажми на карточку, чтобы посмотреть. Здесь можно только смотреть — своих студентов меняй в «Мои студенты».' : matchMedia('(pointer:coarse)').matches ? 'Нажми на карточку, чтобы открыть её и перевести на другой этап.' : 'Нажми на карточку, чтобы открыть, или перетащи её мышкой на другой этап.'}</p>
       <div class="kb">${S.meta.stages.map((t, i) => { const C = L.filter(s => s.stage === i); return `<div class="col" data-col="${i}"><h3><span>${t}<small>${!isDir || users.some(u => u.role === S.meta.stageRole[i] && u.active) ? '' : '<span style="color:var(--bad)">нет сотрудника на этой должности</span>'}</small></span><span>${C.length}</span></h3>
-        ${C.map(s => studentCard(s, { owner: true, stageText: `${i === 4 ? 'учится' : 'на этапе'} ${since(s.days)}` })).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`;
+        ${C.map(s => studentCard(s, { owner: true, stageText: `${i === 4 ? 'учится' : 'на этапе'} ${since(s.days)}` })).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}${refCol()}</div>`;
     bindFilters(draw); bindOpen();
     $('#ownF').onchange = e => { S.ownerFlt = e.target.value; draw(); };
     if (!isDir) return;
     $('#addSt').onclick = () => addStudentForm();
     $('#impBtn').onclick = () => importDialog();
     // перетаскивание карточки на другой этап (с подтверждением)
-    $$('.kb .card[data-open]').forEach(c => {
+    $$('.kb .col[data-col] .card[data-open]').forEach(c => {
       c.draggable = true;
       c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.open); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); };
       c.ondragend = () => { c.classList.remove('dragging'); $$('.col.over').forEach(x => x.classList.remove('over')); };
@@ -1870,22 +1957,19 @@ async function viewTime() {
   const day = n => { const t = new Date(S.day + 'T12:00:00'); t.setDate(t.getDate() + n); S.day = t.toISOString().slice(0, 10); if (S.day > today()) S.day = today(); viewTime(); };
   $('#dayP').onchange = e => { S.day = e.target.value || today(); viewTime(); };
   $('#tdPrev').onclick = () => day(-1); $('#tdNext').onclick = () => day(1);
-  // подробно: отлучки за день, штрафы за месяц, задача лично
-  $$('[data-ti]').forEach(r => r.onclick = () => {
+  // нажал на сотрудника — его профиль (общий для всей программы), а в нём рабочий день, отлучки и штрафы за месяц
+  $$('[data-ti]').forEach(r => r.onclick = run(async () => {
     const p = d.rows[+r.dataset.ti], vn = S.meta.violations || {};
     const fc = Object.entries(p.fine_counts || {}).filter(([, n]) => n).map(([k, n]) => `${esc(vn[k] || k)}: ${n}`).join(', ');
-    modal(`<div class="ucard-h"><span class="ava big">${esc(initials(p.name))}</span><div><h2 style="margin:0">${esc(p.name)}</h2><p class="sub" style="margin:2px 0 0">${fd(S.day)}${isToday && p.live ? ' · ' + esc(p.live.text) : ''}</p></div></div>
-      <div class="rp-rows" style="margin:12px 0">${[['Пришёл', p.came ? ft(p.came) + (lateBy(p) ? ` <span class="badt">(опоздал на ${hmin(lateBy(p))})</span>` : '') : 'не пришёл'],
+    const html = `<h3 style="margin:4px 0 0">${T('Рабочий день')} ${fd(S.day)}${isToday && p.live ? ' · ' + esc(p.live.text) : ''}</h3>
+      <div class="rp-rows" style="margin:8px 0 12px">${[['Пришёл', p.came ? ft(p.came) + (lateBy(p) ? ` <span class="badt">(опоздал на ${hmin(lateBy(p))})</span>` : '') : 'не пришёл'],
         ['Ушёл', p.left ? ft(p.left) : leftTxt(p)], ['Отработал', p.worked_min != null ? hmin(p.worked_min) : '—'],
         ['Не было на месте', gone(p) ? hmin(gone(p)) + (p.idle_min ? ` (программа закрыта с ${ft(p.idle_from)})` : '') : '0'], [`Штрафы за ${esc(monthLabel(S.day.slice(0, 7)).toLowerCase())}`, p.fines_month ? `<span class="badt">${money(p.fines_month)}</span>` : 'нет']]
         .map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
       ${(p.aways || []).length ? `<h3>Когда отходил</h3>${p.aways.map(a => `<div class="sub">${ft(a.start)} — ${esc(a.title.toLowerCase())}, ${a.minutes} мин</div>`).join('')}` : ''}
-      ${fc ? `<p class="sub" style="margin-top:10px">За месяц: ${fc}.</p>` : ''}
-      <div class="ucard-acts" style="margin-top:14px"><button class="btn p" id="tdTask">Дать задачу лично</button><button class="btn" id="tdPay">Штрафы и зарплата</button><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
-      $('#tdTask', el).onclick = run(async () => { close(); await tkForm({ assignee: p.id, after: () => toast('Задача появилась у сотрудника в «Задачах»') }); });
-      $('#tdPay', el).onclick = () => { close(); S.month = S.day.slice(0, 7); S.view = 'payexec'; render(); };
-    });
-  });
+      ${fc ? `<p class="sub" style="margin-top:10px">За месяц: ${fc}.</p>` : ''}`;
+    await openProfile(p.id, { html, acts: [['Штрафы и зарплата', '', () => { S.month = S.day.slice(0, 7); S.view = 'payexec'; render(); }]] });
+  }));
 }
 
 
@@ -2271,12 +2355,118 @@ async function viewStats() {
 }
 
 // ---------- директор: сотрудники ----------
+// Какая программа сейчас у сотрудников (clientinfo.go): у кого старая и почему — чтобы у всех была одна версия.
+function appTag(u) {
+  const a = u.app;
+  if (!a || fullRole(u.role)) return '';
+  const v = a.ver ? ' ' + esc(a.ver) : '';
+  switch (a.kind) {
+    case 'old': return `<span class="tag" title="${esc(T('Старая программа: обновится сама в ближайшие минуты'))}">${T('обновляется')}${v}</span>`;
+    case 'oldkiosk': return `<span class="tag bad" title="${esc(T('Заблокированный компьютер со старой программой. Обновите один раз: войдите на нём в Windows под администратором, откройте Qoldau и снова включите «Блокировка этого компьютера»'))}">${T('старая программа')}${v}</span>`;
+    case 'oldmanual': return `<span class="tag bad" title="${esc(T('Очень старая программа: обновите один раз строкой установки (у администратора в «Настройках»)'))}">${T('старая программа')}${v}</span>`;
+    case 'browser': return `<span class="tag warn" title="${esc(T('Сотрудник открыл Qoldau в браузере, а не в программе'))}">${T('в браузере')}</span>`;
+  }
+  return '';
+}
+function appSummary(list) {
+  const on = list.filter(u => u.app && u.active && !fullRole(u.role)), bad = on.filter(u => u.app.kind !== 'ok');
+  if (!on.length) return '';
+  return `<p class="sub" style="margin:0 0 10px">${T('Программа Qoldau у сотрудников на связи')}: ${on.length}. ` +
+    (bad.length ? `<b>${T('Старая или открыта в браузере')}: ${bad.length}</b> — ${T('отметки в списке ниже')}.` : `${T('У всех новая версия')} ${esc(pageVersion)}.`) + '</p>';
+}
+// ---------- профиль сотрудника: одно окно, где бы на сотрудника ни нажали ----------
+// «Сотрудники», «Рабочее время», «Сообщения» (имя вверху и правая кнопка мыши), «Лента», «Задачи» — везде
+// открывается этот профиль. Директору и администратору — всё о сотруднике и все действия с ним, остальным —
+// имя, должность, «Написать» и «Дать задачу». extra — что добавить из раздела, откуда открыли:
+// extra.html (например, рабочий день) и extra.acts — свои кнопки [надпись, класс, функция(u)].
+const ucAmDirector = () => S.me.role === 'director';
+const ucLocked = u => !ucAmDirector() && u.id !== S.me.id && fullRole(u.role); // учётки директора и администраторов меняет только директор
+async function ucRefresh(msg) { S.meta = await api('GET', '/api/meta'); toast(msg); render(); }
+// директора и администратора может назначить только директор
+const ucRoleSel = r => `<select name="role">${Object.entries(S.meta.roles).filter(([k]) => k === r || !fullRole(k) || ucAmDirector()).map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+const ucForm = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
+  <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
+  <label class="f">Должность${ucRoleSel(u.role || 'docs')}</label>
+  <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f">Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
+  ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f" data-pw>Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label><p class="sub" data-nopw hidden>Пароль сотруднику поставит администратор.</p>`}
+  <label class="chk" data-seeall><input type="checkbox" name="see_all" ${u.see_all ? 'checked' : ''}> Видит всех студентов (только смотреть: карточки и документы; менять может только своих)</label>
+  <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
+const ucRead = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.see_all.checked });
+// галочка «Видит всех» нужна только сотрудникам: директор и так видит всё
+const ucSeeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => {
+  $('[data-seeall]', f).hidden = fullRole(f.role.value);
+  // пароль сотруднику ставит только администратор (директор — если администратора нет): S.meta.pass_edit
+  const pw = $('[data-pw]', f), need = S.meta.pass_edit || fullRole(f.role.value);
+  if (pw) { pw.hidden = !need; $('input', pw).required = need; $('[data-nopw]', f).hidden = need; }
+}; f.role.addEventListener('change', upd); upd(); };
+const ucEdit = u => { modal('<h2>Изменить сотрудника</h2>' + ucForm(u), (el, close) => {
+  ucSeeAllShow(el);
+  $('#uf', el).onsubmit = run(async e => { e.preventDefault(); const o = ucRead(e.target); if (u.id !== S.me.id) o.active = e.target.active.checked; else if (o.role === u.role) delete o.role;
+    if (u.id === S.me.id && o.role && !confirm(`Сменить себе должность на «${S.meta.roles[o.role]}»?${o.role === 'admin' ? ' Учётки директора после этого сможет менять только директор.' : ''}`)) return;
+    await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await ucRefresh('Сохранено'); });
+}); };
+const ucPass = u => { modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. ${fullRole(u.role) ? 'Скажи пароль лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).' : 'Скажи пароль сотруднику лично. Сам он пароль не меняет: если забудет — поставь новый здесь.'}</p>
+  <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="8" value="${genPass()}"></label><p class="sub" style="margin:0">Скопируй пароль сейчас и скажи сотруднику: потом посмотреть его будет нельзя.</p><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+  $('#pf', el).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/users/' + u.id, { password: e.target.p.value }); close(); toast('Пароль задан'); render(); });
+}); };
+const ucDel = u => { modal(`<h2>Удалить учётку: ${esc(u.name)}?</h2>
+  <p>Сотрудник больше не сможет войти, учётка пропадёт из списка. Его студенты перейдут коллеге той же должности, а если коллеги нет, останутся без ответственного (это видно в «Сводке»).</p>
+  <p class="sub">Журнал действий, рабочее время и история студентов останутся с его именем. Логин <b>${esc(u.login)}</b> освободится для новой учётки.</p>
+  <div class="row"><button class="btn bad" id="yes">Да, удалить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+  $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/users/' + u.id); close(); await ucRefresh('Учётка удалена'); });
+}); };
+
+async function openProfile(id, extra) {
+  id = +id;
+  if (!id || !S.me) return;
+  if (!fullRole(S.me.role) || S.me.as_by) { staffProfile(id); return; }
+  const u = (await api('GET', '/api/users')).find(x => x.id === id);
+  if (!u) { staffProfile(id); return; }
+  userCard(u, extra);
+}
+
+function userCard(u, extra = {}) {
+  const me = u.id === S.me.id, locked = ucLocked(u);
+  const acts = locked ? [] : [['Изменить: имя, должность, оклад', 'p', ucEdit], ...(fullRole(u.role) || S.meta.pass_edit ? [['Новый пароль', '', ucPass]] : []),
+    ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Экран сотрудника: смотреть и управлять', 'p', run(async x => { await scrOpen(x.id, x.name); })]] : [])];
+  if (u.active && !me) acts.push(['Дать задачу', '', run(async x => { await tkForm({ assignee: x.id, after: () => toast('Задача появилась у сотрудника в «Задачах»') }); })],
+    ['Написать сообщение', '', x => msOpen(x.id)]);
+  acts.push(...(extra.acts || []));
+  if (!locked && u.role !== 'director' && !me) acts.push(['Удалить учётку', 'bad', ucDel]);
+  const app = appTag(u);
+  const rows = [['Логин', esc(u.login)], ...(u.email ? [['Почта', esc(u.email)]] : []), ...(u.phone ? [['Телефон', esc(u.phone)]] : []),
+    ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ['Премия в месяц', money(u.bonus)]]),
+    ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'], ...(app ? [['Программа', app]] : [])];
+  modal(`<div class="ucard-h"><span class="ava big" data-uid="${u.id}">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>
+    <div class="rp-rows" style="margin:12px 0">${rows.map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    ${extra.html || ''}${locked ? '<p class="sub">Эту учётку меняет только директор.</p>' : ''}
+    <div class="ucard-acts">${acts.map(([t, c], i) => `<button class="btn ${c}" data-ua="${i}">${t}</button>`).join('')}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    $$('[data-ua]', el).forEach(b => b.onclick = () => { close(); acts[+b.dataset.ua][2](u); });
+  });
+}
+
+// staffProfile: профиль коллеги для сотрудника — фото, имя и должность; написать ему или дать задачу.
+function staffProfile(id) {
+  const u = (S.meta.users || []).find(x => x.id === id);
+  if (!u) return;
+  const nm = u.name || u.label, me = id === S.me.id;
+  modal(`<div class="ucard-h"><span class="ava big" data-uid="${id}">${esc(initials(nm))}</span><div><h2 style="margin:0">${esc(nm)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || '')}</p></div></div>
+    <div class="ucard-acts" style="margin-top:16px">${me ? '<p class="sub">Это ты.</p>' : '<button class="btn p" id="pfMsg">Написать сообщение</button><button class="btn" id="pfTask">Дать задачу</button>'}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    if ($('#pfMsg', el)) $('#pfMsg', el).onclick = () => { close(); msOpen(id); };
+    if ($('#pfTask', el)) $('#pfTask', el).onclick = run(async () => { close(); await tkForm({ assignee: id, after: () => toast('Задача отправлена') }); });
+  });
+}
+
 async function viewUsers() {
   const all = await api('GET', '/api/users');
   const pend = all.filter(u => u.role === 'pending'), list = all.filter(u => u.role !== 'pending');
   const roles = Object.entries(S.meta.roles), amDirector = S.me.role === 'director';
   const locked = u => !amDirector && u.id !== S.me.id && fullRole(u.role); // учётки директора и администраторов меняет только директор
   const order = Object.keys(S.meta.roles), byName = (a, b) => a.name.localeCompare(b.name, 'ru');
+  // у одного человека две работающие учётки (например, старая с другой должностью) — подсветить, чтобы лишнюю удалить
+  const nm = u => u.name.trim().toLowerCase().replace(/\s+/g, ' '), nameCnt = {};
+  list.filter(u => u.active).forEach(u => { nameCnt[nm(u)] = (nameCnt[nm(u)] || 0) + 1; });
+  const dupTag = u => u.active && nameCnt[nm(u)] > 1 ? `<span class="tag bad" title="${esc(T('У этого человека две работающие учётки: лишнюю удалите или отключите'))}">${T('две учётки')}</span>` : '';
   const uGroups = [['Руководство', list.filter(u => u.active && fullRole(u.role)).sort(byName)],
     ...order.filter(r => !fullRole(r)).map(r => [S.meta.roles[r], list.filter(u => u.active && u.role === r).sort(byName)]),
     ['Отключены (уволены)', list.filter(u => !u.active).sort(byName)]].filter(([, us]) => us.length);
@@ -2287,78 +2477,18 @@ async function viewUsers() {
         <label class="f" style="width:110px">Премия, ₸<input type="number" min="0" step="1000" data-pbon="${u.id}" value="70000"></label>
         <button class="btn ok sm" data-pok="${u.id}">Одобрить</button><button class="btn bad sm" data-pdel="${u.id}">Отказать</button></div>`).join('')}</div>` : ''}
     <div class="bar"><div><h1>Сотрудники</h1></div><div class="row"><button class="btn" id="uBm">Учётки из Бугмашины</button><button class="btn p" id="uNew">+ Добавить сотрудника</button></div></div>
+    ${appSummary(list)}
     ${list.length > 8 ? '<input type="search" id="uQ" class="uq" placeholder="Найти сотрудника: имя или логин">' : ''}
     <div class="ulist">${uGroups.map(([t, us]) => `<h3 class="ugrp">${esc(t)} <span class="sub">${us.length}</span></h3>${us.map(u => `<button class="urow" data-uc="${u.id}" data-uq="${esc((u.name + ' ' + u.login).toLowerCase())}">
         <span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span></span>
         <span class="usal">${fullRole(u.role) ? '' : `${money(u.salary)}${u.bonus ? `<span class="sub">+ премия ${money(u.bonus)}</span>` : ''}`}</span>
-        ${u.active && !u.has_pass && !fullRole(u.role) ? `<span class="tag warn" title="${esc(T('Пароль сотруднику ставит администратор'))}">${T('нет пароля')}</span>` : ''}${u.see_all ? '<span class="tag">видит всех</span>' : ''}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
-  // «Войти как сотрудник»: без пароля; сотруднику приходит сообщение, вход пишется в журнал
-  const asU = u => { modal(`<h2>Войти как ${esc(u.name)}?</h2>
-    <p>Ты увидишь программу так, как видит её сотрудник. Пароль не нужен и нигде не показывается.</p>
-    <p class="sub">Сотруднику сразу придёт сообщение, что ты зашёл в его учётку, а вход запишется в «Журнал». Его рабочее время это не трогает. Вернуться к себе — кнопка вверху «Вернуться к себе».</p>
-    <div class="row"><button class="btn p" id="y">Войти</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
-    $('#y', el).onclick = run(async () => { await api('POST', `/api/users/${u.id}/login-as`); close(); S.me = null; S.view = ''; boot(); });
-  }); };
-  // директора и администратора может назначить только директор
-  const roleSel = r => `<select name="role">${roles.filter(([k]) => k === r || !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
-  const form = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
-    <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
-    <label class="f">Должность${roleSel(u.role || 'docs')}</label>
-    <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f">Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
-    ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f" data-pw>Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label><p class="sub" data-nopw hidden>Пароль сотруднику поставит администратор.</p>`}
-    <label class="chk" data-seeall><input type="checkbox" name="see_all" ${u.see_all ? 'checked' : ''}> Видит всех студентов (только смотреть: карточки и документы; менять может только своих)</label>
-    <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
-  const read = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.see_all.checked });
-  // галочка «Видит всех» нужна только сотрудникам: директор и так видит всё
-  const seeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => {
-    $('[data-seeall]', f).hidden = fullRole(f.role.value);
-    // пароль сотруднику ставит только администратор (директор — если администратора нет): S.meta.pass_edit
-    const pw = $('[data-pw]', f), need = S.meta.pass_edit || fullRole(f.role.value);
-    if (pw) { pw.hidden = !need; $('input', pw).required = need; $('[data-nopw]', f).hidden = need; }
-  }; f.role.addEventListener('change', upd); upd(); };
+        ${u.active && !u.has_pass && !fullRole(u.role) ? `<span class="tag warn" title="${esc(T('Пароль сотруднику ставит администратор'))}">${T('нет пароля')}</span>` : ''}${appTag(u)}${dupTag(u)}${u.see_all ? '<span class="tag">видит всех</span>' : ''}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };
   $('#uBm').onclick = run(bmUsersDialog);
-  $('#uNew').onclick = () => modal('<h2>Новый сотрудник</h2>' + form(), (el, close) => {
-    seeAllShow(el);
-    $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...read(e.target), password: $('[data-pw]', e.target).hidden ? '' : e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
+  $('#uNew').onclick = () => modal('<h2>Новый сотрудник</h2>' + ucForm(), (el, close) => {
+    ucSeeAllShow(el);
+    $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...ucRead(e.target), password: $('[data-pw]', e.target).hidden ? '' : e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
   });
-  const editU = u => { modal('<h2>Изменить сотрудника</h2>' + form(u), (el, close) => {
-    seeAllShow(el);
-    $('#uf', el).onsubmit = run(async e => { e.preventDefault(); const o = read(e.target); if (u.id !== S.me.id) o.active = e.target.active.checked; else if (o.role === u.role) delete o.role;
-      if (u.id === S.me.id && o.role && !confirm(`Сменить себе должность на «${S.meta.roles[o.role]}»?${o.role === 'admin' ? ' Учётки директора после этого сможет менять только директор.' : ''}`)) return;
-      await api('PATCH', '/api/users/' + u.id, o); close(); if (u.id === S.me.id && o.role) { location.reload(); return; } await refresh('Сохранено'); });
-  }); };
-  // «Показать пароль»: сотрудник забыл — посмотреть и прислать ему (passview.go). Нужен свой пароль, просмотр пишется в журнал
-  const showPassU = u => { modal(`<h2>${T('Пароль')}: ${esc(u.name)}</h2>
-    <p class="sub">${T('Введи свой пароль (твой, а не сотрудника). Просмотр запишется в «Журнал».')}</p>
-    <form id="pvf" style="display:grid;gap:10px"><label class="f">${T('Твой пароль')}<input type="password" name="p" required autocomplete="current-password"></label>
-      <div class="row"><button class="btn p">${T('Показать')}</button><button type="button" class="btn" data-close>${T('Отмена')}</button></div></form>
-    <div id="pvOut" hidden></div>`, el => {
-    $('#pvf', el).onsubmit = run(async e => {
-      e.preventDefault();
-      const r = await api('POST', `/api/users/${u.id}/password-view`, { password: e.target.p.value });
-      e.target.remove();
-      const txt = `${T('Логин')}: ${r.login}\n${T('Пароль')}: ${r.password}`;
-      const out = $('#pvOut', el);
-      out.hidden = false;
-      out.innerHTML = `<div class="rp-rows" style="margin:6px 0 12px"><div class="rp-r"><span>${T('Логин')}</span><b>${esc(r.login)}</b></div><div class="rp-r"><span>${T('Пароль')}</span><b style="font-family:monospace;font-size:18px">${esc(r.password)}</b></div></div>
-        <textarea readonly id="pvTxt" style="position:absolute;left:-9999px;width:1px;height:1px">${esc(txt)}</textarea>
-        <div class="row"><button class="btn p" id="pvCopy">${T('Скопировать логин и пароль')}</button><button class="btn" data-close>${T('Закрыть')}</button></div>`;
-      $('#pvCopy', out).onclick = () => {
-        const ta = $('#pvTxt', out);
-        ta.select();
-        let ok = false;
-        try { ok = document.execCommand('copy'); } catch (er) { }
-        if (ok) { toast(T('Скопировано')); return; }
-        if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast(T('Скопировано'))).catch(() => toast(T('Не получилось скопировать: выдели и скопируй вручную'), true));
-        else toast(T('Не получилось скопировать: выдели и скопируй вручную'), true);
-      };
-    });
-  }); };
-  const passU = u => { modal(`<h2>Новый пароль: ${esc(u.name)}</h2><p class="sub">Логин: <b>${esc(u.login)}</b>. ${fullRole(u.role) ? 'Скажи пароль лично, потом он сможет сменить его сам (меню с именем → «Сменить пароль»).' : 'Скажи пароль сотруднику лично. Сам он пароль не меняет: если забудет — поставь новый здесь.'}</p>
-    <form id="pf" style="display:grid;gap:10px"><label class="f">Новый пароль<input type="text" name="p" required minlength="8" value="${genPass()}"></label><div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
-    $('#pf', el).onsubmit = run(async e => { e.preventDefault(); await api('PATCH', '/api/users/' + u.id, { password: e.target.p.value }); close(); toast(!fullRole(u.role) && S.meta.pass_edit ? T('Пароль задан. Посмотреть его потом можно кнопкой «Показать пароль»') : 'Пароль задан'); viewUsers(); });
-  }); };
   $$('[data-pok]').forEach(b => b.onclick = run(async () => {
     const role = $(`[data-prole="${b.dataset.pok}"]`).value;
     if (!role) throw new Error('Сначала выбери должность');
@@ -2377,34 +2507,7 @@ async function viewUsers() {
       <div class="row"><button class="btn" data-close>${T('Готово')}</button></div>`);
   }));
   $$('[data-pdel]').forEach(b => b.onclick = run(async () => { const u = pend.find(x => x.id === +b.dataset.pdel); if (!confirm(`Отказать в заявке: ${u ? u.name : ''}? Войти по ней будет нельзя.`)) return; await api('DELETE', '/api/users/' + b.dataset.pdel); await refresh('В заявке отказано'); }));
-  const delU = u => { modal(`<h2>Удалить учётку: ${esc(u.name)}?</h2>
-    <p>Сотрудник больше не сможет войти, учётка пропадёт из списка. Его студенты перейдут коллеге той же должности, а если коллеги нет, останутся без ответственного (это видно в «Сводке»).</p>
-    <p class="sub">Журнал действий, рабочее время и история студентов останутся с его именем. Логин <b>${esc(u.login)}</b> освободится для новой учётки.</p>
-    <div class="row"><button class="btn bad" id="yes">Да, удалить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
-    $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/users/' + u.id); close(); await refresh('Учётка удалена'); });
-  }); };
-  const gptU = run(async u => {
-    if (!confirm(`Дать сотруднику «${u.name}» новый чат ChatGPT? Старый чат останется в аккаунте, но у сотрудника открываться больше не будет.`)) return;
-    await api('DELETE', `/api/users/${u.id}/gpt-chat`); toast('Готово: со следующего вопроса у сотрудника начнётся новый чат');
-  });
-  // экран компьютера сотрудника: его WhatsApp и всё, что открыто (web/screen.js)
-  const scrU = run(async u => { await scrOpen(u.id, u.name); });
-  // карточка сотрудника: всё, что с ним можно сделать, крупными кнопками
-  const cardU = u => {
-    const acts = locked(u) ? [] : [['Изменить: имя, должность, оклад', 'p', editU], ...(fullRole(u.role) || S.meta.pass_edit ? [['Новый пароль', '', passU]] : []), ...(!fullRole(u.role) && S.meta.pass_edit && !S.me.as_by ? [['Показать пароль', '', showPassU]] : []),
-      ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Экран сотрудника: смотреть и управлять', 'p', scrU]] : []),
-      ...(u.active && !fullRole(u.role) && !S.me.as_by ? [['Войти как этот сотрудник', '', asU]] : []),
-      ...(!fullRole(u.role) ? [['Новый чат ChatGPT', '', gptU]] : []),
-      ...(u.role === 'director' || u.id === S.me.id ? [] : [['Удалить учётку', 'bad', delU]])];
-    modal(`<div class="ucard-h"><span class="ava big" data-uid="${u.id}">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>
-      <div class="rp-rows" style="margin:12px 0">${[['Логин', esc(u.login)], ...(u.email ? [['Почта', esc(u.email)]] : []), ...(u.phone ? [['Телефон', esc(u.phone)]] : []), ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ['Премия в месяц', money(u.bonus)]]),
-        ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>']].map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-      ${locked(u) ? '<p class="sub">Эту учётку меняет только директор.</p>' : ''}
-      <div class="ucard-acts">${acts.map(([t, c], i) => `<button class="btn ${c}" data-ua="${i}">${t}</button>`).join('')}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
-      $$('[data-ua]', el).forEach(b => b.onclick = () => { close(); acts[+b.dataset.ua][2](u); });
-    });
-  };
-  $$('[data-uc]').forEach(r => r.onclick = () => cardU(list.find(x => x.id === +r.dataset.uc)));
+  $$('[data-uc]').forEach(r => r.onclick = () => userCard(list.find(x => x.id === +r.dataset.uc)));
   if ($('#uQ')) $('#uQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); $$('[data-uc]').forEach(r => r.hidden = !!q && !r.dataset.uq.includes(q)); $$('.ugrp').forEach(h => { let n = h.nextElementSibling, any = false; while (n && n.classList.contains('urow')) { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; }); };
 }
 
@@ -2505,9 +2608,9 @@ async function viewSettings() {
         ${S.meta.ny_edit ? `<label class="btn upl">${S.meta.ny_photo ? 'Заменить фото' : 'Поставить фото'}<input type="file" id="nyPh" accept="image/*"></label>${S.meta.ny_photo ? '<button class="btn" id="nyPhDel">Убрать фото</button>' : ''}` : ''}
         <button class="btn" id="nyPrev">Посмотреть поздравление</button></div>
       ${S.meta.ny_edit ? '<p class="sub">Если поставить новое фото, поздравление покажется всем ещё раз.</p>' : ''}</div>${updatePanel(upd)}
-    <div class="panel"><h3>Как поставить программу сотруднику</h3><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
+    ${d.addresses ? `<div class="panel"><h3>Как поставить программу сотруднику</h3><p class="sub">${S.me.role === 'admin' ? 'Этот блок видит только администратор: сотрудники и директор его не видят.' : 'Этот блок видите только вы: администратора в программе нет.'}</p><p>${d.addresses.map(ip => `<b>http://${ip}:${d.port}</b>`).join(' или ') || 'не найден'}</p><p class="sub">Версия ${esc(d.version)} · папка программы ${esc(d.base)}</p>
       ${d.addresses.length ? `<p><b>Поставить программу сотруднику:</b> на его компьютере нажмите вместе клавиши <b>Windows</b> и <b>R</b>, наберите строку ниже и нажмите Enter. Программа скачается с этого сервера и спросит «Это компьютер сотрудника?» — ответьте «Да».</p>
-      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}</div></div>
+      ${d.addresses.map(ip => `<p><code class="cmdl">powershell irm ${esc(ip)}:${d.port}/install|iex</code></p>`).join('')}` : ''}</div>` : `<div class="panel"><h3>Программа</h3><p class="sub">Версия ${esc(d.version)}</p></div>`}</div>
     <form id="setF">
     <div class="panel" data-sec="work"><h3>Рабочий график</h3><div class="grid2">${f('work_start', 'Начало дня', 'time')}${f('work_end', 'Конец дня', 'time')}${f('lunch_start', 'Обед с', 'time')}${f('lunch_end', 'Обед до', 'time')}${f('late_after', 'Опоздание считается после', 'time')}</div></div>
     <div class="panel" data-sec="work"><h3>Сколько дней на каждый этап</h3><div class="grid2">${f('dl_docs', 'Сбор документов, рабочих дней', 'number')}${f('dl_visa', 'Виза, дней', 'number')}${f('dl_travel', 'Билеты и вылет, дней', 'number')}${f('forgot_days', '«Забытый клиент»: рабочих дней без действий (0 = выключить)', 'number')}</div><p class="sub">У подачи в вузы срок = дедлайн регистрации из приглашения. Новые сроки применяются к студентам, которые придут на этап после изменения.</p></div>
@@ -3235,7 +3338,7 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { profile: viewProfile, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
+const VIEWS = { profile: viewProfile, refunds: viewRefunds, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();

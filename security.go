@@ -164,6 +164,9 @@ func resetLimiters() {
 	repeats.Lock()
 	repeats.m = map[string]*repeatEntry{}
 	repeats.Unlock()
+	scrMu.Lock()
+	scrClients = map[int64]*clientInfo{} // какая программа у кого (clientinfo.go)
+	scrMu.Unlock()
 }
 
 func waitText(d time.Duration) string {

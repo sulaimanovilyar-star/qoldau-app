@@ -20,11 +20,19 @@ function scrBlob(b64) {
   return new Blob([a], { type: 'image/jpeg' });
 }
 
+// scrInfo: что это за программа — директор видит это в «Экране» и в «Сотрудниках» (clientinfo.go)
+function scrInfo() {
+  const app = !!(window.qoldauHostVersion || window.qoldauShot || window.qoldauWeb); // окно программы, а не браузер
+  return 'win=' + (window.qoldauScreen ? 1 : 0) + '&app=' + (app ? 1 : 0) + '&kiosk=' + (window.qoldauKiosk ? 1 : 0) +
+    '&renew=' + (window.qoldauRenew ? 1 : 0) + '&host=' + encodeURIComponent(window.qoldauHostVersion || '');
+}
+
 async function scrPoll() {
   if (!S.me || S.me.as_by || fullRole(S.me.role) || SCR.on) return;
   try {
-    const r = await api('GET', '/api/screen/poll?win=' + (window.qoldauScreen ? 1 : 0));
+    const r = await api('GET', '/api/screen/poll?' + scrInfo());
     if (r.watch && window.qoldauScreen) scrRun(r.by);
+    else if (r.watch && typeof checkHost === 'function') checkHost('now'); // окно старое: директор ждёт экран — обновиться сразу
   } catch (e) { }
 }
 
@@ -70,7 +78,10 @@ const SCR_KEYS = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'Inse
 const SCR_STATE = {
   starting: 'Подключаюсь к компьютеру сотрудника…',
   wait: 'Ждём окно программы у сотрудника. Если долго ничего нет: у него закрыта программа Qoldau или выключен компьютер.',
-  browser: 'Сотрудник открыл Qoldau не в окне программы (в браузере или в старом окне), так экран не виден. Окно программы обновится само в течение пары минут.',
+  browser: 'Сотрудник открыл Qoldau в браузере, а не в программе Qoldau: из браузера экран не виден. Попросите его закрыть браузер и открыть ярлык «Qoldau» на рабочем столе.',
+  old: 'У сотрудника старая программа Qoldau, в ней «Экрана» ещё нет. Она уже обновляется: окно у сотрудника закроется и через несколько секунд откроется само. Если через минуту экрана нет, попросите сотрудника закрыть Qoldau и открыть снова.',
+  oldkiosk: 'Компьютер сотрудника заблокирован («только Qoldau»), и там старая программа: обновляться сама она научилась только в новой версии. Обновите её один раз: войдите на этом компьютере в Windows под учётной записью администратора, откройте Qoldau и снова включите «Блокировка этого компьютера». Дальше она будет обновляться сама.',
+  oldmanual: 'У сотрудника очень старая программа Qoldau: обновляться сама она не умеет. Обновите её один раз строкой установки (администратору: «Настройки» → «Как поставить программу сотруднику»). Дальше она будет обновляться сама.',
   on: 'Видно вживую',
 };
 
@@ -176,8 +187,8 @@ async function scrOpen(uid, name, inMain) {
   });
 
   // снимки: каждый следующий сервер отдаёт, как только он пришёл от сотрудника
-  const showState = s => {
-    const t = T(SCR_STATE[s] || SCR_STATE.starting);
+  const showState = (s, ver) => {
+    const t = T(SCR_STATE[s] || SCR_STATE.starting) + (ver && /^old/.test(s) ? ' (' + T('версия') + ' ' + ver + ')' : '');
     st.textContent = t;
     msg.textContent = t;
     msg.hidden = s === 'on' || !img.hidden; // надпись по центру — только пока снимка ещё нет
@@ -199,7 +210,7 @@ async function scrOpen(uid, name, inMain) {
       } else if (!res.ok) {
         st.textContent = T('Нет связи с сервером'); await scrSleep(1500); continue;
       }
-      showState(s);
+      showState(s, res.headers.get('X-Ver') || '');
     } catch (e) {
       if (!V.open) break;
       st.textContent = T('Нет связи с сервером');

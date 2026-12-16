@@ -645,12 +645,16 @@ func kioskPower(a string) {
 // cmdKiosk: «qoldau.exe kiosk» — так Windows запускает Qoldau вместо рабочего стола у учётки «Сотрудник».
 func cmdKiosk() {
 	sharpDPI()
+	kioskCleanOld()
 	for {
+		if kioskHandOff() {
+			return // работает новая проверенная версия окна из папки учётки (kioskupd_windows.go)
+		}
 		if !openWindow(clientFind, true) {
 			warn("Не найден компонент Windows «Microsoft Edge WebView2», без него Qoldau не открыть. Позовите директора.\n\nСейчас будет выполнен выход из Windows.")
 			kioskPower("logoff")
 			return
 		}
-		time.Sleep(2 * time.Second) // окно закрылось из-за сбоя: открываем снова
+		time.Sleep(2 * time.Second) // окно закрылось: обновилось (передаём работу новой версии) или сбой — открываем снова
 	}
 }

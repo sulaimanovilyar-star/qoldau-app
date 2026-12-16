@@ -69,7 +69,14 @@ var (
 	crmSeq int64      = -1
 )
 
+// crmStaffOpen: CRM для отдела продаж (РОП и менеджеры) и директора. Пока выключено — решение администратора:
+// CRM видит только администратор (а если администратора нет — директор), как строку установки (passEditor).
+var crmStaffOpen = false
+
 func crmRoleOf(u *User) string {
+	if !crmStaffOpen && !passEditor(u) {
+		return ""
+	}
 	switch {
 	case u.IsDirector():
 		return "admin"

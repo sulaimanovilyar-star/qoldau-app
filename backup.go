@@ -385,7 +385,13 @@ func hSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	for k := range editableSettings {
 		out[k] = setting(k)
 	}
-	writeJSON(w, map[string]any{"settings": out, "backup": lastBackupInfo(), "addresses": lanIPs(), "port": cfg.Port, "version": Version, "base": baseDir})
+	res := map[string]any{"settings": out, "backup": lastBackupInfo(), "version": Version}
+	// адрес сервера, папка программы и строка установки — только администратору (а если его нет — директору):
+	// по ним ставят программу и подключают компьютеры, сотрудникам и всем остальным их видеть незачем
+	if passEditor(u) {
+		res["addresses"], res["port"], res["base"] = lanIPs(), cfg.Port, baseDir
+	}
+	writeJSON(w, res)
 }
 
 func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
