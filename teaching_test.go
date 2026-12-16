@@ -498,3 +498,47 @@ func TestTeachingJournal(t *testing.T) {
 	}
 	emp["docs"].no("GET", "/api/teaching/journal?month="+m, nil)
 }
+
+// TestTeachWatch: «Контроль учителей» — сотрудник видит «Обучение» целиком (все учителя, ученики, группы,
+// журнал любого учителя, таблицу контроля), но без ставки учителей и ничего не меняет.
+func TestTeachWatch(t *testing.T) {
+	setClock(t, "2026-12-16 11:00:00")
+	dir, emp := setupTeam(t)
+	ids := teamIDs(t, dir)
+	tid := num(dir.ok("POST", "/api/users", map[string]any{"login": "uteach", "name": "Учитель Контроля", "role": "teacher", "password": "Teach-pass-2026"})["id"])
+	teacher := newClient(t, dir.srv)
+	teacher.ok("POST", "/api/login", map[string]string{"login": "uteach", "password": "Teach-pass-2026"})
+	sid := idOf(teacher.ok("POST", "/api/teaching/students", map[string]any{"name": "Ученик Контроля", "phone": "+77000000099"}))
+	watcher := emp["study"]
+	if st, _, _ := watcher.do("GET", "/api/teaching", nil); st != 403 {
+		t.Fatalf("без галочки «Обучение» открылось: %d", st)
+	}
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["study"]), map[string]any{"teach_watch": true})
+	d := watcher.ok("GET", "/api/teaching?period=all", nil)
+	if d["is_dir"] != true || d["watch"] != true || len(d["students"].([]any)) != 1 || d["control"] == nil {
+		t.Fatalf("«Контроль учителей» не видит всех: %v", d)
+	}
+	if _, ok := d["rate"]; ok {
+		t.Error("«Контроль учителей» видит ставку учителей")
+	}
+	if st, _, _ := watcher.do("GET", fmt.Sprintf("/api/teaching/students/%d", sid), nil); st != 200 {
+		t.Errorf("карточка ученика: %d", st)
+	}
+	if j := watcher.ok("GET", fmt.Sprintf("/api/teaching/journal?teacher=%d", tid), nil); num(j["teacher"]) != tid {
+		t.Errorf("журнал учителя: %v", j["teacher"])
+	}
+	// ничего не меняет
+	for _, c := range []struct{ m, p string }{
+		{"POST", "/api/teaching/marks"}, {"POST", "/api/teaching/students"}, {"PATCH", fmt.Sprintf("/api/teaching/students/%d", sid)},
+		{"POST", "/api/teaching/assign"}, {"GET", "/api/teaching/credits"}, {"POST", "/api/teaching/rate"},
+	} {
+		if st, _, _ := watcher.do(c.m, c.p, map[string]any{"student_id": sid, "day": "2026-12-16", "status": "present", "name": "Взлом", "rate": 1}); st < 400 {
+			t.Errorf("«Контроль учителей» смог %s %s: %d", c.m, c.p, st)
+		}
+	}
+	// галочку сняли — раздел закрылся
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["study"]), map[string]any{"teach_watch": false})
+	if st, _, _ := watcher.do("GET", "/api/teaching", nil); st != 403 {
+		t.Errorf("галочку сняли, а «Обучение» открыто: %d", st)
+	}
+}

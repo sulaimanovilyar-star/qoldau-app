@@ -242,18 +242,21 @@ function navItems0() {
   // WhatsApp и браузер есть только в программе для Windows. Директору под учёткой сотрудника вместо них —
   // «Экран сотрудника»: его WhatsApp и всё остальное живут на его компьютере, там их и видно (web/screen.js)
   const web = S.me.as_by ? [['screen', 'Экран сотрудника']] : hasWeb() ? Object.entries(WEBV) : [];
+  // «Контроль учителей» (директор включил галочку): раздел «Обучение» целиком, только смотреть
+  const tw = !fullRole(r) && S.me.teach_watch ? [['teaching', 'Обучение']] : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
   if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['partners', 'Вузы'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...tw, ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['partners', 'Вузы'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // юрист: возвраты (отказы) и все студенты — только смотреть (refunds.go), задачи и сообщения, зарплата и аванс
-  if (r === 'lawyer') return [['feed', 'Лента'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
+  if (r === 'lawyer') return [['feed', 'Лента'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
-  if (r === 'marketing') return [['feed', 'Лента'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
+  if (r === 'marketing') return [['feed', 'Лента'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   const n = [['feed', 'Лента'], ['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
+  n.push(...tw);
   n.push(['tasks', 'Задачи'], ['messages', 'Сообщения']); // tasks.js
   n.push(['doclib', 'Документы']);
   n.push(...web);
@@ -2418,11 +2421,14 @@ const ucForm = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label c
   <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f">Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
   ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f" data-pw>Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label><p class="sub" data-nopw hidden>Пароль сотруднику поставит администратор.</p>`}
   <label class="chk" data-seeall><input type="checkbox" name="see_all" ${u.see_all ? 'checked' : ''}> Видит всех студентов (только смотреть: карточки и документы; менять может только своих)</label>
+  <label class="chk" data-teachw><input type="checkbox" name="teach_watch" ${u.teach_watch ? 'checked' : ''}> Контроль учителей: раздел «Обучение» целиком — все учителя, ученики, журналы (только смотреть, без денег учителей)</label>
   <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
-const ucRead = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.see_all.checked });
+const ucRead = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.see_all.checked,
+  teach_watch: !fullRole(f.role.value) && f.role.value !== 'teacher' && f.teach_watch.checked });
 // галочка «Видит всех» нужна только сотрудникам: директор и так видит всё
 const ucSeeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => {
   $('[data-seeall]', f).hidden = fullRole(f.role.value);
+  $('[data-teachw]', f).hidden = fullRole(f.role.value) || f.role.value === 'teacher'; // директору и учителю «Обучение» и так открыто
   // пароль сотруднику ставит только администратор (директор — если администратора нет): S.meta.pass_edit
   const pw = $('[data-pw]', f), need = S.meta.pass_edit || fullRole(f.role.value);
   if (pw) { pw.hidden = !need; $('input', pw).required = need; $('[data-nopw]', f).hidden = need; }

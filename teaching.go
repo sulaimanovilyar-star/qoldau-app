@@ -38,6 +38,18 @@ var RiskNames = map[string]string{"stable": "Стабильно", "attention": "
 const teachPlan = 12   // уроков в месяц на ученика по умолчанию; недобор сгорает
 const teachRate = 1167 // ₸ за урок по умолчанию: 14 000 ₸ за 12 уроков ученика (как в Бугмашине)
 
+// teachView: смотреть раздел может ещё и тот, кому директор включил «Контроль учителей» (только смотреть:
+// всё, что меняет, проверяет teachAccess). teachAll — видит всех учеников, группы и учителей.
+func teachView(w http.ResponseWriter, u *User) bool {
+	if u.IsDirector() || u.Role == "teacher" || u.TeachWatch {
+		return true
+	}
+	fail(w, 403, "Раздел «Обучение» — для учителей и директора")
+	return false
+}
+
+func teachAll(u *User) bool { return u.IsDirector() || u.TeachWatch }
+
 // teachAccess: раздел открыт директору, администратору и учителю.
 func teachAccess(w http.ResponseWriter, u *User) bool {
 	if u.IsDirector() || u.Role == "teacher" {
@@ -114,6 +126,18 @@ func loadLang(where string, args ...any) ([]*LangStudent, error) {
 		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+// teachStudentView: ученик, которого можно посмотреть (учитель — своего; директор и «Контроль учителей» — любого).
+func teachStudentView(u *User, id int64) *LangStudent {
+	if !teachAll(u) {
+		return teachStudentFor(u, id)
+	}
+	l, err := loadLang(`WHERE s.id=? AND s.deleted=0`, id)
+	if err != nil || len(l) == 0 {
+		return nil
+	}
+	return l[0]
 }
 
 // teachStudentFor: ученик, если пользователь имеет к нему доступ (учитель — только к своим).
@@ -572,6 +596,7 @@ type teachData struct {
 	Date     string            `json:"date"`
 	Month    string            `json:"month"` // месяц плана уроков и кредитов
 	IsDir    bool              `json:"is_dir"`
+	Watch    bool              `json:"watch,omitempty"` // «Контроль учителей»: видит всё, но только смотрит
 	Students []*LangStudent    `json:"students"`
 	Groups   []*LangGroup      `json:"groups"`
 	Teachers []teachPerson     `json:"teachers"`
@@ -595,10 +620,10 @@ func loadTeach(u *User, period, date string) (*teachData, error) {
 	if period == "all" {
 		month = now().Format("2006-01")
 	}
-	d := &teachData{Period: period, Date: date, Month: month, IsDir: u.IsDirector(), Marks: MarkNames, Risks: RiskNames}
+	d := &teachData{Period: period, Date: date, Month: month, IsDir: teachAll(u), Watch: u.TeachWatch && !u.IsDirector(), Marks: MarkNames, Risks: RiskNames}
 	where, args := `WHERE s.deleted=0`, []any{}
 	gwhere, gargs := ``, []any{}
-	if !u.IsDirector() {
+	if !teachAll(u) {
 		where, args = where+` AND s.teacher_id=?`, append(args, u.ID)
 		gwhere, gargs = `WHERE g.teacher_id=?`, append(gargs, u.ID)
 	}
@@ -664,9 +689,11 @@ func loadTeach(u *User, period, date string) (*teachData, error) {
 	d.Tiles = teachSummary(active)
 	cred := teachCredits(month)
 	d.Credits = map[int64]int{}
-	if u.IsDirector() {
+	if teachAll(u) {
 		d.Teachers = teachersList()
-		d.Rate = teachRateNow()
+		if u.IsDirector() { // ставка — деньги учителей: «Контролю учителей» не показываем
+			d.Rate = teachRateNow()
+		}
 		for id, t := range cred {
 			d.Credits[id] = t.Credits
 		}
@@ -708,7 +735,7 @@ func loadTeach(u *User, period, date string) (*teachData, error) {
 }
 
 func hTeaching(w http.ResponseWriter, r *http.Request, u *User) {
-	if !teachAccess(w, u) {
+	if !teachView(w, u) {
 		return
 	}
 	syncLangFromDeals()
@@ -747,10 +774,10 @@ type langLog struct {
 }
 
 func hTeachStudent(w http.ResponseWriter, r *http.Request, u *User) {
-	if !teachAccess(w, u) {
+	if !teachView(w, u) {
 		return
 	}
-	s := teachStudentFor(u, pathID(r))
+	s := teachStudentView(u, pathID(r))
 	if s == nil {
 		fail(w, 404, "Ученик не найден")
 		return
@@ -1482,6 +1509,18 @@ type langGroupIn struct {
 	TeacherID *int64  `json:"teacher_id"` // только директор; 0 — без учителя
 }
 
+// langGroupView: группа, которую можно посмотреть (учитель — свою; директор и «Контроль учителей» — любую).
+func langGroupView(u *User, id int64) *LangGroup {
+	if !teachAll(u) {
+		return langGroupFor(u, id)
+	}
+	l, err := loadGroups(`WHERE g.id=?`, id)
+	if err != nil || len(l) == 0 {
+		return nil
+	}
+	return l[0]
+}
+
 func langGroupFor(u *User, id int64) *LangGroup {
 	where, args := `WHERE g.id=?`, []any{id}
 	if !u.IsDirector() {
@@ -1627,16 +1666,16 @@ func hTeachGroupDelete(w http.ResponseWriter, r *http.Request, u *User) {
 
 // hTeachGroup: группа, её ученики и проведённые уроки (по датам) за период.
 func hTeachGroup(w http.ResponseWriter, r *http.Request, u *User) {
-	if !teachAccess(w, u) {
+	if !teachView(w, u) {
 		return
 	}
-	g := langGroupFor(u, pathID(r))
+	g := langGroupView(u, pathID(r))
 	if g == nil {
 		fail(w, 404, "Группа не найдена")
 		return
 	}
 	where, args := `WHERE s.group_id=? AND s.deleted=0`, []any{g.ID}
-	if !u.IsDirector() {
+	if !teachAll(u) {
 		where, args = where+` AND s.teacher_id=?`, append(args, u.ID)
 	}
 	students, err := loadLang(where+` ORDER BY s.archived, s.name`, args...)
@@ -2271,11 +2310,11 @@ func teacherOfQuiet(names map[string]string, byName func(string) (int64, bool), 
 // по группам, расписание групп, отметки каждого дня и посещаемость. Учитель видит только свой журнал,
 // директор и администратор выбирают любого учителя.
 func hTeachJournal(w http.ResponseWriter, r *http.Request, u *User) {
-	if !teachAccess(w, u) {
+	if !teachView(w, u) {
 		return
 	}
 	tid := u.ID
-	if u.IsDirector() {
+	if teachAll(u) {
 		tid, _ = strconv.ParseInt(r.URL.Query().Get("teacher"), 10, 64)
 	}
 	month := r.URL.Query().Get("month")
@@ -2300,7 +2339,7 @@ func hTeachJournal(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	out := map[string]any{"teacher": tid, "month": month, "teachers": []teachPerson{}, "students": []*jStudent{}, "groups": []*LangGroup{},
 		"days": []string{}, "marks": map[int64]map[string]jMark{}, "credits": 0, "mark_names": MarkNames}
-	if u.IsDirector() {
+	if teachAll(u) {
 		out["teachers"] = teachersList()
 	}
 	if tid == 0 {

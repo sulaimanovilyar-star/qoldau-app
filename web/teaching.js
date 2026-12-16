@@ -14,6 +14,10 @@ const T_WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 .tq button{all:unset;box-sizing:border-box;min-width:26px;height:26px;padding:0 4px;text-align:center;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--mut);background:var(--win)}
 .tq button:hover{background:var(--pan)}
 .tq button[disabled]{opacity:.35;cursor:default}
+/* «Контроль учителей»: всё видно, ничего не меняется — кнопки отметок не нажимаются, кнопок изменения нет */
+body.t-ro .tq button{pointer-events:none}
+body.t-ro .tq button:not(.on){opacity:.35}
+body.t-ro #tNew,body.t-ro #tNewG,body.t-ro #tImp,body.t-ro .tsel,body.t-ro #tSelAll,body.t-ro [data-tsel],body.t-ro [data-tnote],body.t-ro [data-tclr],body.t-ro [data-cedit],body.t-ro [data-carch],body.t-ro [data-cdel],body.t-ro [data-cclr],body.t-ro #trf,body.t-ro [data-rdel],body.t-ro [data-glesson],body.t-ro [data-gedit],body.t-ro [data-gdel],body.t-ro #tRate{display:none!important}
 .tq button.has{background:var(--acc2);color:var(--acct)}
 .tq input,.tq select{width:auto;padding:3px 5px;font-size:12px;border-radius:6px}
 .tq input{width:58px}
@@ -82,7 +86,8 @@ async function viewTeaching() {
   const d = await api('GET', `/api/teaching?period=${tPeriod(F)}&date=${F.date}`);
   if (S.view !== 'teaching') return;
   S.teachData = d;
-  if (d.is_dir) setBadge('teaching', d.tiles.unassigned || 0);
+  document.body.classList.toggle('t-ro', !!d.watch); // «Контроль учителей»: только смотреть
+  if (d.is_dir && !d.watch) setBadge('teaching', d.tiles.unassigned || 0);
   tDraw();
 }
 
@@ -99,8 +104,8 @@ function tDraw() {
   const per = F.all ? 'за всё время' : 'за ' + monthLabel(F.month);
   const tile = (cls, name, v, sub, flt) => `<div class="tile ${cls}" ${flt ? `data-tflt="${flt}" style="cursor:pointer" title="Показать этих учеников"` : ''}><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
   const myCred = d.credits[String(S.me.id)] || 0;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Обучение</h1></div>
-    <div class="row">${isDir ? `<a class="btn" href="/api/teaching/export?period=${tPeriod(F)}" download>Скачать для Excel</a>` : ''}
+  $('#main').innerHTML = `<div class="bar"><div><h1>Обучение</h1>${d.watch ? '<p class="sub">Контроль учителей: всё видно, менять нельзя</p>' : ''}</div>
+    <div class="row">${isDir && !d.watch ? `<a class="btn" href="/api/teaching/export?period=${tPeriod(F)}" download>Скачать для Excel</a>` : ''}
       <button class="btn" id="tNewG">+ Группа</button><button class="btn p" id="tNew">+ Ученик</button></div></div>
     <div class="row" style="margin:0 0 12px;align-items:flex-end;gap:14px">
       <label class="f" style="width:180px">Месяц показателей<input type="month" id="tMonth" value="${F.month}" ${F.all ? 'disabled' : ''}></label>
@@ -516,7 +521,8 @@ function tJournalBind() {
 
 async function tDrawTeachers() {
   const F = tState(), d = S.teachData, month = F.crMonth || d.month;
-  const cr = await api('GET', `/api/teaching/credits?month=${month}`);
+  // «Контролю учителей» — только таблица контроля, без денег учителей (ставка и суммы — у директора)
+  const cr = d.watch ? null : await api('GET', `/api/teaching/credits?month=${month}`);
   if (S.view !== 'teaching' || F.tab !== 'teachers' || !$('#tBody')) return;
   const ctl = d.control || [];
   $('#tBody').innerHTML = `<h3 style="margin:0 0 8px">Контроль учителей · ${F.all ? 'за всё время' : monthLabel(F.month)}</h3>
@@ -524,7 +530,7 @@ async function tDrawTeachers() {
     ${ctl.map(x => `<tr><td><a href="#" data-tt="${x.id}">${esc(x.name)}</a></td><td class="n">${x.total}</td><td class="n">${x.total - x.not_marked}</td><td class="n">${x.not_marked ? `<span class="tag warn">${x.not_marked}</span>` : 0}</td>
       <td class="n">${tPct(x.avg_att)}</td><td class="n">${x.avg_score == null ? '—' : x.avg_score}</td><td class="n">${x.attention ? `<span class="tag bad">${x.attention}</span>` : 0}</td><td>${x.last_fill ? fd(x.last_fill) : '—'}</td><td class="n"><b>${x.credits}</b></td></tr>`).join('')
       || '<tr><td colspan="9" class="sub">Учителей нет. Заведи учётку в «Сотрудники» с должностью «Учитель».</td></tr>'}</table></div>
-    <div class="bar" style="margin:18px 0 8px"><h3>Уроки-кредиты за месяц</h3>
+    ${cr ? `    <div class="bar" style="margin:18px 0 8px"><h3>Уроки-кредиты за месяц</h3>
       <div class="row"><label class="f" style="width:180px">Месяц<input type="month" id="tCrM" value="${month}"></label></div></div>
     <div class="tablewrap"><table><tr><th>Учитель</th><th class="n">Учеников</th><th class="n">Уроков в зачёт</th><th class="n">По ставке ${money(cr.rate)} за урок</th></tr>
     ${cr.teachers.map(t => `<tr><td><details><summary>${esc(t.name || 'учётка удалена')}</summary><div class="sub" style="margin-top:6px">${t.students.map(x => `${esc(x.name)}: в зачёт ${x.counted} из плана ${x.plan}${x.done > x.counted ? ` (всего уроков ${x.done})` : ''}`).join('<br>')}</div></details></td>
@@ -534,7 +540,8 @@ async function tDrawTeachers() {
       <li>У каждого ученика в зачёт идут первые уроки месяца по его плану (обычно 12). Недобор сгорает, перебор не оплачивается.</li>
       <li>Урок засчитывается тому учителю, кто его провёл. Если ученика передали другому учителю, прежний свои уроки не теряет.</li>
       <li>Сумма «по ставке» — подсказка для бонуса. В зарплату бонус директор вносит сам (как и в Бугмашине).</li></ul>
-      <form id="tRate" class="row"><label class="f" style="width:240px">Ставка за урок, ₸ (14 000 ₸ за 12 уроков ≈ 1 167 ₸)<input type="number" name="rate" min="0" step="1" value="${cr.rate}"></label><button class="btn p">Сохранить</button></form></div>`;
+      <form id="tRate" class="row"><label class="f" style="width:240px">Ставка за урок, ₸ (14 000 ₸ за 12 уроков ≈ 1 167 ₸)<input type="number" name="rate" min="0" step="1" value="${cr.rate}"></label><button class="btn p">Сохранить</button></form></div>` : ''}`;
+  if (!cr) { $$('[data-tt]').forEach(a => a.onclick = e => { e.preventDefault(); F.tab = 'list'; F.teacher = a.dataset.tt; F.status = 'active'; tDraw(); }); return; }
   $('#tCrM').onchange = e => { if (e.target.value) { F.crMonth = e.target.value; tDrawTeachers(); } };
   $$('[data-tt]').forEach(a => a.onclick = e => { e.preventDefault(); F.tab = 'list'; F.teacher = a.dataset.tt; F.status = 'active'; tDraw(); });
   $('#tRate').onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/teaching/rate', { rate: +e.target.rate.value || 0 }); toast('Ставка сохранена'); tDrawTeachers(); });

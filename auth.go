@@ -31,6 +31,7 @@ type User struct {
 	AsName     string `json:"as_name,omitempty"`     // его имя — для плашки «Ты в учётке сотрудника»
 	MustChange bool   `json:"must_change,omitempty"` // вошёл по временному паролю: сначала поставить свой
 	SeeAll     bool   `json:"see_all,omitempty"`     // директор разрешил смотреть всех студентов (менять — только своих)
+	TeachWatch bool   `json:"teach_watch,omitempty"` // «Контроль учителей»: раздел «Обучение» целиком, только смотреть
 }
 
 // IsDirector: полный доступ — директор или администратор. Учётки директора меняет только сам директор (applyUser).
@@ -74,12 +75,13 @@ func newToken() string {
 func loadUser(id int64) (*User, error) {
 	u := &User{}
 	var pass string
-	var active, must, seeAll int
-	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all FROM users WHERE id=?`, id).
-		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll)
+	var active, must, seeAll, teachWatch int
+	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch)
 	u.Active = active == 1
 	u.MustChange = must == 1 && fullRole(u.Role)                        // сотрудник свой пароль не меняет (passEditor)
 	u.SeeAll = (seeAll == 1 || u.Role == "lawyer") && !fullRole(u.Role) // директору и так видно всё; юрист видит всех студентов (возвраты)
+	u.TeachWatch = teachWatch == 1 && !fullRole(u.Role) && u.Role != "teacher" // директору и учителю «Обучение» и так открыто
 	u.HasPass = pass != ""
 	if err == nil {
 		u.Label = userLabel(&u.ID)
@@ -583,6 +585,7 @@ type userIn struct {
 	Bonus    *int    `json:"bonus"`
 	Password *string `json:"password"`
 	SeeAll   *bool   `json:"see_all"` // «Видит всех студентов»: только смотреть
+	TeachWatch *bool `json:"teach_watch"` // «Контроль учителей»: «Обучение» целиком, только смотреть
 }
 
 func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
@@ -795,6 +798,9 @@ func applyUser(id int64, in *userIn, me *User) string {
 	}
 	if in.SeeAll != nil {
 		db.Exec(`UPDATE users SET see_all=? WHERE id=?`, b2i(*in.SeeAll), id)
+	}
+	if in.TeachWatch != nil {
+		db.Exec(`UPDATE users SET teach_watch=? WHERE id=?`, b2i(*in.TeachWatch), id)
 	}
 	if in.Salary != nil && *in.Salary >= 0 {
 		db.Exec(`UPDATE users SET salary=? WHERE id=?`, *in.Salary, id)
