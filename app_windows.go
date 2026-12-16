@@ -151,6 +151,7 @@ func init() { runtime.LockOSThread() }
 
 // openApp открывает окно с программой. find возвращает рабочий адрес сервера или "" (нет связи).
 func openApp(find func() string) {
+	cleanOldClientLater() // старые версии программы сотрудника — долой (clientclean.go)
 	openWindow(find, false)
 	runRenew() // окно закрылось, чтобы открыться новой версией (renew_windows.go)
 }
@@ -339,20 +340,40 @@ func clientFind() string {
 }
 
 // setupClient: приложение сотрудника ставится в его папку программ (права администратора не нужны)
-// и кладёт ярлык на рабочий стол.
+// и кладёт ярлык на рабочий стол. Прежнюю программу удалять не нужно: новая встаёт на её место,
+// даже если старое окно ещё открыто (placeExe); вход и WhatsApp хранятся отдельно и остаются.
 func setupClient(server string) {
 	saveClient(clientConfig{Server: server})
-	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "Qoldau")
-	exe := filepath.Join(dir, "Qoldau.exe")
+	exe := clientExe()
+	closeOldWindows() // окно прежней версии закрывается, иначе оно так и осталось бы открытым
 	self, _ := os.Executable()
 	if !strings.EqualFold(filepath.Clean(self), exe) {
-		os.MkdirAll(dir, 0o755)
-		if copyFile(self, exe) != nil {
+		os.MkdirAll(filepath.Dir(exe), 0o755)
+		if placeExe(self, exe) != nil {
 			exe = self
 		}
 	}
 	if desk, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0); err == nil {
 		makeShortcut(filepath.Join(desk, "Qoldau.lnk"), exe)
+	}
+}
+
+// clientExe: где живёт программа сотрудника.
+func clientExe() string {
+	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "Qoldau", "Qoldau.exe")
+}
+
+// healShortcut: ярлык «Qoldau» на рабочем столе ведёт на программу сотрудника. Раньше, если при установке
+// старое окно было открыто, ярлык мог остаться на временном файле установки — после обновления окна
+// чиним. Если ярлыка нет (сотрудник убрал его сам), не создаём.
+func healShortcut(exe string) {
+	desk, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0)
+	if err != nil {
+		return
+	}
+	lnk := filepath.Join(desk, "Qoldau.lnk")
+	if _, err := os.Stat(lnk); err == nil {
+		makeShortcut(lnk, exe)
 	}
 }
 

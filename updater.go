@@ -353,6 +353,32 @@ func freeOldExe(dir string) string {
 	return old
 }
 
+// placeExe кладёт программу src на место dst (программа сотрудника: строка установки, обновление окна).
+// Запущенную программу Windows заменить не даёт, а переименовать даёт: если прежнее окно ещё открыто,
+// его файл отодвигается в dst.old-<время> (удалится в следующий раз), и новая встаёт на место. Иначе ярлык
+// пришлось бы вести на временный файл установки, который Windows потом вычистит.
+func placeExe(src, dst string) error {
+	if names, _ := filepath.Glob(dst + ".old-*"); len(names) > 0 {
+		for _, n := range names {
+			os.Remove(n) // занятые останутся до следующего раза
+		}
+	}
+	if copyFile(src, dst) == nil {
+		return nil
+	}
+	os.Remove(dst + ".tmp")
+	moved := dst + ".old-" + time.Now().Format("20060102-150405.000")
+	if err := os.Rename(dst, moved); err != nil {
+		return err
+	}
+	if err := copyFile(src, dst); err != nil {
+		os.Remove(dst + ".tmp")
+		os.Rename(moved, dst)
+		return err
+	}
+	return nil
+}
+
 func moveFile(src, dst string) error {
 	if err := os.Rename(src, dst); err == nil {
 		return nil

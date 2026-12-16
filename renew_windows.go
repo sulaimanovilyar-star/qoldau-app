@@ -138,7 +138,8 @@ func runRenew() {
 }
 
 // cmdRenewClient: «Qoldau-….exe renew-client» — проверенная новая программа, скачанная окном сотрудника.
-// Кладём её на место прежней (прежнее окно ещё закрывается и держит файл) и открываем.
+// Кладём её на место прежней (прежнее окно ещё закрывается и держит файл — placeExe его отодвинет),
+// чиним ярлык и открываем.
 func cmdRenewClient() {
 	sharpDPI()
 	self, err := os.Executable()
@@ -146,11 +147,12 @@ func cmdRenewClient() {
 		openApp(clientFind)
 		return
 	}
-	target := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "Qoldau", "Qoldau.exe")
+	target := clientExe()
 	os.MkdirAll(filepath.Dir(target), 0o755)
 	for i := 0; i < 40; i++ {
-		if copyFile(self, target) == nil {
+		if placeExe(self, target) == nil {
 			if exec.Command(target).Start() == nil {
+				healShortcut(target) // окно уже открывается, ярлык чиним следом
 				return
 			}
 			break
