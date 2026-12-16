@@ -389,8 +389,9 @@ func routes() http.Handler {
 	d("POST /api/students/{id}/move", hMove)
 	d("DELETE /api/students/{id}", hDeleteStudent)
 	d("GET /api/users", hUsers)
-	d("GET /api/clients", hClients)   // компьютеры сотрудников на связи и их программа (clientinfo.go)
-	d("GET /api/teachnet", hTeachNet) // вход учителей из дома (teachnet.go): только администратору
+	d("GET /api/clients", hClients)               // компьютеры сотрудников на связи и их программа (clientinfo.go)
+	d("POST /api/clients/update", hClientsUpdate) // «Обновить у всех сейчас»
+	d("GET /api/teachnet", hTeachNet)             // вход учителей из дома (teachnet.go): только администратору
 	d("POST /api/teachnet", hTeachNet)
 	d("POST /api/users", noRepeat(hCreateUser))
 	d("GET /api/users/bm", hBmUsers)

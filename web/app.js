@@ -140,7 +140,8 @@ async function boot() {
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
   document.body.classList.toggle('emp', !fullRole(S.me.role));
-  // после обновления возвращаем сотрудника в тот же раздел
+  // после обновления возвращаем сотрудника в тот же раздел (а ниже — в ту же карточку студента)
+  if (afterUpdate && afterUpdate.uid && afterUpdate.uid !== S.me.id) afterUpdate = null; // вошёл другой сотрудник
   if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
   if (!S.view) S.view = 'feed'; // главный экран после входа — «Лента»
   if (!fullRole(S.me.role)) { await refreshStatus(); }
@@ -148,8 +149,13 @@ async function boot() {
   S.badges.refunds = S.meta.refund_new || 0; // возвраты ждут юриста (refunds.go)
   webProfile(true);
   render();
-  if (afterUpdate) { afterUpdate = null; toast('Программа обновлена до версии ' + pageVersion); }
-  checkHost('boot');
+  // окно старее сервера — сначала обновляется само окно: оно откроется заново и вернёт сюда же
+  if (!checkHost('boot') && afterUpdate) {
+    const open = afterUpdate.open;
+    afterUpdate = null;
+    toast('Программа обновлена до версии ' + pageVersion);
+    if (open) openStudent(open);
+  }
 }
 
 function renderLogin(msg) {
@@ -794,24 +800,33 @@ function hostBar(html, closable = true) {
 // этого сотрудника — сразу (mode 'now'). При входе ('boot') — не дожидаясь паузы во вводе.
 // Так окно обновляется у всех, даже если первая попытка сорвалась.
 // На заблокированном компьютере окно тоже обновляется само (kioskupd_windows.go).
+// true — окно начало обновляться (закроется и откроется само, в том же разделе и карточке).
 let hostHelpShown = false;
 function checkHost(mode) {
-  if (!S.me || !hostOld()) return;
+  if (!S.me || !hostOld()) return false;
   const now = mode === 'now';
   if (window.qoldauRenew) {
     let last = 0;
     try { last = +localStorage.getItem('qoldau-renew') || 0; } catch (e) { }
     if (Date.now() - last > (now ? 2 : 10) * 60000 && (mode || !busyNow())) { // если не вышло, не перезапускаемся по кругу
       try { localStorage.setItem('qoldau-renew', String(Date.now())); } catch (e) { }
+      saveUpdState(afterUpdate && afterUpdate.open);
       hostBar(`Обновляю окно программы до версии ${esc(pageVersion)}. Окно закроется и через несколько секунд откроется само.`, false);
       window.qoldauRenew().catch(() => { });
+      return true;
     }
-    return;
+    return false;
   }
   if (!hostHelpShown) { hostHelpShown = true; hostBar(hostHelp()); }
+  return false;
 }
 setInterval(() => checkHost(false), 60000);
-window.qoldauRenewFail = msg => hostBar(`Окно программы не обновилось: ${esc(msg)}.`);
+// окно не обновилось: сотрудник видит причину, директор — тоже, в списке компьютеров (screen.js → clientinfo.go)
+window.qoldauRenewFail = msg => {
+  renewErr = String(msg || 'неизвестная ошибка').slice(0, 200);
+  try { localStorage.removeItem('qoldau-updated'); } catch (e) { }
+  hostBar(`Окно программы не обновилось: ${esc(renewErr)}.`);
+};
 
 // webWait: если раздел окна долго не открывается, говорим, что делать, а не висим на «Открываю…»
 function webWait(pane) {
@@ -1020,26 +1035,64 @@ setInterval(() => { if (S.me && !fullRole(S.me.role)) api('POST', '/api/time/pin
 const firstPing = () => S.me && !fullRole(S.me.role) && api('POST', '/api/time/ping').then(setStatus).catch(() => { });
 
 // ---------- новая версия программы ----------
-// Раз в минуту сверяем версию на сервере. Если сервер обновили, страница сама переходит на новую версию,
-// но только когда сотрудник ничего не вводит: не открыты карточка, окно или документ, нет загрузки файла
-// и минуту не было ввода с клавиатуры. Иначе показываем плашку и ждём.
+// Раз в минуту сверяем версию на сервере. Если сервер обновили, страница сама переходит на новую версию.
+// Если сотрудник занят (открыты карточка, окно или документ, идёт загрузка файла, печатал меньше минуты
+// назад), ждём, но не дольше UPD_WAIT: потом на плашке отсчёт, и страница переходит сама. Пока сотрудник
+// печатает или грузит файл, отсчёт не доходит до конца. После перехода раздел и открытая карточка
+// студента возвращаются. Администратор может не ждать: «Обновить у всех сейчас» (clientinfo.go).
+const UPD_WAIT = 3 * 60000;
 let pageVersion = '', updPending = '', verCheckedAt = 0, lastInput = 0, uploading = 0;
-let afterUpdate = null;
-try { afterUpdate = JSON.parse(sessionStorage.getItem('qoldau-updated') || 'null'); sessionStorage.removeItem('qoldau-updated'); } catch (e) { }
+let updSince = 0, updLeft = 0, updForce = false, renewErr = '';
+// saveUpdState: где сотрудник был до обновления. localStorage, а не sessionStorage: окно программы после
+// своего обновления открывается заново, и сессия страницы у него новая.
+function saveUpdState(open) {
+  const v = { view: S.view, open: open || S.open || null, uid: S.me ? S.me.id : 0, at: Date.now() };
+  try { localStorage.setItem('qoldau-updated', JSON.stringify(v)); } catch (e) { }
+}
+function takeUpdState() {
+  let v = null;
+  try {
+    v = JSON.parse(localStorage.getItem('qoldau-updated') || sessionStorage.getItem('qoldau-updated') || 'null');
+    localStorage.removeItem('qoldau-updated');
+    sessionStorage.removeItem('qoldau-updated');
+  } catch (e) { }
+  return v && (!v.at || Date.now() - v.at < 5 * 60000) ? v : null;
+}
+let afterUpdate = takeUpdState();
 document.addEventListener('input', () => { lastInput = Date.now(); }, true);
 const busyNow = () => uploading > 0 || !!$('.modal, .ov, .viewer') || Date.now() - lastInput < 60000;
 function reloadForUpdate() {
-  try { sessionStorage.setItem('qoldau-updated', JSON.stringify({ view: S.view })); } catch (e) { }
+  saveUpdState();
   location.reload();
 }
-function showUpdateBar() {
-  if ($('.upd-bar')) return;
-  const b = document.createElement('div');
-  b.className = 'upd-bar';
-  b.innerHTML = '<span>Программу обновили. Страница перейдёт на новую версию сама, когда ты закроешь карточку или окно.</span><button class="btn sm">Обновить сейчас</button>';
-  $('button', b).onclick = reloadForUpdate;
-  document.body.appendChild(b);
+function updBar(text, go) {
+  let b = $('.page-bar');
+  if (!b) {
+    b = document.createElement('div');
+    b.className = 'upd-bar page-bar';
+    b.innerHTML = '<span></span><button class="btn sm">Обновить сейчас</button>';
+    document.body.appendChild(b);
+  }
+  $('span', b).textContent = text;
+  $('button', b).onclick = go;
 }
+// updCountdown: сотрудник так и не освободился — отсчёт на плашке, потом go (переход на новую версию
+// или перезапуск окна). Печатает или грузит файл — отсчёт держится, чтобы ничего не потерялось.
+function updCountdown(go, secs, text) {
+  if (updLeft) return;
+  updLeft = secs;
+  const done = () => { updLeft = 0; go(); };
+  const tick = () => {
+    if (!busyNow()) return done();
+    const hold = uploading > 0 ? 5 : Date.now() - lastInput < 15000 ? 15 : 0;
+    updLeft = Math.max(updLeft - 1, hold);
+    if (updLeft <= 0) return done();
+    updBar(text(updLeft), done);
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+const updPageText = n => `Программу обновили. Через ${n} сек. страница перейдёт на новую версию: допиши и сохрани то, что пишешь.`;
 async function checkVersion() {
   if (!pageVersion) return;
   if (!updPending) {
@@ -1047,8 +1100,24 @@ async function checkVersion() {
     const st = await api('GET', '/api/state').catch(() => null); // сервер может перезапускаться
     if (!st || !st.version || st.version === pageVersion) return;
     updPending = st.version;
+    updSince = Date.now();
   }
-  if (busyNow()) showUpdateBar(); else reloadForUpdate();
+  if (!busyNow()) return reloadForUpdate();
+  if (updForce || Date.now() - updSince >= UPD_WAIT) return updCountdown(reloadForUpdate, updForce ? 30 : 60, updPageText);
+  if (!updLeft) updBar('Программу обновили. Страница перейдёт на новую версию, когда ты закроешь карточку или окно, но не позже чем через 3 минуты.', reloadForUpdate);
+}
+// updNow: администратор нажал «Обновить у всех сейчас» — без трёх минут ожидания. Страница старая —
+// отсчёт и переход; страница новая, а окно старое — отсчёт и перезапуск окна. Окно не обновилось
+// (renewErr) — больше не дёргаем: причину администратор видит в списке компьютеров.
+function updNow() {
+  if (updLeft || renewErr) return;
+  updForce = true;
+  if (hostOld() && window.qoldauRenew) {
+    updCountdown(() => { const b = $('.page-bar'); if (b) b.remove(); checkHost('now'); }, 30,
+      n => `Директор обновляет программу. Через ${n} сек. окно Qoldau перезапустится: допиши и сохрани то, что пишешь.`);
+    return;
+  }
+  checkVersion();
 }
 setInterval(() => { if (updPending || Date.now() - verCheckedAt > 60000) checkVersion(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
@@ -2379,7 +2448,7 @@ function appSummary(list) {
 }
 // appHint: что делать, если программа у сотрудника старая (в профиле и в списке компьютеров)
 const appHint = a => ({
-  old: 'Обновится сама в ближайшие минуты, как только сотрудник сделает паузу. Сразу — если открыть его «Экран».',
+  old: 'Обновится сама в ближайшие минуты, когда сотрудник закроет карточку или допишет. Не ждать — кнопка «Обновить у всех сейчас».',
   oldkiosk: 'Заблокированный компьютер со старой программой: сама она не обновится. Один раз: войдите на этом компьютере в Windows под администратором, откройте Qoldau и снова включите «Блокировка этого компьютера». Дальше — сама.',
   oldmanual: 'Очень старая программа (до версии 1.6.0): обновляться сама она не умеет. Один раз запустите на этом компьютере строку установки («Настройки» → «Как поставить программу сотруднику»). Дальше — сама.',
   browser: 'Qoldau открыт в браузере: пусть сотрудник закроет браузер и откроет ярлык «Qoldau» на рабочем столе.',
@@ -2393,15 +2462,25 @@ async function pcList() {
   const el = $('#pcList');
   if (!d || !el) return;
   const L = d.clients, ok = L.filter(c => c.kind === 'ok').length, pcs = new Set(L.map(c => c.ip)).size;
-  const tag = c => c.kind === 'ok' ? `<span class="tag ok">${esc(c.ver)}</span>` : c.kind === 'browser' ? '<span class="tag warn">в браузере</span>'
+  const waiting = L.filter(c => !c.err && (c.kind === 'old' || c.wait)).length; // их можно обновить сейчас
+  const tag = c => c.err ? '<span class="tag bad">не обновилось</span>' : c.kind === 'ok' ? `<span class="tag ok">${esc(c.ver)}</span>` : c.kind === 'browser' ? '<span class="tag warn">в браузере</span>'
     : `<span class="tag ${c.kind === 'old' ? 'warn' : 'bad'}">${c.kind === 'old' ? 'обновляется' : 'старая программа'}${c.ver ? ' ' + esc(c.ver) : ''}</span>`;
+  const hint = c => c.err ? `Окно не обновилось: ${c.err}. Сотрудник видит эту же причину. Само попробует снова через 10 минут.`
+    : c.wait ? 'Ждёт, пока сотрудник закроет карточку или допишет: не дольше 3 минут, потом обновится само.' : appHint(c);
   el.innerHTML = `<h3 style="margin:18px 0 6px">Компьютеры сотрудников на связи</h3>
     <p>${L.length ? `Сотрудников в программе: <b>${L.length}</b>, компьютеров: <b>${pcs}</b>. С последней версией ${esc(d.version)}: <b>${ok}</b> из ${L.length}.` : 'Сейчас никого из сотрудников нет в программе.'}</p>
+    ${waiting ? `<div class="row" style="margin:0 0 10px;align-items:center"><button class="btn p" id="pcUpd">Обновить у всех сейчас (${waiting})</button>
+      <span class="sub">У сотрудника появится отсчёт 30 секунд, чтобы дописать, потом программа обновится. Открытая карточка вернётся.</span></div>` : ''}
     <div class="rp-rows">${L.map(c => `<div class="rp-r" style="align-items:center;gap:10px"><span style="flex:1;min-width:0"><b>${esc(c.name)}</b> <span class="sub">${esc(S.meta.roles[c.role] || '')} · компьютер ${esc(c.ip || '—')}</span>
-      ${c.kind !== 'ok' ? `<br><span class="sub">${esc(appHint(c))}</span>` : ''}</span>
+      ${c.kind !== 'ok' || c.err ? `<br><span class="sub">${esc(hint(c))}</span>` : ''}</span>
       <span class="row" style="gap:6px;flex:none">${tag(c)}${c.kind === 'ok' || c.kind === 'old' ? `<button class="btn sm p" data-pcscr="${c.user_id}">${c.screen ? 'Открыть и управлять' : 'Обновить и открыть'}</button>` : ''}</span></div>`).join('')}</div>
     <p class="sub" style="margin-top:6px">Обновляется само каждые 15 секунд. В списке — сотрудники, которые сейчас вошли в программу.</p>`;
   $$('[data-pcscr]', el).forEach(b => b.onclick = run(async () => { const c = L.find(x => x.user_id === +b.dataset.pcscr); if (c) await scrOpen(c.user_id, c.name, false, true); }));
+  if ($('#pcUpd', el)) $('#pcUpd', el).onclick = run(async () => {
+    const r = await api('POST', '/api/clients/update', {});
+    toast(r.n ? `Обновляю программу у сотрудников: ${r.n}. Через минуту загляните сюда снова.` : 'Сейчас обновлять некого');
+    setTimeout(pcList, 5000);
+  });
 }
 setInterval(() => { if ($('#pcList') && !SCR_V) pcList(); }, 15000);
 

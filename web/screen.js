@@ -20,19 +20,24 @@ function scrBlob(b64) {
   return new Blob([a], { type: 'image/jpeg' });
 }
 
-// scrInfo: что это за программа — директор видит это в «Экране» и в «Сотрудниках» (clientinfo.go)
+// scrInfo: что это за программа — директор видит это в «Экране» и в «Сотрудниках» (clientinfo.go).
+// wait=1 — страница ждёт, пока сотрудник освободится, чтобы перейти на новую версию; rerr — почему окно
+// не обновилось.
 function scrInfo() {
   const app = !!(window.qoldauHostVersion || window.qoldauShot || window.qoldauWeb); // окно программы, а не браузер
   return 'win=' + (window.qoldauScreen ? 1 : 0) + '&app=' + (app ? 1 : 0) + '&kiosk=' + (window.qoldauKiosk ? 1 : 0) +
-    '&renew=' + (window.qoldauRenew ? 1 : 0) + '&host=' + encodeURIComponent(window.qoldauHostVersion || '');
+    '&renew=' + (window.qoldauRenew ? 1 : 0) + '&host=' + encodeURIComponent(window.qoldauHostVersion || '') +
+    '&wait=' + (updPending ? 1 : 0) + (renewErr ? '&rerr=' + encodeURIComponent(renewErr) : '');
 }
 
 async function scrPoll() {
   if (!S.me || S.me.as_by || fullRole(S.me.role) || SCR.on) return;
   try {
     const r = await api('GET', '/api/screen/poll?' + scrInfo());
+    if (r.upd) updNow(); // администратор нажал «Обновить у всех сейчас»
     if (r.watch && window.qoldauScreen) scrRun(r.by);
-    else if (r.watch && typeof checkHost === 'function') checkHost('now'); // окно старое: директор ждёт экран — обновиться сразу
+    else if (r.watch && updPending) reloadForUpdate(); // старая страница в старом окне: перейти, а окно обновится при входе
+    else if (r.watch) checkHost('now'); // окно старое: директор ждёт экран — обновиться сразу
   } catch (e) { }
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -198,5 +199,62 @@ func TestClientsList(t *testing.T) {
 	setClock(t, "2026-12-16 11:05:00")
 	if cl := adm.ok("GET", "/api/clients", nil)["clients"].([]any); len(cl) != 0 {
 		t.Errorf("сотрудники давно не на связи, а в списке: %v", cl)
+	}
+}
+
+// TestClientsUpdateNow: «Обновить у всех сейчас» — окно со старой программой или страницей, которая ждёт,
+// пока сотрудник освободится, получает upd; окно с новой программой и окно, которое уже не смогло
+// обновиться, — нет. Причина ошибки видна администратору одной строкой. Нажать может только администратор.
+func TestClientsUpdateNow(t *testing.T) {
+	oldVer := Version
+	Version = "1.19.11"
+	t.Cleanup(func() { Version = oldVer })
+	setClock(t, "2026-12-16 11:00:00")
+	dir, emp := setupTeam(t)
+	ids := teamIDs(t, dir)
+	poll := func(who, q string) bool {
+		t.Helper()
+		return emp[who].ok("GET", "/api/screen/poll?"+q, nil)["upd"] == true
+	}
+	oldWin := "win=1&app=1&kiosk=0&renew=1&host=1.19.10"
+	newWin := "win=1&app=1&kiosk=0&renew=1&host=1.19.11"
+	bad := url.QueryEscape("не скачалась программа с сервера:\n\tсервер ответил 500 " + strings.Repeat("ж", 300))
+	if poll("docs", oldWin) || poll("visa", newWin+"&wait=1") {
+		t.Fatal("upd без нажатия «Обновить у всех сейчас»")
+	}
+	poll("apply", oldWin+"&rerr="+bad)
+	if st, _, _ := emp["docs"].do("POST", "/api/clients/update", map[string]any{}); st != 403 {
+		t.Errorf("сотрудник нажал «Обновить у всех»: %d", st)
+	}
+	r := dir.ok("POST", "/api/clients/update", map[string]any{})
+	if num(r["n"]) != 2 {
+		t.Errorf("обновлять надо двоих (старое окно и ждущую страницу), а насчитано %v", r["n"])
+	}
+	for _, c := range []struct {
+		who, q string
+		want   bool
+	}{
+		{"docs", oldWin, true},                    // старая программа
+		{"visa", newWin + "&wait=1", true},        // программа новая, но страница ждёт, пока сотрудник освободится
+		{"visa", newWin, false},                   // уже обновился
+		{"apply", oldWin + "&rerr=" + bad, false}, // не смогло обновиться: по кругу не дёргаем
+	} {
+		if got := poll(c.who, c.q); got != c.want {
+			t.Errorf("%s %s: upd=%v, нужно %v", c.who, c.q, got, c.want)
+		}
+	}
+	var apply map[string]any
+	for _, x := range dir.ok("GET", "/api/clients", nil)["clients"].([]any) {
+		if m := x.(map[string]any); num(m["user_id"]) == ids["apply"] {
+			apply = m
+		}
+	}
+	if e, _ := apply["err"].(string); !strings.HasPrefix(e, "не скачалась программа с сервера: сервер ответил 500") || strings.ContainsAny(e, "\n\t") || len([]rune(e)) > 200 {
+		t.Errorf("причина ошибки в списке: %q", apply["err"])
+	}
+	// через 5 минут команда больше не действует
+	setClock(t, "2026-12-16 11:06:00")
+	if poll("docs", oldWin) {
+		t.Error("upd спустя 5 минут после нажатия")
 	}
 }

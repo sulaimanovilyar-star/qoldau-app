@@ -365,8 +365,9 @@ func hScreenInput(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"ok": true, "queued": n})
 }
 
-// GET /api/screen/poll?win=1&app=1&host=…&kiosk=0&renew=1 — окно сотрудника спрашивает, смотрит ли на него
-// директор, и заодно сообщает, что это за программа (clientinfo.go).
+// GET /api/screen/poll?win=1&app=1&host=…&kiosk=0&renew=1&wait=0&rerr=… — окно сотрудника спрашивает,
+// смотрит ли на него директор, и заодно сообщает, что это за программа (clientinfo.go). upd — администратор
+// нажал «Обновить у всех сейчас», а у этого окна старая страница или программа.
 func hScreenPoll(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.AsBy != 0 || u.IsDirector() {
 		writeJSON(w, map[string]any{"watch": false})
@@ -376,13 +377,14 @@ func hScreenPoll(w http.ResponseWriter, r *http.Request, u *User) {
 	scrMu.Lock()
 	defer scrMu.Unlock()
 	scrClients[u.ID] = c // какая программа у сотрудника — для директора (clientinfo.go)
+	upd := c.needsUpd()
 	s := scrLive(u.ID)
 	if s == nil {
-		writeJSON(w, map[string]any{"watch": false})
+		writeJSON(w, map[string]any{"watch": false, "upd": upd})
 		return
 	}
 	s.pollAt, s.win = now(), c.Win
-	writeJSON(w, map[string]any{"watch": true, "by": s.byName})
+	writeJSON(w, map[string]any{"watch": true, "by": s.byName, "upd": upd})
 }
 
 // POST /api/screen/frame — снимок экрана сотрудника (JPEG; пустое тело — «я на связи»).
