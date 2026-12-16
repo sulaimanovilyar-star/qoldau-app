@@ -124,6 +124,10 @@ func machineClientPath() string { return filepath.Join(kioskDir(), "client.json"
 type kioskState struct {
 	Locked  bool   `json:"locked"`
 	Changed string `json:"changed"`
+	// только для окна (window.qoldauPC), в kiosk.json не пишутся: программа учётки «Сотрудник» старая и сама
+	// не обновится (kioskupd_windows.go checkKioskOld); checking — эта проверка ещё идёт
+	Old      bool `json:"old,omitempty"`
+	Checking bool `json:"checking,omitempty"`
 }
 
 func kioskStatePath() string { return filepath.Join(kioskDir(), "kiosk.json") }
@@ -420,7 +424,7 @@ func kioskOn() error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return errNeedAdminLock
 	}
-	step("Кладу программу в " + kioskDir() + " ...")
+	step("Кладу программу Qoldau " + Version + " в " + kioskDir() + " ...")
 	exe, err := installKioskExe()
 	if err != nil {
 		return fmt.Errorf("не получилось скопировать программу: %v", err)
@@ -599,6 +603,7 @@ func startLockPC(w webview2.WebView, on bool) string {
 		windows.WaitForSingleObject(info.Process, windows.INFINITE)
 		var code uint32
 		windows.GetExitCodeProcess(info.Process, &code)
+		checkKioskOld() // в учётке «Сотрудник» теперь эта программа: больше не предлагать её обновить
 		res, _ := json.Marshal(map[string]any{"ok": code == 0, "locked": loadKioskState().Locked})
 		w.Dispatch(func() { w.Eval("window.qoldauLockDone && window.qoldauLockDone(" + string(res) + ")") })
 	}()

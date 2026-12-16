@@ -148,3 +148,53 @@ func TestPrepareKioskRenew(t *testing.T) {
 		t.Errorf("остались недокачанные файлы: %v", l)
 	}
 }
+
+// TestKioskOld: обычное окно на заблокированном компьютере узнаёт, что программа учётки «Сотрудник» старше
+// 1.19.9 и сама не обновится, и страница предлагает её обновить. Без блокировки и с новой программой — нет.
+func TestKioskOld(t *testing.T) {
+	oldExeVer := exeVersion
+	reset := func() {
+		kioskOld.Lock()
+		kioskOld.done, kioskOld.old = false, false
+		kioskOld.Unlock()
+	}
+	t.Cleanup(func() { exeVersion = oldExeVer; reset() })
+	pf := t.TempDir()
+	t.Setenv("ProgramW6432", pf)
+	var asked []string
+	ver := "1.19.4"
+	exeVersion = func(p string) string { asked = append(asked, p); return ver }
+
+	reset()
+	if s := kioskInfo(); !s.Checking || s.Old {
+		t.Fatalf("до проверки окно должно сказать «ещё проверяю»: %+v", s)
+	}
+	checkKioskOld()
+	if s := kioskInfo(); s.Checking || s.Locked || s.Old || len(asked) != 0 {
+		t.Fatalf("без блокировки программу не спрашиваем и обновить не предлагаем: %+v %v", s, asked)
+	}
+	os.MkdirAll(kioskDir(), 0o755)
+	saveKioskState(true)
+	for _, c := range []struct {
+		ver string
+		old bool
+	}{{"1.19.4", true}, {"1.3.0", true}, {"1.19.8", true}, {"", true}, {"1.19.9", false}, {"1.19.12", false}, {"1.20.0", false}} {
+		ver = c.ver
+		checkKioskOld()
+		if s := kioskInfo(); !s.Locked || s.Old != c.old || s.Checking {
+			t.Fatalf("программа %q: %+v, ждали old=%v", c.ver, s, c.old)
+		}
+	}
+	if want := filepath.Join(pf, "Qoldau", "qoldau.exe"); len(asked) == 0 || asked[0] != want {
+		t.Fatalf("спросили не ту программу: %v", asked)
+	}
+	// в kiosk.json пишутся только блокировка и время
+	if b, _ := os.ReadFile(kioskStatePath()); strings.Contains(string(b), "old") || strings.Contains(string(b), "checking") {
+		t.Fatalf("лишнее в kiosk.json: %s", b)
+	}
+	saveKioskState(false)
+	checkKioskOld()
+	if s := kioskInfo(); s.Locked || s.Old {
+		t.Fatalf("блокировку сняли — обновлять нечего: %+v", s)
+	}
+}

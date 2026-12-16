@@ -23,10 +23,45 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/windows"
 )
+
+// ---------- старая программа блокировки ----------
+//
+// Так обновляется только программа 1.19.9 и новее. Программа старше неё остаётся в учётке «Сотрудник»
+// навсегда: записать в Program Files учётка не может. Заменить её можно только с правами администратора,
+// поэтому обычное окно Qoldau (учётка директора на том же компьютере) при открытии смотрит её версию и,
+// если она старая, предлагает обновить: тот же «kiosk-on», что и «Заблокировать», — он кладёт в
+// Program Files эту программу и оставляет блокировку как была. Одна кнопка и «Да» в окне Windows.
+
+// kioskSelfUpdateFrom: с этой версии программа заблокированного компьютера обновляется сама.
+const kioskSelfUpdateFrom = "1.19.9"
+
+var kioskOld struct {
+	sync.Mutex
+	done, old bool
+}
+
+// checkKioskOld: блокировка включена, а программа в C:\Program Files\Qoldau старше 1.19.9, или её нет, или она
+// не отвечает. Версию говорит сама программа («qoldau.exe version», доли секунды): не в потоке окна.
+func checkKioskOld() {
+	old := loadKioskState().Locked && newerVersion(kioskSelfUpdateFrom, exeVersion(filepath.Join(kioskDir(), "qoldau.exe")))
+	kioskOld.Lock()
+	kioskOld.done, kioskOld.old = true, old
+	kioskOld.Unlock()
+}
+
+// kioskInfo: ответ window.qoldauPC — заблокирован ли компьютер и не старая ли там программа.
+func kioskInfo() kioskState {
+	s := loadKioskState()
+	kioskOld.Lock()
+	s.Checking, s.Old = !kioskOld.done, s.Locked && kioskOld.old
+	kioskOld.Unlock()
+	return s
+}
 
 func kioskLocalExe() string {
 	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Qoldau", "kiosk", "qoldau.exe")

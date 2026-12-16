@@ -150,11 +150,14 @@ async function boot() {
   webProfile(true);
   render();
   // окно старее сервера — сначала обновляется само окно: оно откроется заново и вернёт сюда же
-  if (!checkHost('boot') && afterUpdate) {
-    const open = afterUpdate.open;
-    afterUpdate = null;
-    toast('Программа обновлена до версии ' + pageVersion);
-    if (open) openStudent(open);
+  if (!checkHost('boot')) {
+    if (afterUpdate) {
+      const open = afterUpdate.open;
+      afterUpdate = null;
+      toast('Программа обновлена до версии ' + pageVersion);
+      if (open) openStudent(open);
+    }
+    kioskOldCheck(); // заблокированный компьютер, а программа для сотрудника старая — предложить обновить её
   }
 }
 
@@ -666,8 +669,55 @@ function powerOff() {
   });
 }
 
+// pcNow: window.qoldauPC, дождавшись проверки версии программы для сотрудника (она идёт доли секунды после открытия окна)
+async function pcNow() {
+  let st = await window.qoldauPC();
+  for (let i = 0; st.checking && i < 15; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    st = await window.qoldauPC();
+  }
+  return st;
+}
+
+// kioskOldDlg: компьютер заблокирован, а в учётке «Сотрудник» старая программа, которая сама не обновляется
+// (kioskupd_windows.go). «Обновить» — та же блокировка ещё раз, уже с этой программой: запреты остаются.
+// withOff — открыто из меню «Блокировка этого компьютера»: там можно и снять блокировку.
+function kioskOldDlg(withOff) {
+  modal(`<h2>Обновить Qoldau для сотрудника?</h2>
+    <p>Этот компьютер заблокирован для сотрудника, но в учётке Windows «Сотрудник» осталась старая программа Qoldau. Сама она не обновляется.</p>
+    <p>Нажмите «Обновить», потом «Да» в окне Windows. Блокировка останется, а программа дальше будет обновляться сама.</p>
+    <div class="row"><button class="btn p" id="yes">Обновить</button><button class="btn" data-close>Позже</button>${withOff ? '<button class="btn bad" id="off">Снять блокировку</button>' : ''}</div>`, (el, close) => {
+    const go = on => run(async () => {
+      window.qoldauLockDone = r => {
+        if (!r.ok) return toast('Не получилось. Причина написана в окне с ходом работы.', true);
+        if (!on) return toast('Блокировка снята');
+        modal(`<h2>Готово</h2><p>Программа для сотрудника обновлена. Теперь выйдите из Windows: Ctrl+Alt+Del → «Выйти». Сотрудник войдёт как обычно, а дальше программа будет обновляться сама.</p>
+          <div class="row"><button class="btn p" data-close>Понятно</button></div>`);
+      };
+      const err = await window.qoldauLockPC(on);
+      if (err) throw new Error(err);
+      close(); toast('Идёт настройка компьютера: следи за окном с ходом работы');
+    });
+    $('#yes', el).onclick = go(true);
+    if (withOff) $('#off', el).onclick = go(false);
+  });
+}
+
+// kioskOldCheck: директор или администратор открыл Qoldau в своей учётке Windows на заблокированном компьютере,
+// где программа для сотрудника старая, — сразу предлагаем её обновить (раз за открытие окна).
+let kioskOldAsked = false;
+async function kioskOldCheck() {
+  if (kioskOldAsked || !window.qoldauPC || !fullRole(S.me?.role)) return;
+  kioskOldAsked = true;
+  try {
+    const st = await pcNow();
+    if (st.locked && st.old) kioskOldDlg(false);
+  } catch (e) { }
+}
+
 async function lockPC() {
-  const st = await window.qoldauPC();
+  const st = await pcNow();
+  if (st.locked && st.old) return kioskOldDlg(true);
   const on = !st.locked;
   modal(on ? `<h2>Заблокировать этот компьютер для сотрудника?</h2>
     <p>На компьютере появится учётка Windows <b>«Сотрудник»</b> без пароля. В ней сразу открывается Qoldau на весь экран, а дальше сотрудник входит своим логином и паролем.</p>
@@ -2434,7 +2484,7 @@ function appTag(u) {
   const v = a.ver ? ' ' + esc(a.ver) : '';
   switch (a.kind) {
     case 'old': return `<span class="tag" title="${esc(T('Старая программа: обновится сама в ближайшие минуты'))}">${T('обновляется')}${v}</span>`;
-    case 'oldkiosk': return `<span class="tag bad" title="${esc(T('Заблокированный компьютер со старой программой. Обновите один раз: войдите на нём в Windows под администратором, откройте Qoldau и снова включите «Блокировка этого компьютера»'))}">${T('старая программа')}${v}</span>`;
+    case 'oldkiosk': return `<span class="tag bad" title="${esc(T('Заблокированный компьютер со старой программой: сама она не обновится. Один раз на нём: Ctrl+Alt+Del → «Выйти», войдите в Windows своей учёткой, откройте Qoldau и нажмите «Обновить»'))}">${T('старая программа')}${v}</span>`;
     case 'oldmanual': return `<span class="tag bad" title="${esc(T('Очень старая программа: обновите один раз строкой установки (у администратора в «Настройках»)'))}">${T('старая программа')}${v}</span>`;
     case 'browser': return `<span class="tag warn" title="${esc(T('Сотрудник открыл Qoldau в браузере, а не в программе'))}">${T('в браузере')}</span>`;
   }
@@ -2449,7 +2499,7 @@ function appSummary(list) {
 // appHint: что делать, если программа у сотрудника старая (в профиле и в списке компьютеров)
 const appHint = a => ({
   old: 'Обновится сама в ближайшие минуты, когда сотрудник закроет карточку или допишет. Не ждать — кнопка «Обновить у всех сейчас».',
-  oldkiosk: 'Заблокированный компьютер со старой программой: сама она не обновится. Один раз: войдите на этом компьютере в Windows под администратором, откройте Qoldau и снова включите «Блокировка этого компьютера». Дальше — сама.',
+  oldkiosk: 'Компьютер заблокирован, а программа на нём старая и сама не обновится. Один раз на этом компьютере: Ctrl+Alt+Del → «Выйти» → войдите в Windows своей учёткой (не «Сотрудник») → откройте Qoldau и войдите → «Обновить» → «Да». Дальше — сама.',
   oldmanual: 'Очень старая программа (до версии 1.6.0): обновляться сама она не умеет. Один раз запустите на этом компьютере строку установки («Настройки» → «Как поставить программу сотруднику»). Дальше — сама.',
   browser: 'Qoldau открыт в браузере: пусть сотрудник закроет браузер и откроет ярлык «Qoldau» на рабочем столе.',
 })[a && a.kind] || '';

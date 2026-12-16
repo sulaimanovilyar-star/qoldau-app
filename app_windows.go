@@ -249,8 +249,10 @@ func openWindow(find func() string, kiosk bool) bool {
 		bindRenew(w, func() (*exec.Cmd, error) { return prepareKioskRenew(find) }) // kioskupd_windows.go
 		w.Init(appInitJS + hostJS() + "window.qoldauKiosk = true;")
 	} else {
-		// директор блокирует этот компьютер для сотрудников из меню программы
-		w.Bind("qoldauPC", func() kioskState { return loadKioskState() })
+		// директор блокирует этот компьютер для сотрудников из меню программы; если блокировка уже есть,
+		// а программа учётки «Сотрудник» старая, страница предложит её обновить (kioskupd_windows.go)
+		go checkKioskOld()
+		w.Bind("qoldauPC", func() kioskState { return kioskInfo() })
 		w.Bind("qoldauLockPC", func(on bool) string { return startLockPC(w, on) })
 		bindRenew(w, func() (*exec.Cmd, error) { return prepareRenew(find) }) // окно старее сервера: обновиться и открыться заново
 		w.Init(appInitJS + hostJS())
