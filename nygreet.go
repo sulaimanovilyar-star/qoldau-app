@@ -54,7 +54,10 @@ func hNYPhotoPut(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Фото слишком маленькое или слишком большое")
 		return
 	}
-	if _, _, err := image.Decode(bytes.NewReader(raw)); err != nil {
+	wmSlots <- struct{}{} // раскрытие фото — в общей очереди (watermark.go)
+	_, _, err = image.Decode(bytes.NewReader(raw))
+	<-wmSlots
+	if err != nil {
 		fail(w, 400, "Фото испорчено")
 		return
 	}

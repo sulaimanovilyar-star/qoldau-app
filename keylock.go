@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"net/http"
 	"sync"
 )
 
@@ -9,9 +12,16 @@ import (
 // по очереди. Иначе двойное (или десятикратное) нажатие проходит несколько раз: проверка «можно ли»
 // у всех запросов видит старое состояние, и студент передаётся дважды, а по договору вносится больше
 // его суммы. Обработчик берёт замок первой строкой и читает состояние уже под ним.
+//
+// Данные запроса читаются целиком до очереди: иначе тот, кто присылает их по байту в минуту, держал бы
+// очередь сколько угодно, и «Готово», «Вернуть» или оплата по этому студенту или договору висели бы у всех.
 var keyLocks sync.Map // ключ → *sync.Mutex
 
-func lockKey(kind string, id int64) func() {
+func lockKey(r *http.Request, kind string, id int64) func() {
+	if r != nil && r.Body != nil {
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // больше 1 МБ данные действия не читают (readJSON)
+		r.Body = io.NopCloser(bytes.NewReader(b))
+	}
 	m, _ := keyLocks.LoadOrStore(fmt.Sprintf("%s%d", kind, id), &sync.Mutex{})
 	mu := m.(*sync.Mutex)
 	mu.Lock()

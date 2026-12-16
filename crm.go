@@ -107,7 +107,7 @@ func crmRoutes(a func(string, func(http.ResponseWriter, *http.Request, *User))) 
 	c("PUT /api/crm/leads", hLeadsPut)
 	c("POST /api/crm/leads/test", hLeadsTest)
 	c("GET /api/crm/clients/{id}/sales", hCrmClientSales) // единая карточка: договоры и оплаты из «Продаж» (crmcard.go)
-	c("POST /api/crm/reply", hCrmReply)                   // ответ клиенту из CRM
+	c("POST /api/crm/reply", noRepeat(hCrmReply))         // ответ клиенту из CRM
 }
 
 /* ---------- кто я и коллеги ---------- */
@@ -569,6 +569,9 @@ func hCrmUpload(w http.ResponseWriter, r *http.Request, u *User) {
 	ct := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0]))
 	if !crmBlobTypes[ct] {
 		fail(w, 415, "Такой тип файла не принимается: PDF, фото, видео, CSV, текст")
+		return
+	}
+	if !roomFor(w, r.ContentLength) {
 		return
 	}
 	os.MkdirAll(crmFilesDir(), 0o700)

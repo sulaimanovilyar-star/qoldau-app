@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/rand"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -77,6 +78,7 @@ func TestAttackRounds(t *testing.T) {
 	adm.ok("PATCH", fmt.Sprintf("/api/users/%d", uid["study"]), map[string]any{"see_all": true})
 	rid := receipt(dir)
 	dir.ok("POST", "/api/expenses", map[string]any{"date": "2026-12-08", "category": "Аренда", "amount": 4242, "note": "РасходСекрет", "files": []int64{rid}})
+	dir.ok("POST", "/api/finance/moves", map[string]any{"kind": "open", "date": "2026-11-01", "to": "kaspi", "amount": 10_000_000})
 	keyBytes, _ := os.ReadFile(filepath.Join(dataDir, "secret.key"))
 
 	staff := []string{"docs", "apply", "visa", "travel", "study", "sales", "sales2", "rop", "teacher", "marketing"}
@@ -340,7 +342,7 @@ func TestAttackRounds(t *testing.T) {
 		"аванс: много нажатий сразу": func() string {
 			setSetting("adv_week_limit", "30000")
 			sbd := setting("salary_by_days")
-			setSetting("salary_by_days", "0") // Ð¾ÐºÐ»Ð°Ð´ Ð½Ð°ÑÐ¸ÑÐ»ÐµÐ½ ÑÑÐ°Ð·Ñ: Ð¸Ð½Ð°ÑÐµ Ð² Ð½Ð°ÑÐ°Ð»Ðµ Ð¼ÐµÑÑÑÐ° Ð°Ð²Ð°Ð½Ñ Ð½Ðµ Ð¿Ð¾Ð»Ð¾Ð¶ÐµÐ½ Ð²Ð¾Ð²ÑÐµ
+			setSetting("salary_by_days", "0") // оклад начислен сразу: иначе в начале месяца аванс не положен вовсе
 			a := pick([]string{"docs", "visa", "apply", "travel"})
 			db.Exec(`DELETE FROM advances WHERE user_id=?`, uid[a])
 			adm.do("PATCH", fmt.Sprintf("/api/users/%d", uid[a]), map[string]any{"salary": 400000, "bonus": 0})
@@ -351,7 +353,7 @@ func TestAttackRounds(t *testing.T) {
 			res := make(chan ans, 10)
 			for i := 0; i < 10; i++ {
 				go func() {
-					st, m, _ := emp[a].do("POST", "/api/advance", map[string]any{"amount": 10000, "method": "cash", "comment": "гонка"})
+					st, m, _ := emp[a].do("POST", "/api/advance", map[string]any{"amount": 10000 + i, "method": "cash", "comment": "гонка"})
 					res <- ans{st, fmt.Sprint(m["error"])}
 				}()
 			}
@@ -376,11 +378,11 @@ func TestAttackRounds(t *testing.T) {
 			return ""
 		},
 		"оплата: много нажатий сразу": func() string {
-			did := num(emp["sales"].ok("POST", "/api/my/deals", map[string]any{"client": "Клиент Гонки", "amount": 100000, "date": "2026-12-15"})["id"])
+			did := num(emp["sales"].ok("POST", "/api/my/deals", map[string]any{"client": fmt.Sprintf("Клиент Гонки %d", r.Intn(1e9)), "amount": 100000, "date": "2026-12-15"})["id"])
 			res := make(chan int, 8)
 			for i := 0; i < 8; i++ {
 				go func() {
-					st, _, _ := emp["sales"].do("POST", fmt.Sprintf("/api/my/deals/%d/items", did), map[string]any{"kind": "payment", "date": "2026-12-15", "amount": 40000})
+					st, _, _ := emp["sales"].do("POST", fmt.Sprintf("/api/my/deals/%d/items", did), map[string]any{"kind": "payment", "date": "2026-12-15", "amount": 40000 + i})
 					res <- st
 				}()
 			}
@@ -393,7 +395,7 @@ func TestAttackRounds(t *testing.T) {
 			return ""
 		},
 		"двойное «Готово»": func() string {
-			sid := num(emp["docs"].ok("POST", "/api/students", map[string]any{"name": fmt.Sprintf("Студент Гонки %d", r.Intn(1e6))})["id"])
+			sid := num(emp["docs"].ok("POST", "/api/students", map[string]any{"name": fmt.Sprintf("Студент Гонки %d", r.Intn(1e9))})["id"])
 			s, _ := loadStudent(sid)
 			for _, slot := range missing(s, StDocs) {
 				emp["docs"].mustUpload(sid, slot)
@@ -417,7 +419,7 @@ func TestAttackRounds(t *testing.T) {
 			return ""
 		},
 		"двойной возврат": func() string {
-			sid := num(emp["docs"].ok("POST", "/api/students", map[string]any{"name": fmt.Sprintf("Студент Возврата %d", r.Intn(1e6))})["id"])
+			sid := num(emp["docs"].ok("POST", "/api/students", map[string]any{"name": fmt.Sprintf("Студент Возврата %d", r.Intn(1e9))})["id"])
 			s, _ := loadStudent(sid)
 			for _, slot := range missing(s, StDocs) {
 				emp["docs"].mustUpload(sid, slot)
@@ -494,6 +496,80 @@ func TestAttackRounds(t *testing.T) {
 				return "пропали учётки"
 			}
 			return ""
+		},
+		"двойное нажатие: создать дважды": func() string {
+			k := r.Intn(1e9)
+			type act struct {
+				name, table string
+				who         *client
+				path        string
+				body        any
+			}
+			var acts []act
+			acts = append(acts,
+				act{"студент", "students", emp["docs"], "/api/students", map[string]any{"name": fmt.Sprintf("Двойной Студент %d", k)}},
+				act{"сделка", "deals", emp["sales"], "/api/my/deals", map[string]any{"client": fmt.Sprintf("Двойной Клиент %d", k), "amount": 100000, "date": "2026-12-15"}},
+				act{"задача", "tasks", dir, "/api/tasks", map[string]any{"title": fmt.Sprintf("Двойная задача %d", k), "assignee_id": uid["visa"]}},
+				act{"перевод", "fin_moves", dir, "/api/finance/moves", map[string]any{"kind": "move", "date": "2026-12-10", "from": "kaspi", "to": "bank", "amount": 1 + k%1000}},
+			)
+			switch r.Intn(3) {
+			case 0:
+				did := num(emp["sales"].ok("POST", "/api/my/deals", map[string]any{"client": fmt.Sprintf("Клиент Оплаты %d", k), "amount": 1_000_000, "date": "2026-12-15"})["id"])
+				acts = append(acts, act{"оплата", "deal_payments", emp["sales"], fmt.Sprintf("/api/my/deals/%d/items", did), map[string]any{"kind": "payment", "date": "2026-12-15", "amount": 1000 + k%1000}})
+			case 1:
+				acts = append(acts, act{"расход", "expenses", dir, "/api/expenses", map[string]any{"date": "2026-12-08", "category": "Аренда", "amount": 1000 + k%1000, "files": []int64{receipt(dir)}}})
+			}
+			a := acts[r.Intn(len(acts))]
+			before := cnt(`SELECT COUNT(*) FROM ` + a.table)
+			var st []int
+			if r.Intn(2) == 0 {
+				st = fire(a.who, "POST", a.path, a.body, 4, true, 0)
+			} else {
+				st = fire(a.who, "POST", a.path, a.body, 2, false, 100*time.Millisecond)
+			}
+			switch grew := cnt(`SELECT COUNT(*) FROM `+a.table) - before; {
+			case grew == 0:
+				return fmt.Sprintf("атака впустую: %s не создалась ни разу %v", a.name, st)
+			case grew > 1:
+				return fmt.Sprintf("%s: от двойного нажатия записей %d %v", a.name, grew, st)
+			}
+			return ""
+		},
+		"медленные данные держат очередь": func() string {
+			k := r.Intn(1e9)
+			u := mustURL(srv.URL)
+			cookie := func(c *client) string {
+				s := ""
+				for _, x := range c.h.Jar.Cookies(u) {
+					s += x.Name + "=" + x.Value + "; "
+				}
+				return s
+			}
+			var who *client
+			var slow, victim string
+			var vbody any
+			if r.Intn(2) == 0 {
+				sid := num(emp["docs"].ok("POST", "/api/students", map[string]any{"name": fmt.Sprintf("Студент Очереди %d", k)})["id"])
+				who, slow, victim, vbody = emp["docs"], fmt.Sprintf("/api/students/%d/return", sid), fmt.Sprintf("/api/students/%d/move", sid), map[string]any{"stage": 1}
+			} else {
+				did := num(emp["sales"].ok("POST", "/api/my/deals", map[string]any{"client": fmt.Sprintf("Клиент Очереди %d", k), "amount": 1_000_000, "date": "2026-12-15"})["id"])
+				who, slow, victim, vbody = emp["sales"], fmt.Sprintf("/api/my/deals/%d/items", did), fmt.Sprintf("/api/deals/%d/items", did), map[string]any{"kind": "payment", "date": "2026-12-15", "amount": 1000 + k%1000}
+			}
+			conn, err := net.Dial("tcp", u.Host)
+			if err != nil {
+				return "нет связи: " + err.Error()
+			}
+			defer conn.Close()
+			fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: %s\r\nCookie: %s\r\nX-Qoldau: 1\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{", slow, u.Host, cookie(who))
+			time.Sleep(250 * time.Millisecond)
+			got := make(chan []int, 1)
+			go func() { got <- fire(dir, "POST", victim, vbody, 1, false, 0) }()
+			select {
+			case <-got:
+				return ""
+			case <-time.After(4 * time.Second):
+				return fmt.Sprintf("медленные данные %s держат очередь: %s ждёт больше 4 секунд", slow, victim)
+			}
 		},
 	}
 	names := make([]string, 0, len(attacks))

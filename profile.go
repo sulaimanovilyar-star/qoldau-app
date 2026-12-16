@@ -81,6 +81,8 @@ func hSetMyPhoto(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Фото слишком маленькое или слишком большое")
 		return
 	}
+	wmSlots <- struct{}{} // раскрытие фото — в общей очереди (watermark.go): много загрузок сразу не займут всю память
+	defer func() { <-wmSlots }()
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		fail(w, 400, "Это не фото. Подойдёт JPG или PNG")

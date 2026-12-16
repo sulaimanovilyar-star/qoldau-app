@@ -43,6 +43,9 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 	if s == nil {
 		return
 	}
+	if !roomFor(w, r.ContentLength) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {

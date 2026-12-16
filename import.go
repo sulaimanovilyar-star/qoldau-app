@@ -1,10 +1,14 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/rand"
 	"encoding/csv"
 	"encoding/hex"
+	"encoding/xml"
+	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -110,6 +114,9 @@ func hImportTemplate(w http.ResponseWriter, r *http.Request, u *User) {
 	f.Write(w)
 }
 
+// xlsxUnzipLimit: сколько всего может занять таблица Excel после распаковки.
+const xlsxUnzipLimit = 50 << 20
+
 func readTable(name string, data []byte) ([][]string, error) {
 	if strings.ToLower(filepath.Ext(name)) == ".csv" {
 		s := string(data)
@@ -124,8 +131,16 @@ func readTable(name string, data []byte) ([][]string, error) {
 		rd.LazyQuotes = true
 		return rd.ReadAll()
 	}
-	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err := xlsxShapeOK(data); err != nil {
+		return nil, err
+	}
+	// предел распаковки: файл на 20 МБ из нулей раскрылся бы в гигабайты прямо в памяти (по умолчанию
+	// библиотека разрешает 16 ГБ) — сервер с 8 ГБ упал бы целиком. Настоящий список студентов — несколько МБ.
+	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: xlsxUnzipLimit, UnzipXMLSizeLimit: 16 << 20})
 	if err != nil {
+		if strings.Contains(err.Error(), "unzip size") {
+			return nil, errors.New("внутри таблица больше 50 МБ — это не обычный список. Сохраните в Excel только нужный лист и попробуйте ещё раз")
+		}
 		return nil, err
 	}
 	defer f.Close()
@@ -193,7 +208,8 @@ func parsePrice(v string) (int, bool) {
 		return 0, true
 	}
 	f, err := strconv.ParseFloat(v, 64)
-	if err != nil || f < 0 {
+	// «inf», «nan» и числа больше 10 млрд — не цена: при переводе в целое они стали бы отрицательными
+	if err != nil || math.IsNaN(f) || f < 0 || f > 1e10 {
 		return 0, false
 	}
 	return int(f), true
@@ -433,4 +449,96 @@ func hImportCommit(w http.ResponseWriter, r *http.Request, u *User) {
 		created++
 	}
 	writeJSON(w, map[string]any{"created": created, "skipped": skipped})
+}
+
+// Форма таблицы до чтения: маленький файл, где в каждой строке одна ячейка стоит в последнем столбце Excel
+// (№16384), при чтении «как таблицы» превратился бы в 16 тысяч пустых ячеек на строку — гигабайты памяти,
+// и сервер упал бы целиком. Поэтому листы сначала просматриваются потоком, без чтения в память.
+const (
+	xlsxMaxCols  = 300       // столбцов в списке студентов
+	xlsxMaxRows  = 20000     // строк (в переносе всё равно не больше 5000)
+	xlsxMaxCells = 2_000_000 // клеток, которые придётся создать при чтении, вместе с пустыми
+)
+
+func xlsxShapeOK(data []byte) error {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil // не архив: ошибку покажет сама библиотека Excel
+	}
+	var total uint64
+	for _, f := range zr.File {
+		total += f.UncompressedSize64
+	}
+	if total > xlsxUnzipLimit {
+		return errors.New("внутри таблица больше 50 МБ — это не обычный список. Сохраните в Excel только нужный лист и попробуйте ещё раз")
+	}
+	for _, f := range zr.File {
+		name := strings.ToLower(strings.ReplaceAll(f.Name, "\\", "/"))
+		if !strings.HasPrefix(name, "xl/worksheets/") || !strings.HasSuffix(name, ".xml") {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil
+		}
+		err = xlsxSheetShape(rc)
+		rc.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func xlsxSheetShape(r io.Reader) error {
+	d := xml.NewDecoder(r)
+	row, col, rowMax, rows := 0, 0, 0, 0
+	cells := 0
+	attr := func(se xml.StartElement, k string) string {
+		for _, a := range se.Attr {
+			if a.Name.Local == k {
+				return a.Value
+			}
+		}
+		return ""
+	}
+	for {
+		tok, err := d.RawToken()
+		if err != nil {
+			break // конец листа или испорченный лист: ошибку покажет сама библиотека Excel
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		switch se.Name.Local {
+		case "row":
+			cells += rowMax
+			rows++
+			n := row + 1
+			if v, err := strconv.Atoi(attr(se, "r")); err == nil {
+				n = v
+			}
+			row, col, rowMax = n, 0, 0
+			if row > xlsxMaxRows || rows > xlsxMaxRows {
+				return fmt.Errorf("в таблице больше %d строк — это не обычный список. Разделите файл на части", xlsxMaxRows)
+			}
+		case "c":
+			n := col + 1
+			if c, _, err := excelize.CellNameToCoordinates(attr(se, "r")); err == nil {
+				n = c
+			}
+			col = n
+			if col > xlsxMaxCols {
+				return fmt.Errorf("в таблице есть ячейки дальше %d-го столбца — так много столбцов в списке не бывает. Сохраните в Excel только нужные столбцы", xlsxMaxCols)
+			}
+			if col > rowMax {
+				rowMax = col
+			}
+		}
+		if cells+rowMax > xlsxMaxCells {
+			return errors.New("в таблице слишком много ячеек — это не обычный список. Разделите файл на части")
+		}
+	}
+	return nil
 }

@@ -439,6 +439,9 @@ type docPlan struct {
 // POST /api/doclib/import (multipart): file — выгрузка documents, audit — выгрузка document_audit (необязательно),
 // dir — папка или ZIP с файлами на этом компьютере, commit=1 — перенести.
 func hDocLibImport(w http.ResponseWriter, r *http.Request, u *User) {
+	if !roomFor(w, r.ContentLength) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
 	if err := r.ParseMultipartForm(16 << 20); err != nil {
 		fail(w, 400, "Файл не получен (не больше 64 МБ)")

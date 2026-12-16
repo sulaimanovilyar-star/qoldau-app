@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -423,7 +424,7 @@ func hSaveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 				return
 			}
 		case "float":
-			if f, err := strconv.ParseFloat(strings.ReplaceAll(v, ",", "."), 64); err != nil || f < 0 {
+			if f, err := strconv.ParseFloat(strings.ReplaceAll(v, ",", "."), 64); err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) || f > 1e12 {
 				fail(w, 400, "Нужно число: "+k)
 				return
 			}

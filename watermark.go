@@ -38,6 +38,11 @@ func wmFace(size float64) font.Face {
 	return f
 }
 
+// wmSlots: одновременно раскрывается не больше двух фото. Фото до 80 Мп занимает в памяти до 320 МБ и
+// раскрывается заново при каждом просмотре: без очереди десяток одновременных просмотров (или нарочно
+// сделанное «фото» из нулей на сотни килобайт, открытое 20 раз сразу) заняли бы всю память сервера.
+var wmSlots = make(chan struct{}, 2)
+
 // watermarkImage декодирует картинку, поворачивает по EXIF, уменьшает и наносит знак. Результат JPEG.
 func watermarkImage(src []byte, text string) ([]byte, error) {
 	// «бомба»: маленький файл, который при открытии занимает гигабайты памяти и роняет сервер
@@ -46,6 +51,8 @@ func watermarkImage(src []byte, text string) ([]byte, error) {
 	} else if c.Width <= 0 || c.Height <= 0 || c.Width > 20000 || c.Height > 20000 || int64(c.Width)*int64(c.Height) > 80_000_000 {
 		return nil, errors.New("фото слишком большое (больше 80 мегапикселей)")
 	}
+	wmSlots <- struct{}{}
+	defer func() { <-wmSlots }()
 	img, _, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
 		return nil, err

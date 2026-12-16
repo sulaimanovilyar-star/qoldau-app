@@ -43,7 +43,14 @@ func (n *jnum) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func (n jnum) money() int64 { return int64(math.Round(float64(n))) }
+// money: сумма в тенге. Число за пределами триллионов — испорченная ячейка: при переводе в целое оно стало бы
+// огромным отрицательным, поэтому считается нулём (как «nan» и «inf» выше).
+func (n jnum) money() int64 {
+	if f := math.Round(float64(n)); f > -1e13 && f < 1e13 {
+		return int64(f)
+	}
+	return 0
+}
 
 type jstr string
 

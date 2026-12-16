@@ -160,6 +160,10 @@ func resetLimiters() {
 	// закрыта сама учётка (подбор сразу с нескольких компьютеров)
 	pcLogins = newLimiter(5, 15*time.Minute, 15*time.Minute)
 	acctLogins = newLimiter(20, 15*time.Minute, 15*time.Minute)
+	// двойные нажатия (norepeat.go): память о только что выполненных запросах
+	repeats.Lock()
+	repeats.m = map[string]*repeatEntry{}
+	repeats.Unlock()
 }
 
 func waitText(d time.Duration) string {

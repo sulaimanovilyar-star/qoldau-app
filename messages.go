@@ -627,6 +627,9 @@ func cleanOrphanAttachments() {
 // Сразу шифруется на диске; привязывается к сообщению, когда его отправят.
 func hUploadAttachment(w http.ResponseWriter, r *http.Request, u *User) {
 	cleanOrphanAttachments()
+	if !roomFor(w, r.ContentLength) {
+		return
+	}
 	if fileKey == nil {
 		fail(w, 500, "Файлы сейчас не сохраняются: "+keyErr)
 		return

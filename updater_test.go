@@ -191,7 +191,7 @@ func indexOf(s, sub string) int {
 func TestAutoUpdateAtMidnight(t *testing.T) {
 	setupServer(t)
 	oldExeVersion := exeVersion
-	exeVersion = func(string) string { return "9.0.0" } // ÑÐºÐ°ÑÐ°Ð½Ð½ÑÐ¹ ÑÐ°Ð¹Ð» Â«Ð³Ð¾Ð²Ð¾ÑÐ¸ÑÂ» ÑÐ²Ð¾Ñ Ð²ÐµÑÑÐ¸Ñ
+	exeVersion = func(string) string { return "9.0.0" } // скачанный файл «говорит» свою версию
 	t.Cleanup(func() { exeVersion = oldExeVersion })
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	oldKey, oldNow, oldSvc, oldExit := updatePublicKey, now, isService, exitProcess

@@ -822,7 +822,7 @@ func hSub(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hDone(w http.ResponseWriter, r *http.Request, u *User) {
-	defer lockKey("st", pathID(r))() // двойное нажатие не проходит дважды (keylock.go)
+	defer lockKey(r, "st", pathID(r))() // двойное нажатие не проходит дважды (keylock.go)
 	s := studentFor(w, r, u)
 	if s == nil {
 		return
@@ -848,7 +848,7 @@ func hDone(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hReturn(w http.ResponseWriter, r *http.Request, u *User) {
-	defer lockKey("st", pathID(r))() // двойное нажатие не проходит дважды (keylock.go)
+	defer lockKey(r, "st", pathID(r))() // двойное нажатие не проходит дважды (keylock.go)
 	s := studentFor(w, r, u)
 	if s == nil {
 		return
@@ -909,7 +909,7 @@ func hReturns(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hReturnResolve(w http.ResponseWriter, r *http.Request, u *User) {
-	defer lockKey("ret", pathID(r))()
+	defer lockKey(r, "ret", pathID(r))()
 	id := pathID(r)
 	act := r.PathValue("act")
 	var sid, to, from int64
@@ -998,7 +998,7 @@ func hComment(w http.ResponseWriter, r *http.Request, u *User) {
 
 // Директор вручную ставит этап/колонку/ответственного (например при переносе старых студентов).
 func hMove(w http.ResponseWriter, r *http.Request, u *User) {
-	defer lockKey("st", pathID(r))() // двойное нажатие не проходит дважды (keylock.go)
+	defer lockKey(r, "st", pathID(r))() // двойное нажатие не проходит дважды (keylock.go)
 	s := studentFor(w, r, u)
 	if s == nil {
 		return
