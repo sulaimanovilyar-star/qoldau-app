@@ -143,6 +143,7 @@ func (l *limiter) resetPrefix(prefix string) {
 func loginUnlock(id int64) {
 	k := strconv.FormatInt(id, 10)
 	acctLogins.reset(k)
+	acctLogins.reset(k + "|net") // и вход из дома (teachnet.go)
 	pcLogins.resetPrefix(k + "|")
 }
 

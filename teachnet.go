@@ -1,19 +1,23 @@
 package main
 
-// Вход учителей из дома. Учитель открывает ссылку в браузере (компьютер или телефон) и входит в Qoldau
+// Вход из дома: учителя и директор. Открывают ссылку в браузере (компьютер или телефон) и входят в Qoldau
 // через интернет. Устроено так:
 //   - отдельный вход слушает только этот компьютер (127.0.0.1:8095), наружу его выводит бесплатный туннель
 //     Cloudflare: программу cloudflared Qoldau скачивает с GitHub по кнопке администратора и сверяет
 //     с отпечатком, который публикует GitHub; адрес сервера в сети офиса снаружи не виден;
-//   - через этот вход пускают только учителей: директор, администратор и остальные сотрудники входят
+//   - через этот вход пускают только учителей и директора: администратор и остальные сотрудники входят
 //     только из офиса. Учитель видит то же, что в офисе: своих учеников, задачи, сообщения, зарплату.
-//     Паспорта, деньги, CRM и остальное из интернета недоступны — кроме учителей никто не войдёт;
+//     Директор видит всё, кроме файлов документов (паспорта и прочее), договоров и выгрузок в Excel:
+//     они открываются только в офисе (netBlocked);
+//   - неверные пароли из интернета закрывают только вход из интернета: подбором снаружи нельзя закрыть
+//     директору или учителю вход в офисе (auth.go, acctKey с «|net»);
 //   - ссылка «быстрая» (без регистрации) меняется после перезапуска сервера; «постоянная» — если в Cloudflare
 //     заведён свой туннель: его ключ и адрес вставляются в «Настройках».
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -70,6 +74,7 @@ func teachNetGate(h http.Handler) http.Handler {
 			http.Error(w, "Misdirected Request", http.StatusMisdirectedRequest)
 			return
 		}
+		r = r.WithContext(context.WithValue(r.Context(), netReqKey{}, true))
 		p := r.URL.Path
 		switch {
 		case p == "/install" || strings.HasPrefix(p, "/qoldau.exe") || strings.HasPrefix(p, "/crm") || strings.HasPrefix(p, "/_blob") ||
@@ -80,9 +85,12 @@ func teachNetGate(h http.Handler) http.Handler {
 			if !teachNetLoginOK(w, r) {
 				return
 			}
+		case netBlocked(p):
+			fail(w, 403, "Из дома документы, договоры и выгрузки в Excel не открываются — только в офисе")
+			return
 		case strings.HasPrefix(p, "/api/") && p != "/api/state" && p != "/api/logout":
-			if u := sessionUser(r); u != nil && (u.Role != "teacher" || u.AsBy != 0) {
-				fail(w, 403, "Из интернета открыт только вход учителей")
+			if u := sessionUser(r); u != nil && (!netRole(u.Role) || u.AsBy != 0) {
+				fail(w, 403, "Из интернета открыт только вход учителей и директора")
 				return
 			}
 		}
@@ -90,7 +98,26 @@ func teachNetGate(h http.Handler) http.Handler {
 	})
 }
 
-// teachNetLoginOK: из интернета входят только учителя (остальные — из офиса).
+// netRole: кто входит из дома. Администратор и остальные сотрудники — только из офиса.
+func netRole(role string) bool { return role == "teacher" || role == "director" }
+
+// netBlocked: что из дома не открывается никому: файлы документов студентов (паспорта и прочее), все
+// документы студента одним архивом, договоры, выгрузки в Excel. Это остаётся в офисе.
+func netBlocked(p string) bool {
+	return strings.HasPrefix(p, "/api/docs/") || strings.HasSuffix(p, "/docs.zip") ||
+		(strings.HasPrefix(p, "/api/contracts/") && strings.HasSuffix(p, "/docx")) ||
+		p == "/api/finance/excel" || p == "/api/teaching/export"
+}
+
+// netReqKey: запрос пришёл через вход из дома (fromNet).
+type netReqKey struct{}
+
+func fromNet(r *http.Request) bool {
+	v, _ := r.Context().Value(netReqKey{}).(bool)
+	return v
+}
+
+// teachNetLoginOK: из интернета входят только учителя и директор (остальные — из офиса).
 func teachNetLoginOK(w http.ResponseWriter, r *http.Request) bool {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -99,9 +126,9 @@ func teachNetLoginOK(w http.ResponseWriter, r *http.Request) bool {
 	}
 	json.Unmarshal(body, &in)
 	var role string
-	db.QueryRow(`SELECT role FROM users WHERE login=? AND deleted=0`, strings.TrimSpace(in.Login)).Scan(&role)
-	if role != "teacher" {
-		fail(w, 403, "Из интернета входят только учителя. Остальные сотрудники — из офиса.")
+	db.QueryRow(`SELECT role FROM users WHERE login=? AND deleted=0`, strings.ToLower(strings.TrimSpace(in.Login))).Scan(&role)
+	if !netRole(role) {
+		fail(w, 403, "Из интернета входят только учителя и директор. Остальные сотрудники — из офиса.")
 		return false
 	}
 	return true

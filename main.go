@@ -185,7 +185,7 @@ func run(stop <-chan struct{}) {
 	go minuteLoop()
 	crmRemoveSamples()                // пример данных CRM в общей базе не нужен: удаляется один раз (crmsample.go)
 	go crmLeadsStart()                // заявки из соцсетей → сделки CRM (crmleads.go)
-	go teachNetApply()                // вход учителей из дома через интернет, если администратор его включил (teachnet.go)
+	go teachNetApply()                // вход из дома (учителя и директор) через интернет, если администратор его включил (teachnet.go)
 	go serveDiscovery(stop, cfg.Port) // приложения сотрудников находят сервер сами (discover.go)
 
 	srv := &http.Server{
@@ -391,7 +391,7 @@ func routes() http.Handler {
 	d("GET /api/users", hUsers)
 	d("GET /api/clients", hClients)               // компьютеры сотрудников на связи и их программа (clientinfo.go)
 	d("POST /api/clients/update", hClientsUpdate) // «Обновить у всех сейчас»
-	d("GET /api/teachnet", hTeachNet)             // вход учителей из дома (teachnet.go): только администратору
+	d("GET /api/teachnet", hTeachNet)             // вход из дома для учителей и директора (teachnet.go): только администратору
 	d("POST /api/teachnet", hTeachNet)
 	d("POST /api/users", noRepeat(hCreateUser))
 	d("GET /api/users/bm", hBmUsers)

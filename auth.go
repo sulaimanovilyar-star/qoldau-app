@@ -343,6 +343,10 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pcKey, acctKey := strconv.FormatInt(id, 10)+"|"+ip, strconv.FormatInt(id, 10)
+	if fromNet(r) {
+		// подбор из интернета закрывает только вход из интернета: директору и учителю в офисе он не мешает
+		acctKey += "|net"
+	}
 	if d := max(pcLogins.wait(pcKey), acctLogins.wait(acctKey)); d > 0 {
 		fail(w, 400, "Слишком много неверных паролей. Попробуй через "+strconv.Itoa(int(d.Minutes())+1)+" мин. или попроси администратора поставить новый пароль.")
 		return

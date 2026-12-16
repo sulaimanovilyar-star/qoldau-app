@@ -88,6 +88,65 @@ func TestTeachNetGate(t *testing.T) {
 	}
 }
 
+// TestNetDirector: из дома входит и директор — видит всё, кроме файлов документов, договоров и выгрузок
+// в Excel (они только в офисе). Администратор и сотрудники отделов из дома не входят. Подбор пароля
+// директора из интернета закрывает только вход из интернета: в офисе директор входит как обычно.
+func TestNetDirector(t *testing.T) {
+	setClock(t, "2026-12-16 11:00:00")
+	dir, emp := setupTeam(t)
+	dir.ok("POST", "/api/users", map[string]any{"login": "adm", "name": "Админ Дома", "role": "admin", "password": "Adm-test-2026x"})
+	sid := num(emp["docs"].ok("POST", "/api/students", map[string]any{"name": "Студент Дома"})["id"])
+	inet := httptest.NewServer(teachNetHandler())
+	defer inet.Close()
+	login := func(ip, login, pass string) (*client, int, string) {
+		t.Helper()
+		c := newClient(t, inet)
+		req, _ := http.NewRequest("POST", inet.URL+"/api/login", strings.NewReader(fmt.Sprintf(`{"login":%q,"password":%q}`, login, pass)))
+		req.Header.Set("X-Qoldau", "1")
+		req.Header.Set("Content-Type", "application/json")
+		if ip != "" {
+			req.Header.Set("Cf-Connecting-Ip", ip)
+		}
+		res, err := c.h.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return c, res.StatusCode, string(b)
+	}
+	for _, l := range [][2]string{{"adm", "Adm-test-2026x"}, {"udocs", "passdocs"}} {
+		if _, st, b := login("", l[0], l[1]); st != 403 || !strings.Contains(b, "учителя и директор") {
+			t.Errorf("%s вошёл из интернета: %d %s", l[0], st, b)
+		}
+	}
+	home, st, b := login("", "Director", "Dir-test-2026x") // логин любыми буквами, как в офисе
+	if st != 200 {
+		t.Fatalf("директор не вошёл из дома: %d %s", st, b)
+	}
+	for _, p := range []string{"/api/meta", "/api/students", fmt.Sprintf("/api/students/%d", sid), "/api/deals", "/api/teaching"} {
+		if st, _, _ := home.do("GET", p, nil); st != 200 {
+			t.Errorf("директор из дома не открыл %s: %d", p, st)
+		}
+	}
+	for _, p := range []string{"/api/docs/1", fmt.Sprintf("/api/students/%d/docs.zip", sid), "/api/contracts/1/docx", "/api/finance/excel", "/api/teaching/export"} {
+		if st, _, _ := home.do("GET", p, nil); st != 403 {
+			t.Errorf("из дома открылось %s: %d", p, st)
+		}
+	}
+	// подбор пароля директора из интернета с разных адресов: вход из интернета закрывается, в офисе — нет
+	for i := 0; i < 25; i++ {
+		login(fmt.Sprintf("203.0.113.%d", i+1), "director", "neverno-2026")
+	}
+	if _, st, b := login("198.51.100.7", "director", "Dir-test-2026x"); st == 200 || !strings.Contains(b, "Слишком много") {
+		t.Errorf("подбор из интернета не закрыл вход из интернета: %d %s", st, b)
+	}
+	office := newClient(t, dir.srv)
+	if st, m, _ := office.do("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"}); st != 200 {
+		t.Errorf("подбор из интернета закрыл директору вход в офисе: %d %v", st, m)
+	}
+}
+
 // TestTunnelHelper — не проверка, а «программа туннеля» для TestTeachNetTunnel.
 func TestTunnelHelper(t *testing.T) {
 	if os.Getenv("QOLDAU_TUNNEL_HELPER") != "1" {
