@@ -638,6 +638,19 @@ var schema = []string{
 		title TEXT NOT NULL DEFAULT '',
 		blocked INTEGER NOT NULL DEFAULT 0)`,
 	`CREATE INDEX IF NOT EXISTS web_log_user ON web_log(user_id, at)`,
+	// «Диск» (disk.go): личные «Мои загрузки» сотрудника — папки и файлы на сервере, зашифрованы.
+	// path — файл в data\files\disk (у папок пусто). kind: folder | file. parent_id=0 — корень владельца.
+	`CREATE TABLE IF NOT EXISTS disk_nodes(
+		id INTEGER PRIMARY KEY,
+		owner_id INTEGER NOT NULL,
+		parent_id INTEGER NOT NULL DEFAULT 0,
+		kind TEXT NOT NULL,
+		name TEXT NOT NULL,
+		path TEXT NOT NULL DEFAULT '',
+		size INTEGER NOT NULL DEFAULT 0,
+		mime TEXT NOT NULL DEFAULT '',
+		at TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS disk_nodes_owner ON disk_nodes(owner_id, parent_id)`,
 }
 
 // Индексы по колонкам, которые добавляются через addColumns (создаются после них).

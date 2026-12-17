@@ -270,7 +270,7 @@ function navItems0() {
   // «Контроль учителей» (директор включил галочку): раздел «Обучение» целиком, только смотреть
   const tw = !fullRole(r) && S.me.teach_watch ? [['teaching', 'Обучение']] : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
-  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
@@ -284,6 +284,7 @@ function navItems0() {
   n.push(...tw);
   n.push(['tasks', 'Задачи'], ['messages', 'Сообщения']); // tasks.js
   n.push(['doclib', 'Документы']);
+  n.push(['disk', 'Диск']);
   n.push(...web);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
   n.push(['mypay', 'Моя зарплата'], ['stats', 'Мои показатели'], ['advance', 'Аванс']);
@@ -311,7 +312,7 @@ function navMenu() {
   const pick = keys => keys.filter(k => items.some(([x]) => x === k)).map(k => [k, label[k] || items.find(([x]) => x === k)[1]]);
   return [
     ['Каждый день', pick(['feed', 'summary', 'tasks', 'messages'])],
-    ['Клиенты', pick(['all', 'sales', 'crm', 'teaching', 'doclib'])],
+    ['Клиенты', pick(['all', 'sales', 'crm', 'teaching', 'doclib', 'disk'])],
     ['Деньги', pick(['pay', 'expenses'])],
     ['Программы', items.filter(([k]) => WEBV[k])],
     ['Управление', pick(['users', 'settings'])],
@@ -354,6 +355,7 @@ const NAV_ICON = {
   all: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z', mine: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
   collected: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
   doclib: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5',
+  disk: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   time: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', mytime: 'M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   pay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', mypay: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   advance: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01', advances: 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01',
@@ -3866,7 +3868,145 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { profile: viewProfile, refunds: viewRefunds, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, sitelog: viewSiteLog, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
+// ---------- «Диск»: внутренний проводник (disk.go) ----------
+// Два корня: «Мои загрузки» (личные файлы сотрудника на сервере) и «Документы студентов» (их документы
+// из карточек). Файлы лежат только на сервере, зашифрованы; на компьютере сотрудника их нет.
+const DISK = () => S.disk || (S.disk = { root: 'down', folder: 0, stack: [], user: '' });
+function diskSizeH(n) { if (!n) return ''; if (n < 1024) return n + ' Б'; if (n < 1048576) return Math.round(n / 1024) + ' КБ'; return (n / 1048576).toFixed(1).replace('.0', '') + ' МБ'; }
+function diskTypeH(node) { if (node.kind === 'folder') return 'Папка'; const m = node.mime || ''; if (m.startsWith('image/')) return 'Фото'; if (m === 'application/pdf') return 'PDF'; if (m.startsWith('video/')) return 'Видео'; const e = (node.name.match(/\.([a-z0-9]+)$/i) || [, ''])[1]; return e ? 'Файл ' + e.toUpperCase() : 'Файл'; }
+const diskDd = n => { const t = new Date(); t.setDate(t.getDate() - n); return t.toISOString().slice(0, 10); };
+function diskDayName(s) { const d = String(s).slice(0, 10); if (d === today()) return 'Сегодня'; if (d === diskDd(1)) return 'Вчера'; if (d >= diskDd(6)) return 'Ранее на этой неделе'; return fd(d); }
+
+async function viewDisk() {
+  const D = DISK();
+  const dir = fullRole(S.me.role);
+  const side = `<div class="disk-side">
+    <button class="disk-root ${D.root === 'down' ? 'on' : ''}" data-root="down">${svgIcon('disk')} Мои загрузки</button>
+    <button class="disk-root ${D.root === 'stud' ? 'on' : ''}" data-root="stud">${svgIcon('collected')} Документы студентов</button>
+    ${dir ? `<div class="disk-who">Чьи загрузки:<br><select id="diskWho"><option value="">Мои</option>${(S.meta.users || []).filter(x => x.active && !fullRole(x.role)).map(x => `<option value="${x.id}" ${String(x.id) === D.user ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}</div>`;
+  $('#main').innerHTML = `<div class="bar"><div><h1>Диск</h1><p class="sub">Файлы хранятся в программе, на компьютере их нет</p></div></div>
+    <div class="disk">${side}<div class="disk-r" id="diskR"><p class="sub">Загрузка…</p></div></div>`;
+  $$('[data-root]').forEach(b => b.onclick = () => { D.root = b.dataset.root; D.folder = 0; D.stack = []; viewDisk(); });
+  if ($('#diskWho')) $('#diskWho').onchange = e => { D.user = e.target.value; D.folder = 0; D.stack = []; viewDisk(); };
+  try { if (D.root === 'down') await diskDown(); else await diskStud(); }
+  catch (e) { $('#diskR').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function svgIcon(k) { return NAV_ICON[k] ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;vertical-align:-4px"><path d="${NAV_ICON[k]}"/></svg>` : ''; }
+
+async function diskDown() {
+  const D = DISK();
+  const q = new URLSearchParams(); if (D.folder) q.set('folder', D.folder); if (D.user) q.set('user', D.user);
+  const d = await api('GET', '/api/disk' + (q.toString() ? '?' + q : ''));
+  const crumbs = [{ id: 0, name: 'Мои загрузки' }, ...(d.crumbs || [])];
+  let lastDay = '';
+  const rows = d.nodes.map(n => {
+    const day = diskDayName(n.at), head = day !== lastDay ? `<div class="disk-day">${day}</div>` : ''; lastDay = day;
+    const icon = n.kind === 'folder' ? '📁' : (n.mime || '').startsWith('image/') ? '🖼' : (n.mime === 'application/pdf') ? '📄' : (n.mime || '').startsWith('video/') ? '🎬' : '📎';
+    return `${head}<div class="disk-row" draggable="true" data-id="${n.id}" data-kind="${n.kind}">
+      <span class="disk-n">${icon} ${esc(n.name)}</span><span class="disk-c">${fd(n.at)} ${ft(n.at)}</span><span class="disk-c">${esc(diskTypeH(n))}</span><span class="disk-c">${diskSizeH(n.size)}</span>
+      <button class="disk-more" data-more="${n.id}" title="Действия">⋯</button></div>`;
+  }).join('') || '<p class="sub" style="padding:14px">Пусто. Создай папку или загрузи файл.</p>';
+  $('#diskR').innerHTML = `<div class="disk-bar">
+      <div class="disk-crumbs">${crumbs.map((c, i) => `${i ? ' / ' : ''}<a href="#" data-crumb="${c.id}">${esc(c.name)}</a>`).join('')}</div>
+      <div class="row"><button class="btn sm" id="diskNew">Создать папку</button><button class="btn sm p" id="diskUp">Загрузить файл</button></div></div>
+    <div class="disk-head"><span class="disk-n">Имя</span><span class="disk-c">Дата</span><span class="disk-c">Тип</span><span class="disk-c">Размер</span><span></span></div>
+    <div class="disk-list">${rows}</div><input type="file" id="diskFile" hidden>`;
+  $$('[data-crumb]').forEach(a => a.onclick = e => { e.preventDefault(); const id = +a.dataset.crumb; D.stack = D.stack.slice(0, D.stack.findIndex(x => x === id) + 1); D.folder = id; D.stack = id ? D.stack : []; viewDisk(); });
+  $$('.disk-row').forEach(rowEl => {
+    const id = +rowEl.dataset.id, kind = rowEl.dataset.kind;
+    rowEl.onclick = e => { if (e.target.closest('[data-more]')) return; if (kind === 'folder') { D.stack.push(D.folder); D.folder = id; viewDisk(); } else diskView(id); };
+    rowEl.ondragstart = e => e.dataTransfer.setData('text/id', String(id));
+    if (kind === 'folder') {
+      rowEl.ondragover = e => { e.preventDefault(); rowEl.classList.add('drop'); };
+      rowEl.ondragleave = () => rowEl.classList.remove('drop');
+      rowEl.ondrop = run(async e => { e.preventDefault(); rowEl.classList.remove('drop'); const from = +e.dataTransfer.getData('text/id'); if (from && from !== id) { await api('POST', `/api/disk/${from}/move`, { parent: id }); viewDisk(); } });
+    }
+  });
+  $$('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = +b.dataset.more, node = d.nodes.find(n => n.id === id); menu(b, [['Переименовать', () => diskRename(node)], ['Удалить', () => diskDelete(node)]], { at: { x: e.clientX, y: e.clientY } }); });
+  $('#diskNew').onclick = () => diskNewFolder();
+  $('#diskUp').onclick = () => $('#diskFile').click();
+  $('#diskFile').onchange = run(async e => { const f = e.target.files[0]; if (f) await diskUpload(f); });
+}
+
+function diskNewFolder() {
+  const D = DISK();
+  modal(`<h2>Новая папка</h2><form id="nf" style="display:grid;gap:10px"><label class="f">Название<input name="name" required maxlength="120" autofocus></label>
+    <div class="row"><button class="btn p">Создать</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    $('#nf', el).onsubmit = run(async ev => { ev.preventDefault(); const name = new FormData(ev.target).get('name'); await api('POST', '/api/disk/folder', { parent: D.folder, name }); close(); viewDisk(); });
+  });
+}
+function diskRename(node) {
+  modal(`<h2>Переименовать</h2><form id="rf" style="display:grid;gap:10px"><label class="f">Название<input name="name" required maxlength="120" value="${esc(node.name)}" autofocus></label>
+    <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    $('#rf', el).onsubmit = run(async ev => { ev.preventDefault(); const name = new FormData(ev.target).get('name'); await api('PATCH', '/api/disk/' + node.id, { name }); close(); viewDisk(); });
+  });
+}
+function diskDelete(node) {
+  const what = node.kind === 'folder' ? 'папку со всем, что внутри' : 'файл';
+  modal(`<h2>Удалить ${what}?</h2><p>«${esc(node.name)}»</p><p class="sub">Это нельзя отменить.</p>
+    <div class="row"><button class="btn bad" id="yes">Удалить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/disk/' + node.id); close(); viewDisk(); });
+  });
+}
+function diskUpload(file) {
+  return new Promise((res, rej) => {
+    const D = DISK(), fdata = new FormData();
+    fdata.append('folder', D.folder); fdata.append('file', file);
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/disk/upload'); x.setRequestHeader('X-Qoldau', '1');
+    uploading++; x.onloadend = () => { uploading--; };
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (e) { } if (x.status < 300) { toast('Файл загружен'); viewDisk(); res(d); } else { toast(d.error || 'Ошибка загрузки', true); rej(new Error(d.error || 'Ошибка')); } };
+    x.onerror = () => { toast('Нет связи с сервером', true); rej(new Error('Нет связи')); };
+    x.send(fdata);
+  });
+}
+
+async function diskStud() {
+  const list = await api('GET', '/api/students');
+  const arr = (list.students || list || []).filter(s => !s.archived);
+  $('#diskR').innerHTML = `<div class="disk-bar"><div class="disk-crumbs">Документы студентов</div><input type="search" id="diskSq" class="uq" placeholder="Найти студента"></div>
+    <div class="disk-head"><span class="disk-n">Студент</span><span class="disk-c">Этап</span><span></span><span></span><span></span></div>
+    <div class="disk-list" id="diskStudList"></div>`;
+  const draw = q => {
+    const show = arr.filter(s => !q || String(s.name).toLowerCase().includes(q.toLowerCase()));
+    $('#diskStudList').innerHTML = show.map(s => `<div class="disk-row" data-open="${s.id}"><span class="disk-n">📁 ${esc(s.name)}</span><span class="disk-c">${esc((S.meta.stages || [])[s.stage] || '')}</span><span></span><span></span><span></span></div>`).join('') || '<p class="sub" style="padding:14px">Никого не нашли.</p>';
+    $$('#diskStudList [data-open]').forEach(r => r.onclick = () => openStudent(+r.dataset.open));
+  };
+  draw('');
+  $('#diskSq').oninput = e => draw(e.target.value);
+}
+
+async function diskView(id) {
+  const url = '/api/disk/' + id + '/file', isDir = fullRole(S.me.role);
+  const r = await api('GET', '/api/disk?folder=' + DISK().folder + (DISK().user ? '&user=' + DISK().user : '')).catch(() => null);
+  const node = r && r.nodes.find(n => n.id === id); if (!node) return;
+  const kind = docKind(node.mime);
+  const v = document.createElement('div'); v.className = 'viewer';
+  v.innerHTML = `<div class="vh"><div><b>${esc(node.name)}</b></div>
+    <div class="row">${isDir ? `<a class="btn" href="${url}?dl=1">Скачать</a>` : '<span class="sub">Только просмотр. Скачивание и печать отключены.</span>'}<button class="btn" data-x>✕ Закрыть</button></div></div>
+    <div class="vb"><p class="sub" style="color:#ccc">Загрузка…</p></div>`;
+  document.body.appendChild(v);
+  const close = () => { v.remove(); document.removeEventListener('keydown', esc1, true); };
+  const esc1 = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', esc1, true);
+  v.querySelector('[data-x]').onclick = close;
+  if (!isDir) { v.addEventListener('contextmenu', e => e.preventDefault()); v.addEventListener('dragstart', e => e.preventDefault()); }
+  const body = v.querySelector('.vb');
+  try {
+    if (kind === 'image') body.innerHTML = `<img src="${url}" alt="">`;
+    else if (kind === 'video') body.innerHTML = `<video src="${url}" controls controlsList="nodownload noremoteplayback" disablePictureInPicture></video>`;
+    else if (kind === 'pdf') {
+      if (!pdfjsLib) { pdfjsLib = await import('/pdfjs/pdf.min.mjs'); pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs'; }
+      const rr = await fetch(url, { credentials: 'same-origin' });
+      if (!rr.ok) throw new Error((await rr.json().catch(() => ({}))).error || 'Файл не открылся');
+      const pdf = await pdfjsLib.getDocument({ data: await rr.arrayBuffer(), cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/', isEvalSupported: false }).promise;
+      body.innerHTML = '';
+      for (let i = 1; i <= pdf.numPages; i++) { const page = await pdf.getPage(i); const vp = page.getViewport({ scale: 1.4 }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.className = 'pdfpage'; body.appendChild(c); await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; }
+    } else body.innerHTML = '<p class="sub" style="color:#ccc;padding:20px">Этот файл открывается только у директора (кнопка «Скачать»).</p>';
+  } catch (e) { body.innerHTML = `<p class="err" style="padding:20px">${esc(e.message)}</p>`; }
+}
+
+const VIEWS = { profile: viewProfile, refunds: viewRefunds, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), disk: viewDisk, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, sitelog: viewSiteLog, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();

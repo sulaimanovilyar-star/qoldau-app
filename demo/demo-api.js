@@ -373,6 +373,19 @@
     else L = D.students.filter(s => s.owner_id === me.id && !s.archived);
     return L.slice().sort((a, b) => b.id - a.id).map(view).map(o => redact(me, o));
   });
+  // «Диск» (disk.go) — демо: личные «Мои загрузки» в памяти
+  if (!D.disk) { D.diskSeq = 9100; D.disk = [
+    { id: 9001, parent_id: 0, kind: 'folder', name: 'Паспорта', size: 0, mime: '', at: tstr(new Date()) },
+    { id: 9002, parent_id: 0, kind: 'file', name: 'Приглашение BLCU.pdf', size: 240000, mime: 'application/pdf', at: tstr(new Date()) },
+    { id: 9003, parent_id: 9001, kind: 'file', name: 'Паспорт студента.jpg', size: 180000, mime: 'image/jpeg', at: tstr(new Date(Date.now() - 864e5)) },
+  ]; }
+  route('GET', '/api/disk', q => { const f = +(q.folder || 0); return { folder: f, crumbs: [], nodes: D.disk.filter(n => n.parent_id === f) }; });
+  route('POST', '/api/disk/folder', (q, b) => { const id = ++D.diskSeq; D.disk.push({ id, parent_id: +(b.parent || 0), kind: 'folder', name: String(b.name || 'Новая папка').slice(0, 120), size: 0, mime: '', at: tstr(new Date()) }); return { ok: true, id }; });
+  route('PATCH', '/api/disk/{id}', (q, b, p) => { const n = D.disk.find(x => x.id === +p.id); if (!n) fail(404, 'Не найдено'); n.name = String(b.name || n.name).slice(0, 120); return { ok: true }; });
+  route('POST', '/api/disk/{id}/move', (q, b, p) => { const n = D.disk.find(x => x.id === +p.id); if (!n) fail(404, 'Не найдено'); n.parent_id = +(b.parent || 0); return { ok: true }; });
+  route('DELETE', '/api/disk/{id}', (q, b, p) => { const rm = new Set([+p.id]); let grew = true; while (grew) { grew = false; for (const n of D.disk) if (rm.has(n.parent_id) && !rm.has(n.id)) { rm.add(n.id); grew = true; } } D.disk = D.disk.filter(n => !rm.has(n.id)); return { ok: true }; });
+  route('POST', '/api/disk/upload', () => { const id = ++D.diskSeq; D.disk.push({ id, parent_id: 0, kind: 'file', name: 'Загруженный файл.pdf', size: 120000, mime: 'application/pdf', at: tstr(new Date()) }); return { ok: true, id }; });
+
   route('POST', '/api/students', (q, b) => {
     if (!isDir(me) && me.role !== 'docs') fail(403, 'Студентов добавляет сбор документов или директор');
     if (!String(b.name || '').trim()) fail(400, 'Укажи имя студента');

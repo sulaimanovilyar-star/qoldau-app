@@ -626,3 +626,24 @@ a.btn{text-decoration:none;color:inherit}
 .pc-prog .meter{width:90px;height:8px;margin:0;border-radius:4px}
 .pc-prog .meter i{transition:width .6s}
 .pc-prog b{font-variant-numeric:tabular-nums;min-width:38px}
+
+/* «Диск» — внутренний проводник (web/app.js viewDisk) */
+.disk{display:flex;gap:14px;align-items:flex-start}
+.disk-side{display:flex;flex-direction:column;gap:6px;min-width:190px}
+.disk-root{display:block;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--win);color:inherit;cursor:pointer;font:inherit}
+.disk-root.on{border-color:var(--acc);background:var(--accb);color:var(--acc);font-weight:600}
+.disk-who{margin-top:10px;font-size:13px;color:var(--sub)}
+.disk-who select{width:100%;margin-top:4px}
+.disk-r{flex:1;min-width:0}
+.disk-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.disk-crumbs{font-size:14px}
+.disk-crumbs a{color:var(--acc);text-decoration:none}
+.disk-head,.disk-row{display:grid;grid-template-columns:1fr 150px 110px 90px 32px;gap:8px;align-items:center;padding:7px 10px}
+.disk-head{color:var(--sub);font-size:12px;border-bottom:1px solid var(--line)}
+.disk-row{border-bottom:1px solid var(--line);cursor:pointer}
+.disk-row:hover{background:var(--win)}
+.disk-row.drop{background:var(--accb);outline:2px dashed var(--acc)}
+.disk-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.disk-c{color:var(--sub);font-size:13px}
+.disk-more{border:0;background:none;color:var(--sub);cursor:pointer;font-size:18px;line-height:1}
+.disk-day{margin:10px 0 2px;font-size:12px;color:var(--sub);font-weight:600}
