@@ -1,14 +1,15 @@
 package main
 
-// Вход из дома: учителя и директор. Открывают ссылку в браузере (компьютер или телефон) и входят в Qoldau
-// через интернет. Устроено так:
+// Вход из дома. Открывают ссылку в браузере (компьютер или телефон) и входят в Qoldau через интернет.
+// Устроено так:
 //   - отдельный вход слушает только этот компьютер (127.0.0.1:8095), наружу его выводит бесплатный туннель
 //     Cloudflare: программу cloudflared Qoldau скачивает с GitHub по кнопке администратора и сверяет
 //     с отпечатком, который публикует GitHub; адрес сервера в сети офиса снаружи не виден;
-//   - через этот вход пускают только учителей и директора: администратор и остальные сотрудники входят
-//     только из офиса. Учитель видит то же, что в офисе: своих учеников, задачи, сообщения, зарплату.
-//     Директор видит всё, кроме файлов документов (паспорта и прочее), договоров и выгрузок в Excel:
-//     они открываются только в офисе (netBlocked);
+//   - через этот вход пускают только тех, кому можно из дома (netAllowed): по умолчанию учителей
+//     и директора, а администратор в «Настройках» → «Вход из дома» → «Кому можно из дома» отмечает
+//     любые учётки. Сняли галочку — человека выкидывает при следующем действии. Каждый видит то же,
+//     что в офисе, кроме файлов документов (паспорта и прочее), договоров и выгрузок в Excel (netBlocked),
+//     CRM, ключа шифрования, паролей сотрудников и настроек входа из дома (netOfficeOnly): это только в офисе;
 //   - неверные пароли из интернета закрывают только вход из интернета: подбором снаружи нельзя закрыть
 //     директору или учителю вход в офисе (auth.go, acctKey с «|net»);
 //   - ссылка «быстрая» (без регистрации) меняется после перезапуска сервера; «постоянная» — если в Cloudflare
@@ -88,18 +89,57 @@ func teachNetGate(h http.Handler) http.Handler {
 		case netBlocked(p):
 			fail(w, 403, "Из дома документы, договоры и выгрузки в Excel не открываются — только в офисе")
 			return
-		case strings.HasPrefix(p, "/api/") && p != "/api/state" && p != "/api/logout":
-			if u := sessionUser(r); u != nil && (!netRole(u.Role) || u.AsBy != 0) {
-				fail(w, 403, "Из интернета открыт только вход учителей и директора")
-				return
+		case netOfficeOnly(p):
+			fail(w, 403, "Из дома это не открывается — только в офисе")
+			return
+		case strings.HasPrefix(p, "/api/") && p != "/api/logout":
+			if u := sessionUser(r); u != nil {
+				switch {
+				case u.AsBy != 0: // под учёткой сотрудника из дома не работают
+					if p != "/api/state" {
+						fail(w, 403, "Из дома нельзя работать под учёткой сотрудника")
+						return
+					}
+				case !netAllowed(u.Role, u.NetAccess):
+					// вход из дома этой учётке закрыли: программа покажет экран входа с причиной
+					if p != "/api/state" {
+						fail(w, 401, netClosedMsg)
+						return
+					}
+					r.Header.Del("Cookie") // для «состояния» — как будто не входил
+				}
 			}
 		}
 		h.ServeHTTP(w, r)
 	})
 }
 
-// netRole: кто входит из дома. Администратор и остальные сотрудники — только из офиса.
+// netRole: кому можно из дома по должности, пока администратор не решил иначе: учителям и директору.
 func netRole(role string) bool { return role == "teacher" || role == "director" }
+
+// netAllowed: можно ли учётке входить из дома. users.net_access: yes / no — так решил администратор
+// («Кому можно из дома»); пусто — как по должности (netRole): новые учителя получают вход сами.
+func netAllowed(role, access string) bool {
+	if role == "" || role == "pending" {
+		return false
+	}
+	switch access {
+	case "yes":
+		return true
+	case "no":
+		return false
+	}
+	return netRole(role)
+}
+
+const netClosedMsg = "Вход из дома для этой учётки закрыт. Войди в офисе или попроси администратора открыть вход из дома."
+
+// netOfficeOnly: что из дома не открывается даже тем, кому можно из дома: ключ шифрования, пароли
+// сотрудников и настройки входа из дома (кто узнает чужой пароль, не откроет из дома доступ другим).
+func netOfficeOnly(p string) bool {
+	return p == "/api/security/key" || p == "/api/security/key-saved" || strings.HasPrefix(p, "/api/teachnet") ||
+		(strings.HasPrefix(p, "/api/users/") && strings.HasSuffix(p, "/password-view"))
+}
 
 // netBlocked: что из дома не открывается никому: файлы документов студентов (паспорта и прочее), все
 // документы студента одним архивом, договоры, выгрузки в Excel. Это остаётся в офисе.
@@ -117,7 +157,9 @@ func fromNet(r *http.Request) bool {
 	return v
 }
 
-// teachNetLoginOK: из интернета входят только учителя и директор (остальные — из офиса).
+// teachNetLoginOK: из интернета входят только те, кому можно из дома (netAllowed), остальные — из офиса.
+// Проверяем до пароля: снаружи нельзя подбирать пароли учёток, которым вход из дома закрыт. Ответ для
+// несуществующего логина тот же, что для закрытой учётки.
 func teachNetLoginOK(w http.ResponseWriter, r *http.Request) bool {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -125,10 +167,10 @@ func teachNetLoginOK(w http.ResponseWriter, r *http.Request) bool {
 		Login string `json:"login"`
 	}
 	json.Unmarshal(body, &in)
-	var role string
-	db.QueryRow(`SELECT role FROM users WHERE login=? AND deleted=0`, strings.ToLower(strings.TrimSpace(in.Login))).Scan(&role)
-	if !netRole(role) {
-		fail(w, 403, "Из интернета входят только учителя и директор. Остальные сотрудники — из офиса.")
+	var role, access string
+	db.QueryRow(`SELECT role,net_access FROM users WHERE login=? AND deleted=0`, strings.ToLower(strings.TrimSpace(in.Login))).Scan(&role, &access)
+	if !netAllowed(role, access) {
+		fail(w, 403, netClosedMsg)
 		return false
 	}
 	return true
@@ -351,8 +393,113 @@ func hTeachNet(w http.ResponseWriter, r *http.Request, u *User) {
 		setSetting("teachnet_on", map[bool]string{true: "1", false: ""}[in.On])
 		teachNetApply()
 	}
+	allowed := 0
+	if list, err := netAccessList(); err == nil {
+		for _, a := range list {
+			if a.Allowed {
+				allowed++
+			}
+		}
+	}
 	teachNet.Lock()
 	defer teachNet.Unlock()
 	writeJSON(w, map[string]any{"on": setting("teachnet_on") == "1", "url": teachNet.url, "err": teachNet.err,
-		"host": setting("teachnet_host"), "token_set": setting("teachnet_token") != ""})
+		"host": setting("teachnet_host"), "token_set": setting("teachnet_token") != "", "allowed": allowed})
+}
+
+// ---------- кому можно из дома ----------
+
+type netAcc struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Allowed bool   `json:"allowed"` // можно входить из дома
+	ByRole  bool   `json:"by_role"` // так было бы по должности (учителя и директор)
+}
+
+// netAccessList: все рабочие учётки (без удалённых, выключенных и заявок) и можно ли им из дома.
+func netAccessList() ([]netAcc, error) {
+	rows, err := db.Query(`SELECT id,name,role,net_access FROM users WHERE deleted=0 AND active=1 AND role<>'pending' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []netAcc{}
+	for rows.Next() {
+		var a netAcc
+		var access string
+		if rows.Scan(&a.ID, &a.Name, &a.Role, &access) != nil {
+			continue
+		}
+		a.Allowed, a.ByRole = netAllowed(a.Role, access), netRole(a.Role)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// GET /api/teachnet/access — учётки и галочки «Кому можно из дома»; POST {allow: [id…]} — сохранить галочки.
+// Только администратору (а если его нет — директору) и только из офиса. Галочка, совпадающая с должностью,
+// хранится пустой: новые учителя и сняв особое решение — снова как по должности.
+func hTeachNetAccess(w http.ResponseWriter, r *http.Request, u *User) {
+	if !passEditor(u) {
+		fail(w, 403, "Это настраивает администратор")
+		return
+	}
+	if fromNet(r) {
+		fail(w, 403, "Кому можно из дома, меняется только в офисе")
+		return
+	}
+	list, err := netAccessList()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if r.Method == http.MethodPost {
+		var in struct {
+			Allow []int64 `json:"allow"`
+		}
+		if readJSON(r, &in) != nil {
+			fail(w, 400, "Неверные данные")
+			return
+		}
+		want := map[int64]bool{}
+		for _, id := range in.Allow {
+			want[id] = true
+		}
+		var opened, closed []string
+		for _, a := range list {
+			if want[a.ID] == a.Allowed {
+				continue
+			}
+			v := ""
+			if want[a.ID] != a.ByRole {
+				v = map[bool]string{true: "yes", false: "no"}[want[a.ID]]
+			}
+			if _, err := db.Exec(`UPDATE users SET net_access=? WHERE id=?`, v, a.ID); err != nil {
+				fail(w, 500, err.Error())
+				return
+			}
+			if want[a.ID] {
+				opened = append(opened, a.Name)
+			} else {
+				closed = append(closed, a.Name)
+			}
+		}
+		var d []string
+		if len(opened) > 0 {
+			d = append(d, "открыл: "+strings.Join(opened, ", "))
+		}
+		if len(closed) > 0 {
+			d = append(d, "закрыл: "+strings.Join(closed, ", "))
+		}
+		if len(d) == 0 {
+			d = append(d, "без изменений")
+		}
+		auditDetail(r, strings.Join(d, "; "))
+		if list, err = netAccessList(); err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+	}
+	writeJSON(w, map[string]any{"users": list})
 }

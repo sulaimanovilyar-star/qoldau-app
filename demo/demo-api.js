@@ -292,7 +292,7 @@
     'POST /api/time/{act}': 'Учёт времени', 'POST /api/students/{id}/move': 'Перенёс студента (директор)', 'DELETE /api/students/{id}': 'Удалил студента',
     'GET /api/users': 'Смотрел список сотрудников', 'POST /api/users': 'Создал учётку сотрудника', 'PATCH /api/users/{id}': 'Изменил учётку сотрудника', 'DELETE /api/users/{id}': 'Удалил заявку на учётку',
     'GET /api/payroll': 'Смотрел зарплаты и премии', 'POST /api/violations/{id}/excuse': 'Простил / вернул нарушение', 'POST /api/settings': 'Изменил настройки', 'POST /api/backup': 'Сделал резервную копию',
-    'POST /api/update/check': 'Проверил обновления', 'POST /api/update/apply': 'Запустил обновление программы', 'POST /api/update/settings': 'Изменил настройки обновления',
+    'POST /api/update/check': 'Проверил обновления', 'POST /api/update/apply': 'Запустил обновление программы', 'POST /api/update/settings': 'Изменил настройки обновления', 'POST /api/teachnet': 'Изменил вход из дома: включил, выключил или ссылку', 'POST /api/teachnet/access': 'Изменил, кому можно входить из дома',
     'GET /api/audit': 'Смотрел журнал действий', 'POST /api/import/commit': 'Импортировал студентов из Excel', 'POST /api/security/key': 'Смотрел ключ шифрования', 'POST /api/partners': 'Добавил вуз-партнёр', 'PATCH /api/partners/{id}': 'Изменил вуз-партнёр', 'DELETE /api/partners/{id}': 'Удалил вуз-партнёр',
   };
   const TIME_ACTS = { in: 'Отметил приход', out: 'Отметил уход', away: 'Отошёл', back: 'Вернулся' };
@@ -620,6 +620,19 @@
   route('POST', '/api/update/settings', () => fail(400, 'В демо настройки обновлений не меняются'), dir);
   route('POST', '/api/update/apply', () => fail(400, 'В демо обновления не ставятся'), dir);
   route('POST', '/api/backup', () => { lastBackup = nowS(); return { last: lastBackup }; }, dir);
+  // вход из дома (teachnet.go): в демо туннель не запускается, а «Кому можно из дома» работает как в программе
+  const netRole = r => r === 'teacher' || r === 'director';
+  const netAllowed = u => u.net_access === 'yes' || (u.net_access !== 'no' && netRole(u.role));
+  const netUsers = () => D.users.filter(u => u.active && !u.deleted && u.role !== 'pending').sort((a, b) => a.name.localeCompare(b.name));
+  const netList = () => netUsers().map(u => ({ id: u.id, name: u.name, role: u.role, allowed: netAllowed(u), by_role: netRole(u.role) }));
+  route('GET', '/api/teachnet', () => ({ on: false, url: '', err: '', host: '', token_set: false, allowed: netList().filter(x => x.allowed).length }), dir);
+  route('POST', '/api/teachnet', () => fail(400, 'В демо вход из дома не включается'), dir);
+  route('GET', '/api/teachnet/access', () => ({ users: netList() }), dir);
+  route('POST', '/api/teachnet/access', (q, b) => {
+    const want = new Set((b.allow || []).map(Number));
+    netUsers().forEach(u => { const w = want.has(u.id); if (w !== netAllowed(u)) u.net_access = w === netRole(u.role) ? '' : (w ? 'yes' : 'no'); });
+    return { users: netList() };
+  }, dir);
 
   function mimeOf(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }[e] || 'application/octet-stream'; }
   function backupInfo() { return { last: lastBackup, error: '', dir: settings.backup_dir || 'C:\\Qoldau\\backups', dir2: settings.backup_dir2, last2: settings.backup_dir2 ? lastBackup : '', error2: '', key_saved: keySaved, key_error: '' }; }

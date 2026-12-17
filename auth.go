@@ -32,6 +32,7 @@ type User struct {
 	MustChange bool   `json:"must_change,omitempty"` // вошёл по временному паролю: сначала поставить свой
 	SeeAll     bool   `json:"see_all,omitempty"`     // директор разрешил смотреть всех студентов (менять — только своих)
 	TeachWatch bool   `json:"teach_watch,omitempty"` // «Контроль учителей»: раздел «Обучение» целиком, только смотреть
+	NetAccess  string `json:"-"`                     // вход из дома: yes / no / пусто — как по должности (teachnet.go, netAllowed)
 }
 
 // IsDirector: полный доступ — директор или администратор. Учётки директора меняет только сам директор (applyUser).
@@ -76,8 +77,8 @@ func loadUser(id int64) (*User, error) {
 	u := &User{}
 	var pass string
 	var active, must, seeAll, teachWatch int
-	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch FROM users WHERE id=?`, id).
-		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch)
+	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch,net_access FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch, &u.NetAccess)
 	u.Active = active == 1
 	u.MustChange = must == 1 && fullRole(u.Role)                               // сотрудник свой пароль не меняет (passEditor)
 	u.SeeAll = (seeAll == 1 || u.Role == "lawyer") && !fullRole(u.Role)        // директору и так видно всё; юрист видит всех студентов (возвраты)

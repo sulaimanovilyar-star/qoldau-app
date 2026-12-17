@@ -58,6 +58,8 @@ var auditNames = map[string]string{
 	"POST /api/update/check":                    "Проверил обновления",
 	"POST /api/update/apply":                    "Запустил обновление программы",
 	"POST /api/update/settings":                 "Изменил настройки обновления",
+	"POST /api/teachnet":                        "Изменил вход из дома: включил, выключил или ссылку",
+	"POST /api/teachnet/access":                 "Изменил, кому можно входить из дома",
 	"GET /api/audit":                            "Смотрел журнал действий",
 	"POST /api/partners":                        "Добавил вуз-партнёр",
 	"PATCH /api/partners/{id}":                  "Изменил вуз-партнёр",

@@ -387,8 +387,9 @@ func hSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	res := map[string]any{"settings": out, "backup": lastBackupInfo(), "version": Version}
 	// адрес сервера, папка программы и строка установки — только администратору (а если его нет — директору):
-	// по ним ставят программу и подключают компьютеры, сотрудникам и всем остальным их видеть незачем
-	if passEditor(u) {
+	// по ним ставят программу и подключают компьютеры, сотрудникам и всем остальным их видеть незачем.
+	// Из дома (teachnet.go) их не видно никому: адрес сервера в сети офиса через интернет не показываем.
+	if passEditor(u) && !fromNet(r) {
 		res["addresses"], res["port"], res["base"] = lanIPs(), cfg.Port, baseDir
 	}
 	writeJSON(w, res)

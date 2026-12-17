@@ -2560,18 +2560,19 @@ async function pcList() {
   pcNext(L.some(going) ? 2000 : 15000); // пока идёт обновление — проценты каждые 2 секунды
 }
 
-// tnDraw: «Вход из дома» для учителей и директора (teachnet.go) — включить, ссылка, своя постоянная ссылка.
+// tnDraw: «Вход из дома» (teachnet.go) — включить, ссылка, кому можно из дома, своя постоянная ссылка.
 async function tnDraw() {
   if (!$('#tnBox')) return;
   const d = await api('GET', '/api/teachnet').catch(() => null);
   const el = $('#tnBox');
   if (!d || !el) return;
-  el.innerHTML = `<h3 style="margin:18px 0 6px">Вход из дома: учителя и директор</h3>
-    <p class="sub" style="margin:0 0 8px">Учителя и директор открывают ссылку в браузере (на компьютере или телефоне) и входят своим логином и паролем. Учитель видит только своё: учеников, задачи, сообщения, зарплату. Директор видит всё, кроме файлов документов (паспорта и прочее), договоров и выгрузок в Excel — они открываются только в офисе. Администратор и остальные сотрудники входят только из офиса. Адрес сервера в сети офиса по ссылке не виден.</p>
+  el.innerHTML = `<h3 style="margin:18px 0 6px">Вход из дома</h3>
+    <p class="sub" style="margin:0 0 8px">По ссылке из дома входят те, кому ты разрешил, — кнопка «Кому можно из дома». Сначала это учителя и директор. Каждый входит своим логином и паролем и видит то же, что в офисе, кроме файлов документов (паспорта и прочее), договоров, выгрузок в Excel, CRM, ключа шифрования и паролей сотрудников — они открываются только в офисе. Адрес сервера в сети офиса по ссылке не виден.</p>
     ${d.on ? (d.url ? `<p>Ссылка для входа из дома: <b>${esc(d.url)}</b> <button class="btn sm" id="tnCopy">Скопировать</button></p>
-        <p class="sub" style="margin:0 0 8px">${d.token_set ? 'Ссылка постоянная.' : 'Ссылка меняется после перезапуска сервера (обновление, перезагрузка компьютера) — тогда пришлите учителям и директору новую. Постоянная ссылка — ниже.'}</p>`
+        <p class="sub" style="margin:0 0 8px">${d.token_set ? 'Ссылка постоянная.' : 'Ссылка меняется после перезапуска сервера (обновление, перезагрузка компьютера) — тогда пришлите новую тем, кому можно из дома. Постоянная ссылка — ниже.'}</p>`
       : `<p class="sub">${esc(d.err || 'Запускаю…')}</p>`) : '<p class="sub">Сейчас выключено.</p>'}
-    <div class="row"><button class="btn ${d.on ? '' : 'p'}" id="tnOn">${d.on ? 'Выключить вход из дома' : 'Включить вход из дома'}</button></div>
+    <div class="row"><button class="btn ${d.on ? '' : 'p'}" id="tnOn">${d.on ? 'Выключить вход из дома' : 'Включить вход из дома'}</button>
+      <button class="btn" id="tnWho">Кому можно из дома${d.allowed != null ? ` (${d.allowed})` : ''}</button></div>
     ${d.on && !d.url && /скачиваю/.test(d.err || '') ? '<p class="sub">Первый раз Qoldau скачивает бесплатную программу туннеля Cloudflare с GitHub (около 60 МБ) и проверяет её отпечаток. Это пара минут.</p>' : ''}
     <details class="setmore" style="margin-top:10px"><summary>Постоянная ссылка (необязательно)</summary>
       <p class="sub">Нужен бесплатный аккаунт Cloudflare и свой адрес сайта в нём. В Cloudflare: Zero Trust → Networks → Tunnels → Create tunnel → скопируйте ключ (token); в Public Hostname укажите адрес, например teach.ваш-сайт.kz, и сервис <b>http://127.0.0.1:8095</b>. Вставьте ключ и адрес сюда.</p>
@@ -2579,6 +2580,7 @@ async function tnDraw() {
         <label class="f">Адрес<input type="text" name="host" value="${esc(d.host || '')}" placeholder="teach.ваш-сайт.kz"></label>
         <div class="row"><button class="btn p">Сохранить</button>${d.token_set ? '<button type="button" class="btn" id="tnClear">Убрать постоянную ссылку</button>' : ''}</div></form></details>`;
   $('#tnOn', el).onclick = run(async () => { await api('POST', '/api/teachnet', { on: !d.on }); toast(d.on ? 'Вход из дома выключен' : 'Включаю вход из дома'); tnDraw(); });
+  $('#tnWho', el).onclick = run(netAccessDlg);
   if ($('#tnCopy', el)) $('#tnCopy', el).onclick = () => { navigator.clipboard ? navigator.clipboard.writeText(d.url).then(() => toast('Ссылка скопирована')) : prompt('Скопируйте ссылку:', d.url); };
   $('#tnF', el).onsubmit = run(async e => {
     e.preventDefault();
@@ -2588,6 +2590,28 @@ async function tnDraw() {
   });
   if ($('#tnClear', el)) $('#tnClear', el).onclick = run(async () => { await api('POST', '/api/teachnet', { on: d.on, token: '', host: '' }); toast('Постоянная ссылка убрана'); tnDraw(); });
   if (d.on && !d.url) setTimeout(() => { if ($('#tnBox')) tnDraw(); }, 4000); // пока запускается — смотрим снова
+}
+
+// «Кому можно из дома»: все учётки по отделам с галочками (teachnet.go, hTeachNetAccess). Меняет только
+// администратор и только из офиса. Сняли галочку — человека выкидывает при следующем действии.
+const NET_ROLE_ORDER = ['director', 'admin', 'teacher', 'docs', 'apply', 'visa', 'travel', 'study', 'sales', 'rop', 'lawyer', 'marketing'];
+async function netAccessDlg() {
+  const d = await api('GET', '/api/teachnet/access');
+  const groups = {};
+  d.users.forEach(x => (groups[x.role] = groups[x.role] || []).push(x));
+  const roles = [...NET_ROLE_ORDER.filter(r => groups[r]), ...Object.keys(groups).filter(r => !NET_ROLE_ORDER.includes(r))];
+  modal(`<h2>Кому можно из дома</h2>
+    <p class="sub">Галочка — человек может входить по ссылке из дома. Снимешь галочку — его выкинет при следующем действии. Новые учителя получают галочку сами.</p>
+    <p class="sub">Из дома никому не открываются файлы документов, договоры, выгрузки в Excel, CRM, ключ шифрования и пароли сотрудников.</p>
+    <div class="netacc">${roles.map(r => `<div><h4>${esc(S.meta.roles[r] || r)}</h4>${groups[r].map(x => `<label class="chk"><input type="checkbox" data-na="${x.id}" ${x.allowed ? 'checked' : ''}><span>${esc(x.name)}</span></label>`).join('')}
+      ${r === 'admin' ? '<p class="sub">Кто узнает пароль администратора, войдёт из интернета с его правами.</p>' : ''}</div>`).join('') || '<p class="sub">Учёток пока нет.</p>'}</div>
+    <div class="row" style="margin-top:14px"><button class="btn p" id="naSave">Сохранить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+    $('#naSave', el).onclick = run(async () => {
+      const allow = $$('[data-na]', el).filter(c => c.checked).map(c => +c.dataset.na);
+      await api('POST', '/api/teachnet/access', { allow });
+      close(); toast('Сохранено'); tnDraw();
+    });
+  });
 }
 
 // ---------- профиль сотрудника: одно окно, где бы на сотрудника ни нажали ----------
@@ -2891,7 +2915,7 @@ async function viewSettings() {
   showSec(sec);
   $$('[data-sec-go]').forEach(b => b.onclick = () => showSec(b.dataset.secGo));
   pcList(); // все компьютеры сотрудников в «Обновлениях»: версия, «Обновить», проценты — только администратору
-  tnDraw(); // вход из дома: учителя и директор (teachnet.go)
+  tnDraw(); // вход из дома: ссылка и кому можно (teachnet.go)
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
   $('#updAuto').onchange = run(async e => { await api('POST', '/api/update/settings', { auto: e.target.checked }); toast(e.target.checked ? 'Будет обновляться само в 00:00' : 'Автообновление выключено'); });

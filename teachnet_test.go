@@ -17,9 +17,9 @@ import (
 	"time"
 )
 
-// TestTeachNetGate: через вход из интернета входят только учителя; регистрация, установка и чужие
-// имена сайта закрыты; сессия другого сотрудника здесь не работает; неверные пароли считаются
-// по настоящему адресу посетителя (его сообщает туннель), а не по адресу туннеля.
+// TestTeachNetGate: через вход из интернета по умолчанию входят учителя (и директор), сотрудник отдела —
+// нет; регистрация, установка и чужие имена сайта закрыты; сессия сотрудника, которому из дома нельзя,
+// здесь не работает; неверные пароли считаются по настоящему адресу посетителя (его сообщает туннель).
 func TestTeachNetGate(t *testing.T) {
 	setClock(t, "2026-12-16 11:00:00")
 	dir, emp := setupTeam(t)
@@ -46,7 +46,7 @@ func TestTeachNetGate(t *testing.T) {
 		return res.StatusCode, string(b)
 	}
 	teacher := newClient(t, inet)
-	if st, b := post(teacher.h, "/api/login", `{"login":"udocs","password":"passdocs"}`, nil); st != 403 || !strings.Contains(b, "только учителя") {
+	if st, b := post(teacher.h, "/api/login", `{"login":"udocs","password":"passdocs"}`, nil); st != 403 || !strings.Contains(b, "закрыт") {
 		t.Errorf("не учитель вошёл из интернета: %d %s", st, b)
 	}
 	if st, _ := post(teacher.h, "/api/login", `{"login":"uteach","password":"Teach-pass-2026"}`, nil); st != 200 {
@@ -71,9 +71,17 @@ func TestTeachNetGate(t *testing.T) {
 	if st, _ := post(http.DefaultClient, "/api/login", `{"login":"uteach","password":"x"}`, map[string]string{"Host": "evil.example.com"}); st != http.StatusMisdirectedRequest {
 		t.Errorf("вход ответил по чужому имени сайта: %d", st)
 	}
-	// сессия сотрудника отдела (тот же компьютер, куки общие) через вход из интернета не работает
-	if st, _, _ := (&client{t, inet, emp["docs"].h}).do("GET", "/api/students", nil); st != 403 {
-		t.Errorf("сессия сотрудника отдела сработала из интернета: %d", st)
+	// сессия сотрудника отдела (тот же компьютер, куки общие) через вход из интернета не работает:
+	// программа показывает экран входа с причиной, а «состояние» — как будто не входил
+	docsNet := &client{t, inet, emp["docs"].h}
+	if st, m, _ := docsNet.do("GET", "/api/students", nil); st != 401 || !strings.Contains(fmt.Sprint(m["error"]), "закрыт") {
+		t.Errorf("сессия сотрудника отдела сработала из интернета: %d %v", st, m)
+	}
+	if _, m, _ := docsNet.do("GET", "/api/state", nil); m["user"] != nil {
+		t.Errorf("из интернета «состояние» показало вход сотрудника отдела: %v", m["user"])
+	}
+	if st, _, _ := emp["docs"].do("GET", "/api/students", nil); st != 200 {
+		t.Errorf("в офисе сотрудник отдела должен работать как раньше: %d", st)
 	}
 	// неверные пароли: закрывается вход только с адреса, с которого подбирали
 	a, b := map[string]string{"Cf-Connecting-Ip": "203.0.113.5"}, map[string]string{"Cf-Connecting-Ip": "203.0.113.9"}
@@ -89,8 +97,9 @@ func TestTeachNetGate(t *testing.T) {
 }
 
 // TestNetDirector: из дома входит и директор — видит всё, кроме файлов документов, договоров и выгрузок
-// в Excel (они только в офисе). Администратор и сотрудники отделов из дома не входят. Подбор пароля
-// директора из интернета закрывает только вход из интернета: в офисе директор входит как обычно.
+// в Excel (они только в офисе). Администратор и сотрудники отделов, пока им не поставили галочку
+// «Кому можно из дома», не входят. Подбор пароля директора из интернета закрывает только вход
+// из интернета: в офисе директор входит как обычно.
 func TestNetDirector(t *testing.T) {
 	setClock(t, "2026-12-16 11:00:00")
 	dir, emp := setupTeam(t)
@@ -116,7 +125,7 @@ func TestNetDirector(t *testing.T) {
 		return c, res.StatusCode, string(b)
 	}
 	for _, l := range [][2]string{{"adm", "Adm-test-2026x"}, {"udocs", "passdocs"}} {
-		if _, st, b := login("", l[0], l[1]); st != 403 || !strings.Contains(b, "учителя и директор") {
+		if _, st, b := login("", l[0], l[1]); st != 403 || !strings.Contains(b, "закрыт") {
 			t.Errorf("%s вошёл из интернета: %d %s", l[0], st, b)
 		}
 	}
@@ -144,6 +153,152 @@ func TestNetDirector(t *testing.T) {
 	office := newClient(t, dir.srv)
 	if st, m, _ := office.do("POST", "/api/login", map[string]string{"login": "director", "password": "Dir-test-2026x"}); st != 200 {
 		t.Errorf("подбор из интернета закрыл директору вход в офисе: %d %v", st, m)
+	}
+}
+
+// TestNetAccess: «Кому можно из дома». Администратор в офисе отмечает учётки: вход из дома открывается
+// и закрывается, закрытого выкидывает при следующем действии, новые учителя получают вход сами, всё
+// пишется в журнал. Из дома нельзя менять список, открыть ключ шифрования и пароли сотрудников,
+// увидеть адрес сервера в сети офиса.
+func TestNetAccess(t *testing.T) {
+	setClock(t, "2026-12-16 11:00:00")
+	dir, emp := setupTeam(t)
+	dir.ok("POST", "/api/users", map[string]any{"login": "adm", "name": "Админ Проверка", "role": "admin", "password": "Adm-test-2026x"})
+	adm := newClient(t, dir.srv)
+	adm.ok("POST", "/api/login", map[string]string{"login": "adm", "password": "Adm-test-2026x"})
+	adm.ok("POST", "/api/users", map[string]any{"login": "uteach", "name": "Учитель Один", "role": "teacher", "password": "Teach-pass-2026"})
+	inet := httptest.NewServer(teachNetHandler())
+	defer inet.Close()
+	home := func(login, pass string) (*client, int, string) {
+		t.Helper()
+		c := newClient(t, inet)
+		req, _ := http.NewRequest("POST", inet.URL+"/api/login", strings.NewReader(fmt.Sprintf(`{"login":%q,"password":%q}`, login, pass)))
+		req.Header.Set("X-Qoldau", "1")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := c.h.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return c, res.StatusCode, string(b)
+	}
+	type acc struct {
+		id   int64
+		role string
+		ok   bool
+	}
+	list := func() map[string]acc {
+		t.Helper()
+		out := map[string]acc{}
+		for _, x := range adm.ok("GET", "/api/teachnet/access", nil)["users"].([]any) {
+			m := x.(map[string]any)
+			out[m["name"].(string)] = acc{int64(m["id"].(float64)), m["role"].(string), m["allowed"].(bool)}
+		}
+		return out
+	}
+	l := list()
+	dirName := ""
+	for n, a := range l {
+		if a.role == "director" {
+			dirName = n
+		}
+	}
+	if dirName == "" || !l[dirName].ok || !l["Учитель Один"].ok || l["Админ Проверка"].ok || l["Сотрудник docs"].ok {
+		t.Fatalf("по умолчанию из дома — учителя и директор: %v", l)
+	}
+	// менять список — только администратору: директору при администраторе и сотрудникам нельзя
+	if m := dir.no("GET", "/api/teachnet/access", nil); !strings.Contains(m, "администратор") {
+		t.Errorf("директор при администраторе открыл «Кому можно из дома»: %q", m)
+	}
+	emp["docs"].no("POST", "/api/teachnet/access", map[string]any{"allow": []int64{l["Сотрудник docs"].id}})
+
+	teacher, st, b := home("uteach", "Teach-pass-2026")
+	if st != 200 {
+		t.Fatalf("учитель не вошёл из дома: %d %s", st, b)
+	}
+	for _, x := range [][2]string{{"adm", "Adm-test-2026x"}, {"udocs", "passdocs"}} {
+		if _, st, b := home(x[0], x[1]); st != 403 || !strings.Contains(b, "закрыт") {
+			t.Errorf("%s без галочки вошёл из дома: %d %s", x[0], st, b)
+		}
+	}
+
+	// администратор открывает вход себе и сотруднику отдела, закрывает учителю
+	adm.ok("POST", "/api/teachnet/access", map[string]any{"allow": []int64{l[dirName].id, l["Админ Проверка"].id, l["Сотрудник docs"].id}})
+	l = list()
+	if l["Учитель Один"].ok || !l["Админ Проверка"].ok || !l["Сотрудник docs"].ok || !l[dirName].ok {
+		t.Fatalf("галочки не сохранились: %v", l)
+	}
+	var detail string
+	db.QueryRow(`SELECT detail FROM audit WHERE action='Изменил, кому можно входить из дома' ORDER BY id DESC LIMIT 1`).Scan(&detail)
+	if !strings.Contains(detail, "открыл: ") || !strings.Contains(detail, "Сотрудник docs") || !strings.Contains(detail, "закрыл: Учитель Один") {
+		t.Errorf("в журнале не видно, кому открыли и кому закрыли: %q", detail)
+	}
+	// учителя выкидывает при следующем действии, войти из дома он больше не может
+	if st, m, _ := teacher.do("GET", "/api/meta", nil); st != 401 || !strings.Contains(fmt.Sprint(m["error"]), "закрыт") {
+		t.Errorf("закрытого учителя не выкинуло: %d %v", st, m)
+	}
+	if _, m, _ := teacher.do("GET", "/api/state", nil); m["user"] != nil {
+		t.Errorf("закрытому учителю «состояние» показывает вход: %v", m["user"])
+	}
+	if _, st, _ := home("uteach", "Teach-pass-2026"); st != 403 {
+		t.Errorf("закрытый учитель вошёл из дома: %d", st)
+	}
+	if _, st, b := home("udocs", "passdocs"); st != 200 {
+		t.Errorf("сотрудник отдела с галочкой не вошёл из дома: %d %s", st, b)
+	}
+	admHome, st, b := home("adm", "Adm-test-2026x")
+	if st != 200 {
+		t.Fatalf("администратор с галочкой не вошёл из дома: %d %s", st, b)
+	}
+	if st, _, _ := admHome.do("GET", "/api/meta", nil); st != 200 {
+		t.Errorf("администратор из дома не открыл программу: %d", st)
+	}
+	// из дома: ни списка, ни ключа шифрования, ни паролей сотрудников, ни адреса сервера
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/api/teachnet/access", nil},
+		{"POST", "/api/teachnet/access", map[string]any{"allow": []int64{}}},
+		{"GET", "/api/teachnet", nil},
+		{"POST", "/api/teachnet", map[string]any{"on": false}},
+		{"POST", "/api/security/key", map[string]string{"password": "Adm-test-2026x"}},
+		{"POST", fmt.Sprintf("/api/users/%d/password-view", l["Сотрудник docs"].id), map[string]string{"password": "Adm-test-2026x"}},
+	} {
+		if st, _, _ := admHome.do(c.method, c.path, c.body); st != 403 {
+			t.Errorf("из дома открылось %s %s: %d", c.method, c.path, st)
+		}
+	}
+	if _, ok := admHome.ok("GET", "/api/settings", nil)["addresses"]; ok {
+		t.Error("из дома виден адрес сервера в сети офиса")
+	}
+	if _, ok := adm.ok("GET", "/api/settings", nil)["addresses"]; !ok {
+		t.Error("в офисе администратор должен видеть адрес сервера и строку установки")
+	}
+	if !list()["Админ Проверка"].ok {
+		t.Error("попытка из дома не должна менять список")
+	}
+
+	// новый учитель получает вход сам; снятая у отдела галочка возвращает «как по должности»
+	adm.ok("POST", "/api/users", map[string]any{"login": "uteach2", "name": "Учитель Два", "role": "teacher", "password": "Teach-pass-2027"})
+	l = list()
+	if !l["Учитель Два"].ok {
+		t.Error("новый учитель должен получать вход из дома сам")
+	}
+	if _, st, b := home("uteach2", "Teach-pass-2027"); st != 200 {
+		t.Errorf("новый учитель не вошёл из дома: %d %s", st, b)
+	}
+	adm.ok("POST", "/api/teachnet/access", map[string]any{"allow": []int64{l[dirName].id, l["Админ Проверка"].id, l["Учитель Два"].id}})
+	for login, want := range map[string]string{"udocs": "", "uteach": "no", "uteach2": "", "adm": "yes"} {
+		var got string
+		db.QueryRow(`SELECT net_access FROM users WHERE login=?`, login).Scan(&got)
+		if got != want {
+			t.Errorf("%s: net_access=%q, ждали %q", login, got, want)
+		}
+	}
+	if n := adm.ok("GET", "/api/teachnet", nil)["allowed"]; n != float64(3) {
+		t.Errorf("«Кому можно из дома (N)»: %v, ждали 3", n)
 	}
 }
 

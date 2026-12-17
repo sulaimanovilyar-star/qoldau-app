@@ -649,6 +649,7 @@ var addColumns = [][3]string{
 	{"users", "see_all", "INTEGER NOT NULL DEFAULT 0"},      // директор разрешил смотреть всех студентов (только смотреть)      // когда поставлено: адрес фото меняется вместе с ним
 	{"users", "teach_watch", "INTEGER NOT NULL DEFAULT 0"},  // «Контроль учителей»: видит раздел «Обучение» целиком, только смотреть (teaching.go)
 	{"users", "bm_uid", "TEXT NOT NULL DEFAULT ''"},         // id входа этого человека в Бугмашине: перенос обучения узнаёт учителя по нему (teachimport.go)
+	{"users", "net_access", "TEXT NOT NULL DEFAULT ''"},     // вход из дома: yes / no; пусто — как по должности (учителя и директор) (teachnet.go)
 	{"partners", "deadline", "TEXT NOT NULL DEFAULT ''"},    // вузы: дедлайн подачи (ГГГГ-ММ-ДД), его видят продажники
 	{"partners", "specialties", "TEXT NOT NULL DEFAULT ''"}, // специальности, по одной в строке
 	{"partners", "about", "TEXT NOT NULL DEFAULT ''"},       // о вузе: что рассказать клиенту
