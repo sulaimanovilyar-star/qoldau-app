@@ -4,7 +4,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = n => (Math.round(n || 0)).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₸';
+const money = n => (Math.round(n || 0)).toLocaleString('ru-RU').replace(/,/g, ' ') + '\u00a0₸'; // ₸ не отрывается от суммы на узком экране (планшет)
 const pad = n => String(n).padStart(2, '0');
 const LOGO = '/logo.png'; // логотип Qoldau Study (рисует tools/mklogo)
 const fullRole = r => r === 'director' || r === 'admin'; // полный доступ: директор или администратор

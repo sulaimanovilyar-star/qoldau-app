@@ -88,6 +88,8 @@ h3{font-size:15px;margin:0}
   .btn.me{padding:4px}
   .main{padding:14px 12px 50px}.gtabs{padding:8px 12px 0}
 }
+/* планшет, лёжа (до 1180px, меню слева видно): подписи кнопок вверху прячем, остаются значки — поиск не сжимается */
+@media (min-width:901px) and (max-width:1180px){.top .lbl{display:none}.top{gap:8px;padding:7px 12px}.gsearch{min-width:180px}.shell{grid-template-columns:204px minmax(0,1fr)}}
 @media (max-width:600px){
   .gsbtn{display:inline-flex;order:3}
   .gsearch,.emp .gsearch{display:none;order:6;flex-basis:100%}
