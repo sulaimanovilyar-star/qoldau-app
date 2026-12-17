@@ -34,7 +34,7 @@ import (
 
 // ---------- COM: объекты WebView2 и наши обработчики событий ----------
 
-type comObj struct{ vtbl *[64]uintptr }
+type comObj struct{ vtbl *[128]uintptr } // 128: у ICoreWebView2_4 методов больше 64 (webfiles_windows.go)
 
 func (o *comObj) call(i int, a ...uintptr) uintptr {
 	r, _, _ := syscall.SyscallN(o.vtbl[i], append([]uintptr{uintptr(unsafe.Pointer(o))}, a...)...)
@@ -245,6 +245,10 @@ func newWebHost(w webview2.WebView, parent uintptr) *webHost {
 
 var profileRe = regexp.MustCompile(`[^a-z0-9_-]`)
 
+// webProfilesDir: где вкладки хранят вход в WhatsApp и Google. Пусто — %LOCALAPPDATA%\Qoldau\Web;
+// тестовая сборка пробы (panetest_windows.go) кладёт их в свою папку.
+var webProfilesDir string
+
 func (h *webHost) do(c webCmd) {
 	switch c.Op {
 	case "profile": // кто вошёл в Qoldau и какие сайты ему можно
@@ -346,7 +350,11 @@ func (h *webHost) startEnv() {
 	if h.envWait {
 		return
 	}
-	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Qoldau", "Web", h.profile)
+	root := webProfilesDir
+	if root == "" {
+		root = filepath.Join(os.Getenv("LOCALAPPDATA"), "Qoldau", "Web")
+	}
+	dir := filepath.Join(root, h.profile)
 	os.MkdirAll(dir, 0o700)
 	gen := h.gen
 	done := newHandler(func(res uintptr, env *comObj) {
@@ -468,6 +476,7 @@ func (h *webHost) setup(p *webPane) {
 	on(wvAddHistoryChanged, changed)
 	on(wvAddDocumentTitleChanged, changed)
 	on(wvAddNavigationCompleted, func(uintptr, *comObj) { h.emit(p, map[string]any{"loading": false}) })
+	h.hookDiskFiles(p) // «Диск»: перехват «Скачать» и «Прикрепить файл» — пока только в пробе (webfiles_windows.go)
 }
 
 func (h *webHost) navigate(p *webPane, u string) {
