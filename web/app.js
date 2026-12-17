@@ -693,7 +693,15 @@ function menu(anchor, items, opt = {}) {
   m.className = 'menu' + (opt.cls ? ' ' + opt.cls : '');
   m.innerHTML = items.map(([t], i) => `<button data-i="${i}">${esc(t)}</button>`).join('');
   if (opt.at) { m.style.cssText = `position:fixed;left:${Math.min(opt.at.x, innerWidth - 240)}px;top:${opt.at.y}px;right:auto;margin:0`; document.body.appendChild(m); }
-  else anchor.parentElement.appendChild(m);
+  else if (getComputedStyle(anchor.parentElement).position === 'static') {
+    // у родителя кнопки нет своей позиции — меню улетало в угол страницы («⋯» в Ленте, Iliyar 2026-12-18): ставим прямо у кнопки
+    const r = anchor.getBoundingClientRect();
+    m.style.cssText = `position:fixed;top:${r.bottom + 6}px;right:${Math.max(8, document.documentElement.clientWidth - r.right)}px;left:auto;margin:0;z-index:80`;
+    document.body.appendChild(m);
+    if (m.getBoundingClientRect().bottom > innerHeight - 8) m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px'; // внизу места нет — над кнопкой
+    const gone = () => { m.remove(); removeEventListener('scroll', gone, true); };
+    addEventListener('scroll', gone, true); // прокрутили страницу — меню у кнопки больше не стоит, закрываем
+  } else anchor.parentElement.appendChild(m);
   m.onclick = e => { const b = e.target.closest('button'); if (!b) return; m.remove(); items[+b.dataset.i][1](); };
   setTimeout(() => document.addEventListener('click', function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', h); } }), 0);
 }
