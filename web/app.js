@@ -579,8 +579,23 @@ function navBadge(k) {
 function drawNav() {
   const nav = $('#nav'); if (!nav) return;
   const cur = navGroupOf(S.view);
-  nav.innerHTML = navMenu().map(([h, list]) => (h ? `<div class="nhead">${esc(h)}</div>` : '')
-    + list.map(([k, t]) => `<button data-nav="${k}" class="${cur === k ? 'on' : ''}"><span class="nl">${navIcon(k)}<span>${t}</span></span>${navBadge(k)}</button>`).join('')).join('');
+  // группы меню — ветки (Iliyar, 2026-12-18): нажал на «Каждый день», «Клиенты»… — пункты раскрылись, ещё раз — свернулись.
+  // Выбор запоминается на этом компьютере; пока группу не трогали, раскрыта та, где открытый раздел. Свёрнута — её числа на названии
+  let open = {}; try { open = JSON.parse(localStorage.getItem('qoldau-nav-open') || '{}'); } catch (e) { }
+  const item = ([k, t]) => `<button data-nav="${k}" class="${cur === k ? 'on' : ''}"><span class="nl">${navIcon(k)}<span>${t}</span></span>${navBadge(k)}</button>`;
+  nav.innerHTML = navMenu().map(([h, list]) => {
+    if (!h) return list.map(item).join('');
+    const here = list.some(([k]) => k === cur), shown = h in open ? open[h] : here, n = list.reduce((a, [k]) => a + navCount(k), 0);
+    return `<button class="nhead ngh${shown ? ' open' : ''}" data-ng="${esc(h)}" aria-expanded="${shown}"><span>${esc(h)}</span><span class="row" style="gap:6px">${!shown && n ? `<span class="cnt">${n}</span>` : ''}<span class="ngh-chev" aria-hidden="true">›</span></span></button>
+      <div class="ngrp"${shown ? '' : ' hidden'}>${list.map(item).join('')}</div>`;
+  }).join('');
+  $$('[data-ng]', nav).forEach(b => b.onclick = () => {
+    const g = b.nextElementSibling, show = g.hidden;
+    open[b.dataset.ng] = show;
+    try { localStorage.setItem('qoldau-nav-open', JSON.stringify(open)); } catch (e) { }
+    g.hidden = !show; b.classList.toggle('open', show); b.setAttribute('aria-expanded', String(show));
+    const c = b.querySelector('.cnt'); if (c && show) c.remove();
+  });
   $$('[data-nav]', nav).forEach(b => b.onclick = () => {
     if (b.dataset.nav === 'contracts') { // «Договоры» из меню — сразу составление нового; реестр и история — вкладками внутри
       const F = ctrState(); F.tab = 'new';

@@ -45,6 +45,14 @@ h3{font-size:15px;margin:0}
 /* меню директора по группам: заголовок группы и вкладки над разделом (app.js NAV_TABS) */
 .snav .nhead{padding:16px 12px 4px;font-size:12px;font-weight:600;color:var(--mut)}
 .snav .nhead:first-child{padding-top:4px}
+/* группы меню — ветки: название нажимается, пункты раскрываются и сворачиваются */
+.snav button.ngh{min-height:34px;padding:12px 12px 4px;font-size:12px;font-weight:600;color:var(--mut);border-radius:7px}
+.snav button.ngh:hover{color:var(--ink)}
+.snav .ngh-chev{font-size:16px;line-height:1;transition:transform .15s}
+.snav .ngh.open .ngh-chev{transform:rotate(90deg)}
+.snav .ngrp{display:flex;flex-direction:column;gap:2px}
+.snav .ngrp[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.snav .ngh-chev{transition:none}}
 .gtabs{width:100%;max-width:1600px;margin:0 auto;padding:10px 20px 0}
 .gtabs .tabs{padding:0}.gtabs .tabs .cnt{margin-left:4px}
 .gtabs:not([hidden]) + .main{padding-top:14px}
