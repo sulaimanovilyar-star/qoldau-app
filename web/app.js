@@ -41,10 +41,12 @@ async function api(method, url, body) {
   return data;
 }
 
-function upload(sid, slot, file, onProgress) {
+// app — заявка в вуз, к которой приглашение или JW202 (apps.go); идёт до файла
+function upload(sid, slot, file, onProgress, app) {
   return new Promise((res, rej) => {
     const fdata = new FormData();
     fdata.append('slot', slot);
+    if (app) fdata.append('app', app);
     fdata.append('file', file);
     const x = new XMLHttpRequest();
     x.open('POST', `/api/students/${sid}/docs`);
@@ -1367,11 +1369,13 @@ async function openStudent(id) {
 function closeStudent() { $$('.ov').forEach(x => x.remove()); S.open = null; S.card = null; render(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.ov') && !$('.modal')) closeStudent(); });
 
+// документ студента: приглашение и JW202 — только выбранной заявки в вуз, у других заявок они в «Заявках в вузы»
+const stDoc = (d, x) => !x.app || x.app === d.chosen_app;
 function docBlock(d, keys, canUp, opts = {}) {
   const st = d.student;
   return keys.map(k => {
     const sl = slot(k); if (!sl) return '';
-    const vs = d.docs.filter(x => x.slot === k);
+    const vs = d.docs.filter(x => x.slot === k && stDoc(d, x));
     const last = vs[0];
     const needed = sl.required && (!sl.cond || st[sl.cond]);
     const ext = last ? (last.name.split('.').pop() || '').slice(0, 4).toUpperCase() : '';
@@ -1486,17 +1490,18 @@ function drawCard() {
       const cols = S.meta.cols[1];
       const ck = S.meta.checks.filter(c => c.stage === 1 && c.key !== 'achk');
       let body = '';
+      // заявки в вузы (apps.go): у каждого вуза свой статус, приглашение и JW202; выбранный вуз идёт на визу
       if (s.sub === 0) body = `<p>Посмотри документы во вкладке «Документы» и возьми студента в работу.</p><button class="btn p" data-sub="1">Взять в работу</button>`;
-      else if (s.sub === 1) body = `<p>Подготовь и отправь заявки в основной вуз <b>${esc(s.university || '—')}</b> и запасной (если есть).</p>
+      else if (s.sub === 1) body = `<p>Добавь вузы в «Заявки в вузы» ниже, подготовь и отправь заявки.${s.university ? ` Пожелание студента: <b>${esc(s.university)}</b>.` : ''}</p>
         ${ck.map(c => `<label class="chk"><input type="checkbox" data-ck="${c.key}" ${s.checks[c.key] ? 'checked' : ''}> ${esc(c.title)}</label>`).join('')}
         <div class="row" style="margin-top:10px"><button class="btn p" data-sub="2" ${ck.every(c => s.checks[c.key]) ? '' : 'disabled'}>Подала документы в вузы</button></div>
         ${ck.every(c => s.checks[c.key]) ? '' : '<p class="sub">Отметь все пункты, и кнопка станет активной.</p>'}`;
-      else if (s.sub === 2) body = `<p>Заявки отправлены. Когда вуз пришлёт приглашение, нажми кнопку ниже.</p>${invForm(s, true)}<div class="row" style="margin-top:10px"><button class="btn p" data-sub="3">Пришло приглашение</button></div>`;
-      else body = `<p>Внеси данные с приглашения, прикрепи приглашение и JW202, проверь и отправь дальше.</p>${invForm(s, true)}
-        ${docBlock(d, ['adm', 'jw'], true, { markNeed: true })}
+      else if (s.sub === 2) body = `<p>Заявки отправлены. Отмечай ответы вузов в «Заявках в вузы». Когда придёт приглашение, нажми кнопку ниже.</p><div class="row" style="margin-top:10px"><button class="btn p" data-sub="3">Пришло приглашение</button></div>`;
+      else body = `<p>Выбери вуз, куда едет студент, прикрепи к нему приглашение и JW202, проверь и отправь дальше.</p>
         <label class="chk"><input type="checkbox" data-ck="achk" ${s.checks.achk ? 'checked' : ''}> ${esc(S.meta.checks.find(c => c.key === 'achk').title)}</label>`;
       work = `<h2>Подача в вузы</h2><div class="steps">${cols.map((c, i) => `<span class="${i === s.sub ? 'on' : i < s.sub ? 'done' : ''}">${esc(c.title)}</span>`).join('')}</div>${body}
-        ${s.sub > 0 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-sub="${s.sub - 1}">← Назад в «${esc(cols[s.sub - 1].title)}»</button></div>` : ''}`;
+        ${s.sub > 0 ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-sub="${s.sub - 1}">← Назад в «${esc(cols[s.sub - 1].title)}»</button></div>` : ''}
+        ${appsBlock(d)}${noteBlock(d)}`;
     } else if (stage === 2) {
       const cols = S.meta.cols[2];
       const hints = ['Проверь приглашение и JW202 во вкладке «Документы» и возьми студента в работу.', 'Собери то, чего не хватает для визы: анкета, фото, запись.', 'Анкета подана онлайн. Когда назначат дату, переходи к офлайн-подаче.', 'Документы сданы в визовый центр. Ждём визу.', 'Загрузи скан визы, проверь данные и отправь дальше.'];
@@ -1543,7 +1548,7 @@ function drawCard() {
       <div class="row" style="margin-top:8px"><button class="btn" id="mvBtn">Применить</button><button class="btn" id="dSave">Сохранить сумму и заметку</button><button class="btn bad sm" id="delBtn" style="margin-left:auto">Удалить студента</button></div>
       <p class="sub" style="margin:6px 0 0">Сейчас: ${esc(S.meta.stages[stage])} · ${esc(d.owner_name)} · на этапе ${since(s.days)}${s.deadline ? ' · срок ' + fd(s.deadline) : ''}</p></div>` : '';
 
-  const allKeys = S.meta.slots.map(x => x.key).filter(k => d.docs.some(x => x.slot === k) || (slot(k).stage === 0 && (!slot(k).cond || s[slot(k).cond])));
+  const allKeys = S.meta.slots.map(x => x.key).filter(k => d.docs.some(x => x.slot === k && stDoc(d, x)) || (slot(k).stage === 0 && (!slot(k).cond || s[slot(k).cond])));
   const hasInv = !!(s.inv_no || s.inv_univ || s.inv_arr);
 
   // вкладки: содержимое всех вкладок в окне сразу, видна одна (формы не теряют введённое при переключении)
@@ -1551,7 +1556,9 @@ function drawCard() {
   if (refundBox || dirCtl || work || actions) tabs.push(['work', isDir ? 'Этап' : S.meta.stages[stage], `${refundBox}${dirCtl}${work}${actions}`]);
   tabs.push(['info', 'Студент и родители', canInfo ? `<form id="infoF" class="panel">${studentFields(s, false)}<div class="row" style="margin-top:10px"><button class="btn">Сохранить данные</button></div></form>`
     : `<div class="panel grid2">${[['phone', 'Телефон студента', s.phone], ['mother_phone', 'Мама', s.mother_name + (s.mother_phone ? ', ' + s.mother_phone : '')], ['father_phone', 'Отец', s.father_name + (s.father_phone ? ', ' + s.father_phone : '')], ['university', 'Вуз (пожелание)', s.university], ['wish', 'Пожелание', s.wish], ['manager', 'Продажник', s.manager]].filter(([k]) => (d.fields || []).includes(k)).map(([, a, b]) => `<div><span class="sub">${a}</span><br>${esc(b || '—')}</div>`).join('') || '<p class="sub">Данные студента тебе не видны</p>'}</div>`]);
-  if (hasInv && !(asOwner && stage === 1)) tabs.push(['inv', 'Приглашение', invView(s)]);
+  const appsInWork = asOwner && !s.archived && stage === 1; // заявки уже в работе этапа подачи
+  if (d.apps && !appsInWork) tabs.push(['apps', `Заявки в вузы${d.apps.length ? ` <span class="tn">${d.apps.length}</span>` : ''}`, `${appsBlock(d)}${noteBlock(d)}`]);
+  if (hasInv && !appsInWork) tabs.push(['inv', 'Приглашение', invView(s) + (d.apps ? '<p class="sub">Это данные выбранного вуза. Меняются они в «Заявках в вузы».</p>' : '')]);
   tabs.push(['docs', 'Документы', `<div class="panel">${docBlock(d, allKeys, false) || '<p class="sub">Документов пока нет</p>'}</div>`]);
   tabs.push(['notes', `Комментарии${d.comments.length ? ` <span class="tn">${d.comments.length}</span>` : ''}`, `${d.view_only ? '' : `<form id="cmF" style="margin:6px 0 12px"><textarea name="t" placeholder="Что сделано по студенту, что дальше: увидят коллеги"></textarea><button class="btn" style="margin-top:6px">Отправить</button></form>`}
     ${d.comments.map(c => `<div class="cm"><span class="sub">${esc(c.who)} · ${fdt(c.at)}</span><p>${esc(c.text)}</p></div>`).join('') || '<p class="sub">Пока нет комментариев</p>'}`]);
@@ -1606,11 +1613,76 @@ function dragWindow(win, bar) {
   };
 }
 
-function invForm(s, editable) {
-  const f = (n, t, type = 'text', ph = '') => `<label class="f">${t}<input type="${type}" data-inv="${n}" value="${esc(s[n] || '')}" ${editable ? '' : 'disabled'} placeholder="${ph}"></label>`;
-  return `<div class="panel"><b>Данные приглашения</b><div class="grid2" style="margin-top:8px">${f('inv_univ', 'Вуз')}${f('inv_no', 'Номер приглашения / JW202', 'text', 'JW202 № ')}
-    ${f('inv_reg', 'Дедлайн регистрации (срок для тебя)', 'date')}${f('inv_pay', 'Оплата до', 'date')}${f('inv_arr', 'Заезд', 'date')}</div>
-    ${editable ? '<button class="btn sm" id="invSave" style="margin-top:8px">Сохранить данные приглашения</button>' : ''}</div>`;
+// ---------- заявки в вузы (apps.go) ----------
+// Студента подают сразу в несколько вузов. У каждой заявки свои статус, сроки, приглашение и JW202.
+// Выбранный вуз — куда студент едет: его данные в карточке студента, его приглашение и JW202 идут на визу.
+const APP_ST = [['prep', 'Готовим'], ['sent', 'Подано'], ['wait', 'Ждём ответ'], ['refused', 'Отказ'], ['invited', 'Приглашение пришло']];
+const APP_TAG = { sent: 'warn', wait: 'warn', refused: 'bad', invited: 'ok' };
+const appStName = k => (APP_ST.find(x => x[0] === k) || [k, k])[1];
+function appsBlock(d) {
+  const apps = d.apps || [], edit = d.apps_edit && !d.view_only, choose = d.apps_choose && !d.view_only, t = today();
+  const docLine = (a, k) => {
+    const vs = d.docs.filter(x => x.slot === k && x.app === a.id), last = vs[0];
+    return `<div class="row" style="margin-top:6px;gap:8px;align-items:center"><span class="tag ${last ? 'ok' : ''}">${k === 'adm' ? 'Приглашение' : 'JW202'}</span>
+      ${last ? `<a href="#" data-view="${last.id}">${esc(last.name)}</a><span class="sub">версия ${last.version}</span>` : '<span class="sub">не загружено</span>'}
+      ${vs.length > 1 ? `<span class="sub">старые: ${vs.slice(1).map(v => `<a href="#" data-view="${v.id}">v${v.version}</a>`).join(' ')}</span>` : ''}
+      ${edit ? `<label class="btn sm upl">${last ? 'Новая версия' : 'Загрузить'}<input type="file" data-appup="${k}" data-app="${a.id}" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif"></label>` : ''}
+      <span class="sub" data-aprog="${a.id}-${k}"></span></div>`;
+  };
+  const card = a => {
+    const late = a.deadline && a.deadline < t && (a.status === 'prep' || a.status === 'sent');
+    const what = [a.program && esc(a.program), a.sent_at && 'подано ' + fd(a.sent_at)].filter(Boolean).join(' · ');
+    const inv = [a.inv_no && 'приглашение ' + esc(a.inv_no), a.inv_reg && 'регистрация до ' + fd(a.inv_reg), a.inv_pay && 'оплата до ' + fd(a.inv_pay), a.inv_arr && 'заезд ' + fd(a.inv_arr)].filter(Boolean).join(' · ');
+    return `<div class="panel" style="margin-top:8px${a.chosen ? ';border-color:var(--ok)' : ''}">
+      <div class="row" style="gap:8px;align-items:center"><b>${esc(a.univ)}</b>${a.chosen ? '<span class="tag ok">выбран</span>' : ''}<span class="tag ${APP_TAG[a.status] || ''}">${esc(appStName(a.status))}</span>
+        <span class="row" style="margin-left:auto;gap:6px">${choose && !a.chosen && a.status === 'invited' ? `<button class="btn sm p" data-achoose="${a.id}">Выбрать этот вуз</button>` : ''}${edit ? `<button class="btn sm" data-aedit="${a.id}">Изменить</button><button class="btn sm bad" data-adel="${a.id}">Удалить</button>` : ''}</span></div>
+      <div class="sub" style="margin-top:4px">${what || 'программа и дата подачи не указаны'}${a.deadline ? ` · <span class="${late ? 'tag bad' : ''}">срок ${fd(a.deadline)}</span>` : ''}</div>
+      ${inv ? `<div style="margin-top:4px">${inv}</div>` : ''}
+      ${docLine(a, 'adm')}${docLine(a, 'jw')}
+      <div class="sub" style="margin-top:6px">изменил: ${esc(a.updated_by || a.created_by || '—')}, ${fdt(a.updated_at || a.created_at)}</div></div>`;
+  };
+  const invited = apps.filter(a => a.status === 'invited');
+  return `<div style="margin-top:14px"><div class="row" style="align-items:center"><h3 style="margin:0">Заявки в вузы</h3>${edit ? '<button class="btn sm" id="appNew" style="margin-left:auto">+ Заявка</button>' : ''}</div>
+    ${apps.length ? apps.map(card).join('') : '<p class="sub">Заявок пока нет. Добавь вузы, куда подаём студента.</p>'}
+    ${invited.length > 1 && !apps.some(a => a.chosen) ? '<p class="sub">Приглашений несколько: выбери вуз, куда едет студент. Его данные и документы пойдут на визу.</p>' : ''}</div>`;
+}
+// закрытая заметка подачи: логины и пароли порталов вузов, почты. Показывается только по кнопке.
+function noteBlock(d) {
+  if (!d.note_ok) return '';
+  return `<div class="panel" style="margin-top:12px"><b>Закрытая заметка подачи</b>
+    <p class="sub" style="margin:2px 0 8px">Логины и пароли порталов вузов, почты и другие данные от студента. Видят только подача в вузы, директор и администратор. Каждое открытие записывается в журнал.</p>
+    <div id="noteBody">${d.note_set ? '<button class="btn sm" id="noteShow">Показать</button>' : '<span class="sub">Заметки пока нет.</span> <button class="btn sm" id="noteNew">Написать</button>'}</div></div>`;
+}
+async function appDialog(d, a) {
+  const s = d.student, isNew = !a;
+  a = a || { status: 'prep' };
+  if (!S.partners) S.partners = await api('GET', '/api/partners').catch(() => null);
+  const P = S.partners || [];
+  const partnerOf = name => P.find(p => p.name.trim().toLowerCase() === String(name || '').trim().toLowerCase());
+  const progsOf = name => { const p = partnerOf(name); return p ? String(p.programs || '').split(/\n|,|;/).map(x => x.trim()).filter(Boolean) : []; };
+  const f = (n, t, type = 'text', ph = '') => `<label class="f">${t}<input type="${type}" name="${n}" value="${esc(a[n] || '')}" placeholder="${ph}"${n === 'univ' ? ' list="apUnivs" required' : n === 'program' ? ' list="apProgs"' : ''}></label>`;
+  modal(`<h2>${isNew ? 'Новая заявка в вуз' : 'Заявка в вуз: ' + esc(a.univ)}</h2><form id="apF">
+    <div class="grid2">${f('univ', 'Вуз *', 'text', 'Выбери из списка или впиши')}${f('program', 'Программа', 'text', 'Языковой, бакалавриат…')}
+    ${f('sent_at', 'Дата подачи', 'date')}${f('deadline', 'Срок подачи', 'date')}
+    <label class="f">Статус<select name="status">${APP_ST.map(([k, t]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${f('inv_no', 'Номер приглашения / JW202', 'text', 'JW202 № ')}${f('inv_reg', 'Регистрация до (срок для тебя)', 'date')}${f('inv_pay', 'Оплата до', 'date')}${f('inv_arr', 'Заезд', 'date')}</div>
+    <datalist id="apUnivs">${P.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><datalist id="apProgs"></datalist>
+    <p class="sub">Вуз из «Вузов-партнёров» подставит срок подачи. Когда пришло приглашение, поставь статус «Приглашение пришло». Данные выбранного вуза попадают в карточку студента и идут на визу.</p>
+    <div class="row" style="margin-top:10px"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    el.parentElement.firstElementChild.style.width = 'min(760px,100%)';
+    const F = $('#apF', el);
+    const fillProgs = () => { $('#apProgs', el).innerHTML = progsOf(F.univ.value).map(x => `<option value="${esc(x)}">`).join(''); };
+    fillProgs();
+    F.univ.onchange = () => { const p = partnerOf(F.univ.value); if (p && p.deadline && !F.deadline.value) F.deadline.value = p.deadline; fillProgs(); };
+    F.onsubmit = run(async e => {
+      e.preventDefault();
+      const o = {};
+      ['univ', 'program', 'sent_at', 'deadline', 'status', 'inv_no', 'inv_reg', 'inv_pay', 'inv_arr'].forEach(k => o[k] = F[k].value);
+      if (isNew) await api('POST', `/api/students/${s.id}/apps`, o);
+      else await api('PATCH', `/api/students/${s.id}/apps/${a.id}`, o);
+      close(); await openStudent(s.id); toast('Заявка сохранена');
+    });
+  });
 }
 function invView(s) {
   if (!s.inv_univ && !s.inv_no && !s.inv_arr) return '';
@@ -1630,7 +1702,41 @@ function bindCard(dr) {
   }));
   $$('[data-flag]', dr).forEach(c => c.onchange = run(async () => { await api('PATCH', '/api/students/' + id, { [c.dataset.flag]: c.checked }); await reload(); }));
   $$('[data-ck]', dr).forEach(c => c.onchange = run(async () => { await api('POST', `/api/students/${id}/check`, { key: c.dataset.ck, value: c.checked }); await reload(); }));
-  $$('[data-sub]', dr).forEach(b => b.onclick = run(async () => { await saveInv(dr, true); await api('POST', `/api/students/${id}/sub`, { sub: +b.dataset.sub }); await reload('Готово'); }));
+  $$('[data-sub]', dr).forEach(b => b.onclick = run(async () => { await api('POST', `/api/students/${id}/sub`, { sub: +b.dataset.sub }); await reload('Готово'); }));
+  // заявки в вузы (apps.go)
+  if ($('#appNew', dr)) $('#appNew', dr).onclick = run(() => appDialog(d, null));
+  $$('[data-aedit]', dr).forEach(b => b.onclick = run(() => appDialog(d, (d.apps || []).find(a => a.id === +b.dataset.aedit))));
+  $$('[data-achoose]', dr).forEach(b => b.onclick = run(async () => { await api('POST', `/api/students/${id}/apps/${b.dataset.achoose}/choose`); await reload('Вуз выбран: его данные и документы пойдут на визу'); }));
+  $$('[data-adel]', dr).forEach(b => b.onclick = () => {
+    const a = (d.apps || []).find(x => x.id === +b.dataset.adel); if (!a) return;
+    const nd = d.docs.filter(x => x.app === a.id).length;
+    modal(`<h2>Удалить заявку в «${esc(a.univ)}»?</h2><p>${nd ? `Вместе с ней удалятся её документы: ${nd}. Такую заявку удаляет только директор или администратор.` : 'В истории студента останется запись об удалении.'}</p>
+      <div class="row"><button class="btn bad" id="yes">Да, удалить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => {
+      $('#yes', el).onclick = run(async () => { await api('DELETE', `/api/students/${id}/apps/${a.id}`); close(); await reload('Заявка удалена'); });
+    });
+  });
+  $$('[data-appup]', dr).forEach(inp => inp.onchange = run(async () => {
+    const f = inp.files[0]; if (!f) return;
+    const pr = $(`[data-aprog="${inp.dataset.app}-${inp.dataset.appup}"]`, dr);
+    await upload(id, inp.dataset.appup, f, p => { if (pr) pr.textContent = `Загрузка ${p}%…`; }, +inp.dataset.app);
+    await reload('Файл загружен');
+  }));
+  // закрытая заметка подачи: текст приходит только по кнопке, каждое открытие пишется в журнал
+  const noteBody = $('#noteBody', dr);
+  const noteEdit = text => {
+    noteBody.innerHTML = `<textarea id="noteT" maxlength="4000" translate="no" placeholder="Логины и пароли порталов вузов, почты, другие данные от студента">${esc(text)}</textarea>
+      <div class="row" style="margin-top:6px"><button class="btn sm p" id="noteSave">Сохранить</button><button class="btn sm" id="noteCancel">Отмена</button></div>`;
+    $('#noteSave', dr).onclick = run(async () => { await api('PUT', `/api/students/${id}/apply-note`, { note: $('#noteT', dr).value }); await reload('Заметка сохранена'); });
+    $('#noteCancel', dr).onclick = () => drawCard();
+  };
+  if ($('#noteShow', dr)) $('#noteShow', dr).onclick = run(async () => {
+    const r = await api('GET', `/api/students/${id}/apply-note`);
+    noteBody.innerHTML = `<pre translate="no" style="white-space:pre-wrap;margin:0;font:inherit">${esc(r.note || '')}</pre>
+      <div class="row" style="margin-top:6px"><button class="btn sm" id="noteEdit">Изменить</button><button class="btn sm" id="noteHide">Скрыть</button></div>`;
+    $('#noteEdit', dr).onclick = () => noteEdit(r.note || '');
+    $('#noteHide', dr).onclick = () => drawCard();
+  });
+  if ($('#noteNew', dr)) $('#noteNew', dr).onclick = () => noteEdit('');
   $$('[data-grad]', dr).forEach(b => b.onclick = run(async () => {
     const v = b.dataset.grad === 'null' ? null : +b.dataset.grad;
     const go = async () => { await api('POST', `/api/students/${id}/graduate`, { value: v }); await reload(v === null ? 'Студент снова в работе' : 'Отмечено, студент в архиве'); };
@@ -1638,7 +1744,6 @@ function bindCard(dr) {
     modal(`<h2>${v ? 'Окончил учёбу' : 'Не окончил учёбу'}?</h2><p>${esc(s.name)} уйдёт в архив. Если ошибся, директор вернёт его в работу.</p>
       <div class="row"><button class="btn p" id="y">Да, отметить</button><button class="btn" data-close>Отмена</button></div>`, (el, close) => { $('#y', el).onclick = run(async () => { close(); await go(); }); });
   }));
-  if ($('#invSave', dr)) $('#invSave', dr).onclick = run(async () => { await saveInv(dr); await reload('Сохранено'); });
   if ($('#flight', dr)) $('#flight', dr).onchange = run(async e => { await api('PATCH', '/api/students/' + id, { flight: e.target.value }); toast('Рейс сохранён'); });
   // отказ и возврат денег: отправить юристу, взять, закрыть (refunds.go)
   const rcase = (d.refund || {}).case;
@@ -1662,7 +1767,6 @@ function bindCard(dr) {
   if ($('#rfDone', dr)) $('#rfDone', dr).onclick = rfClose('done');
   if ($('#rfStay', dr)) $('#rfStay', dr).onclick = rfClose('stay');
   if ($('#doneBtn', dr)) $('#doneBtn', dr).onclick = run(async () => {
-    await saveInv(dr, true);
     const r = await api('POST', `/api/students/${id}/done`);
     toast(`Готово. Студент передан: «${r.to}»`);
     closeStudent();
@@ -1699,16 +1803,6 @@ function bindCard(dr) {
       $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/students/' + id); close(); toast('Удалено'); closeStudent(); });
     });
   }
-}
-
-async function saveInv(dr, quiet) {
-  const inputs = $$('[data-inv]', dr);
-  if (!inputs.length || inputs[0].disabled) return;
-  const o = {}; inputs.forEach(i => o[i.dataset.inv] = i.value);
-  const s = S.card.student;
-  if (inputs.every(i => (s[i.dataset.inv] || '') === i.value)) return;
-  await api('PATCH', '/api/students/' + s.id, o);
-  if (!quiet) toast('Данные приглашения сохранены');
 }
 
 // ---------- директор: студенты ----------

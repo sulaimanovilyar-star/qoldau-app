@@ -865,6 +865,27 @@ const I18N_SRC = `
 Важно:|Маңызды:|Important:|重要：
 если сервер сломается и ключ потеряется, ни документы, ни копии базы не открыть. Перепиши ключ на бумагу и храни в сейфе, отдельно от сервера.|сервер бұзылып, кілт жоғалса, құжаттарды да, база көшірмелерін де ашу мүмкін емес. Кілтті қағазға көшіріп, сейфте серверден бөлек сақта.|if the server breaks and the key is lost, neither documents nor database backups can be opened. Copy the key onto paper and keep it in a safe, away from the server.|如果服务器损坏且密钥丢失，文件和数据库备份都无法打开。请把密钥抄在纸上，与服务器分开存放在保险柜里。
 Запиши ключ шифрования на бумагу: без него не открыть ни документы, ни резервные копии.|Шифрлау кілтін қағазға жазып ал: онсыз құжаттарды да, сақтық көшірмелерді де ашу мүмкін емес.|Write the encryption key on paper: without it neither documents nor backups can be opened.|请把加密密钥抄在纸上：没有它，文件和备份都无法打开。
+Заявки в вузы|ЖОО-ға өтінімдер|University applications|大学申请
++ Заявка|+ Өтінім|+ Application|+ 申请
+Новая заявка в вуз|ЖОО-ға жаңа өтінім|New university application|新的大学申请
+Выбрать этот вуз|Осы ЖОО-ны таңдау|Choose this university|选择该大学
+выбран|таңдалды|chosen|已选
+Готовим|Дайындап жатырмыз|Preparing|准备中
+Подано|Берілді|Submitted|已提交
+Ждём ответ|Жауап күтудеміз|Awaiting reply|等待答复
+Отказ|Бас тарту|Rejected|拒绝
+Приглашение пришло|Шақыру келді|Invitation received|已收到录取通知
+Приглашение|Шақыру|Invitation|录取通知
+Дата подачи|Берілген күні|Submission date|提交日期
+Срок подачи|Беру мерзімі|Submission deadline|提交截止日期
+Номер приглашения / JW202|Шақыру / JW202 нөмірі|Invitation / JW202 number|录取通知书 / JW202 编号
+Оплата до|Төлеу мерзімі|Pay by|付款截止
+Загрузить|Жүктеу|Upload|上传
+Новая версия|Жаңа нұсқа|New version|新版本
+не загружено|жүктелмеген|not uploaded|未上传
+Скрыть|Жасыру|Hide|隐藏
+Закрытая заметка подачи|Өтінімнің жабық жазбасы|Private application note|申请私密备注
+Заметки пока нет.|Жазба әлі жоқ.|No note yet.|暂无备注。
 `;
 const I18N = new Map(), I18N_NUM = new Map();
 if (LANG !== 'ru') {

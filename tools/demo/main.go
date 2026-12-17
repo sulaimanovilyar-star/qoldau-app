@@ -65,12 +65,12 @@ func main() {
 	mock := read(filepath.Join("demo", "demo-api.js"))
 
 	// загрузка файлов в демо идёт в память браузера, а не на сервер
-	old := "function upload(sid, slot, file, onProgress) {"
+	old := "function upload(sid, slot, file, onProgress, app) {"
 	if !strings.Contains(app, old) {
 		fmt.Fprintln(os.Stderr, "В web/app.js не найдена функция upload: сборщик демо нужно поправить")
 		os.Exit(1)
 	}
-	app = strings.Replace(app, old, old+"\n  return window.__demoUpload(sid, slot, file, onProgress);", 1)
+	app = strings.Replace(app, old, old+"\n  return window.__demoUpload(sid, slot, file, onProgress, app);", 1)
 	// логотип Qoldau Study: демо — один файл, поэтому картинка встраивается в страницу
 	logo, err := os.ReadFile(filepath.Join("web", "logo.png"))
 	if err != nil {

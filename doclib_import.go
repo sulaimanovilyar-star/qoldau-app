@@ -638,17 +638,21 @@ func hDocLibImport(w http.ResponseWriter, r *http.Request, u *User) {
 			mt = "application/octet-stream"
 		}
 		ver := 1
+		var appID int64 // приглашение и JW202 — к выбранной заявке в вуз (apps.go)
+		if p.sid != 0 && appSlot(p.slot) {
+			tx.QueryRow(`SELECT id FROM applications WHERE student_id=? AND chosen=1`, p.sid).Scan(&appID)
+		}
 		if p.sid != 0 {
-			tx.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=?`, p.sid, p.slot).Scan(&ver)
+			tx.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=? AND app_id=?`, p.sid, p.slot, appID).Scan(&ver)
 		}
 		by := p.rec.By
 		if by == "" {
 			by = "неизвестно"
 		}
-		res, err := tx.Exec(`INSERT INTO docs(student_id,slot,version,orig_name,path,size,mime,uploaded_by,uploaded_at,enc,status,status_note,issued_at,expires_at,title,ext_id,sha,src_by)
-			VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?)`,
+		res, err := tx.Exec(`INSERT INTO docs(student_id,slot,version,orig_name,path,size,mime,uploaded_by,uploaded_at,enc,status,status_note,issued_at,expires_at,title,ext_id,sha,src_by,app_id)
+			VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)`,
 			p.sid, p.slot, ver, trunc(p.rec.File, 200), filepath.ToSlash(rel), size, mt, u.ID, p.rec.At,
-			p.rec.status(), trunc(p.rec.StatusNote, 1000), p.rec.Issued, p.rec.Expires, trunc(p.rec.Title, 200), p.rec.ExtID, sha, trunc(by, 100))
+			p.rec.status(), trunc(p.rec.StatusNote, 1000), p.rec.Issued, p.rec.Expires, trunc(p.rec.Title, 200), p.rec.ExtID, sha, trunc(by, 100), appID)
 		if err != nil {
 			stop(p.rec.Path, err)
 			return
@@ -698,20 +702,24 @@ func hDocLibImport(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, rep)
 }
 
+// renumberVersions: версии по порядку загрузки — отдельно у каждой заявки в вуз (приглашение и JW202).
 func renumberVersions(tx *sql.Tx, sid int64, slot string) error {
-	rows, err := tx.Query(`SELECT id FROM docs WHERE student_id=? AND slot=? ORDER BY uploaded_at, id`, sid, slot)
+	rows, err := tx.Query(`SELECT id,app_id FROM docs WHERE student_id=? AND slot=? ORDER BY uploaded_at, id`, sid, slot)
 	if err != nil {
 		return err
 	}
-	var ids []int64
+	type row struct{ id, app int64 }
+	var list []row
 	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		ids = append(ids, id)
+		var x row
+		rows.Scan(&x.id, &x.app)
+		list = append(list, x)
 	}
 	rows.Close()
-	for i, id := range ids {
-		if _, err := tx.Exec(`UPDATE docs SET version=? WHERE id=?`, i+1, id); err != nil {
+	next := map[int64]int{}
+	for _, x := range list {
+		next[x.app]++
+		if _, err := tx.Exec(`UPDATE docs SET version=? WHERE id=?`, next[x.app], x.id); err != nil {
 			return err
 		}
 	}

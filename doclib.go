@@ -242,19 +242,22 @@ type LibDoc struct {
 	Until      string `json:"until"`
 	Exp        string `json:"exp"`
 	Dup        bool   `json:"dup"`
+	AppID      int64  `json:"app_id"` // приглашение и JW202: заявка в вуз (apps.go)
 	uploader   int64
 	sha        string
 }
 
+// Актуальная версия — последняя у этого студента, типа и заявки; приглашение и JW202 студента — только
+// выбранной заявки в вуз (docOfStudent), у остальных заявок они видны в карточке студента.
 const libCols = `d.id,d.student_id,IFNULL(s.name,''),IFNULL(s.archived,0),d.slot,d.version,d.orig_name,d.title,d.size,d.mime,d.uploaded_by,d.uploaded_at,
-	d.status,d.status_note,d.checked_name,d.checked_at,d.issued_at,d.expires_at,d.sha,d.src_by,
-	(d.student_id=0 OR NOT EXISTS(SELECT 1 FROM docs x WHERE x.student_id=d.student_id AND x.slot=d.slot AND x.version>d.version))`
+	d.status,d.status_note,d.checked_name,d.checked_at,d.issued_at,d.expires_at,d.sha,d.src_by,d.app_id,
+	(d.student_id=0 OR (` + docOfStudent + ` AND NOT EXISTS(SELECT 1 FROM docs x WHERE x.student_id=d.student_id AND x.slot=d.slot AND x.app_id=d.app_id AND x.version>d.version)))`
 
 func scanLibDoc(sc interface{ Scan(...any) error }, lb map[int64]string, today time.Time) (*LibDoc, error) {
 	d := &LibDoc{}
 	var srcBy string
 	if err := sc.Scan(&d.ID, &d.StudentID, &d.Student, &d.Archived, &d.Slot, &d.Version, &d.Name, &d.Title, &d.Size, &d.Mime, &d.uploader, &d.At,
-		&d.Status, &d.StatusNote, &d.Checked, &d.CheckedAt, &d.Issued, &d.Expires, &d.sha, &srcBy, &d.Current); err != nil {
+		&d.Status, &d.StatusNote, &d.Checked, &d.CheckedAt, &d.Issued, &d.Expires, &d.sha, &srcBy, &d.AppID, &d.Current); err != nil {
 		return nil, err
 	}
 	d.SlotTitle, d.Group = slotTitle(d.Slot), docGroup(d.Slot)
@@ -749,7 +752,7 @@ func hDocLibOne(w http.ResponseWriter, r *http.Request, u *User) {
 	if d.StudentID != 0 {
 		lb := labels()
 		today, _ := parseDay(todayS())
-		rows, err := db.Query(`SELECT `+libCols+` FROM docs d LEFT JOIN students s ON s.id=d.student_id WHERE d.student_id=? AND d.slot=? ORDER BY d.version DESC`, d.StudentID, d.Slot)
+		rows, err := db.Query(`SELECT `+libCols+` FROM docs d LEFT JOIN students s ON s.id=d.student_id WHERE d.student_id=? AND d.slot=? AND d.app_id=? ORDER BY d.version DESC`, d.StudentID, d.Slot, d.AppID)
 		if err == nil {
 			for rows.Next() {
 				if v, err := scanLibDoc(rows, lb, today); err == nil {
@@ -975,10 +978,15 @@ func hDocLibMove(w http.ResponseWriter, r *http.Request, u *User) {
 	var path string
 	db.QueryRow(`SELECT path FROM docs WHERE id=?`, d.ID).Scan(&path)
 	moved := in.StudentID != d.StudentID || in.Slot != d.Slot
-	newPath, ver := path, d.Version
+	newPath, ver, appID := path, d.Version, d.AppID
 	if moved {
+		// приглашение и JW202 студента — к выбранной заявке в вуз (apps.go), остальное — не к заявке
+		appID = 0
+		if in.StudentID != 0 && appSlot(in.Slot) {
+			appID = chosenAppID(in.StudentID)
+		}
 		if in.StudentID != 0 {
-			db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=?`, in.StudentID, in.Slot).Scan(&ver)
+			db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=? AND app_id=?`, in.StudentID, in.Slot, appID).Scan(&ver)
 		} else {
 			ver = 1
 		}
@@ -1005,7 +1013,7 @@ func hDocLibMove(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE docs SET student_id=?,slot=?,version=?,title=?,path=? WHERE id=?`, in.StudentID, in.Slot, ver, in.Title, newPath, d.ID); err != nil {
+	if _, err := tx.Exec(`UPDATE docs SET student_id=?,slot=?,version=?,title=?,path=?,app_id=? WHERE id=?`, in.StudentID, in.Slot, ver, in.Title, newPath, appID, d.ID); err != nil {
 		undo()
 		fail(w, 500, err.Error())
 		return
@@ -1093,8 +1101,8 @@ func hDocLibZip(w http.ResponseWriter, r *http.Request, u *User) {
 		ver              int
 	}
 	var items []item
-	rows, err := db.Query(`SELECT slot,orig_name,path,version FROM docs d WHERE student_id=? AND path<>''
-		AND NOT EXISTS(SELECT 1 FROM docs x WHERE x.student_id=d.student_id AND x.slot=d.slot AND x.version>d.version)`, s.ID)
+	rows, err := db.Query(`SELECT slot,orig_name,path,version FROM docs d WHERE student_id=? AND path<>'' AND `+docOfStudent+`
+		AND NOT EXISTS(SELECT 1 FROM docs x WHERE x.student_id=d.student_id AND x.slot=d.slot AND x.app_id=d.app_id AND x.version>d.version)`, s.ID)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return

@@ -280,8 +280,15 @@ func TestFullChain(t *testing.T) {
 	if stu(student(apply, sid))["name"] != "Айдана Сериккызы" {
 		t.Fatal("подача в вузы не должна менять имя студента")
 	}
-	apply.mustUpload(sid, "adm")
-	apply.mustUpload(sid, "jw")
+	// заявка в вуз (apps.go): пришло приглашение — вуз выбран сам; приглашение и JW202 — к заявке
+	app := apply.ok("POST", fmt.Sprintf("/api/students/%d/apps", sid), map[string]any{"univ": "Пекинский ун-т", "status": "invited", "inv_no": "JW202 № 1", "inv_reg": "2020-01-10", "inv_arr": "2027-02-28"})
+	aid := num(app["id"])
+	if code, _ := apply.upload(sid, "adm", "adm.pdf", []byte("%PDF-1.4 adm")); code == 200 {
+		t.Fatal("приглашение без заявки в вуз загрузилось")
+	}
+	apply.no("POST", fmt.Sprintf("/api/students/%d/done", sid), nil) // у выбранного вуза нет приглашения и JW202
+	apply.mustUploadApp(sid, "adm", aid)
+	apply.mustUploadApp(sid, "jw", aid)
 	apply.no("POST", fmt.Sprintf("/api/students/%d/done", sid), nil) // нет отметки проверки
 	apply.ok("POST", fmt.Sprintf("/api/students/%d/check", sid), map[string]any{"key": "achk", "value": true})
 	apply.ok("POST", fmt.Sprintf("/api/students/%d/done", sid), nil)

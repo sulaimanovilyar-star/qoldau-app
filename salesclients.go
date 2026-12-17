@@ -475,7 +475,7 @@ func copyAttachmentToDoc(aid, sid int64, slot string, by int64) error {
 		return err
 	}
 	var ver int
-	db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=?`, sid, slot).Scan(&ver)
+	db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=? AND app_id=0`, sid, slot).Scan(&ver)
 	if _, err := db.Exec(`INSERT INTO docs(student_id,slot,version,orig_name,path,size,mime,uploaded_by,uploaded_at,enc) VALUES(?,?,?,?,?,?,?,?,?,1)`,
 		sid, slot, ver, orig, filepath.ToSlash(rel), size, mt, by, nowS()); err != nil {
 		os.Remove(full)

@@ -53,6 +53,7 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	var slot string
+	var appID int64 // заявка в вуз, к которой приглашение или JW202 (apps.go); часть «app» идёт до файла
 	var saved bool
 	var docID int64
 	for {
@@ -69,6 +70,11 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 			slot = string(b)
 			continue
 		}
+		if part.FormName() == "app" {
+			b, _ := io.ReadAll(io.LimitReader(part, 20))
+			appID, _ = strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+			continue
+		}
 		if part.FormName() != "file" || part.FileName() == "" {
 			continue
 		}
@@ -80,6 +86,22 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 		if !canUpload(u, s, sl) {
 			fail(w, 403, "Этот документ загружает другой сотрудник")
 			return
+		}
+		univ := ""
+		if !appSlot(slot) {
+			appID = 0
+		} else if appID != 0 {
+			if db.QueryRow(`SELECT univ FROM applications WHERE id=? AND student_id=?`, appID, s.ID).Scan(&univ) != nil {
+				fail(w, 400, "Заявка в вуз не найдена")
+				return
+			}
+		} else {
+			var n int
+			db.QueryRow(`SELECT COUNT(*) FROM applications WHERE student_id=?`, s.ID).Scan(&n)
+			if n > 0 {
+				fail(w, 400, "Приглашение и JW202 загружаются к заявке: открой «Заявки в вузы» и загрузи в нужном вузе")
+				return
+			}
 		}
 		orig := filepath.Base(strings.ReplaceAll(part.FileName(), `\`, "/"))
 		if !allowedExt[safeExt(orig)] {
@@ -128,10 +150,10 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 		if mt == "" {
 			mt = http.DetectContentType(head)
 		}
-		var ver int
-		db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=?`, s.ID, slot).Scan(&ver)
-		res, err := db.Exec(`INSERT INTO docs(student_id,slot,version,orig_name,path,size,mime,uploaded_by,uploaded_at,enc) VALUES(?,?,?,?,?,?,?,?,?,1)`,
-			s.ID, slot, ver, orig, filepath.ToSlash(rel), size, mt, u.ID, nowS())
+		var ver int // версии у каждой заявки свои
+		db.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM docs WHERE student_id=? AND slot=? AND app_id=?`, s.ID, slot, appID).Scan(&ver)
+		res, err := db.Exec(`INSERT INTO docs(student_id,slot,version,orig_name,path,size,mime,uploaded_by,uploaded_at,enc,app_id) VALUES(?,?,?,?,?,?,?,?,?,1,?)`,
+			s.ID, slot, ver, orig, filepath.ToSlash(rel), size, mt, u.ID, nowS(), appID)
 		if err != nil {
 			os.Remove(full)
 			fail(w, 500, err.Error())
@@ -143,7 +165,12 @@ func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
 		if ver > 1 {
 			what = "Новая версия " + strconv.Itoa(ver)
 		}
-		addHistory(s.ID, u.ID, what+": "+sl.Title+" ("+orig+")")
+		title := sl.Title
+		if univ != "" {
+			title += " — «" + univ + "»"
+			db.Exec(`UPDATE applications SET updated_by=?, updated_at=? WHERE id=?`, u.ID, nowS(), appID)
+		}
+		addHistory(s.ID, u.ID, what+": "+title+" ("+orig+")")
 		saved = true
 	}
 	if !saved {

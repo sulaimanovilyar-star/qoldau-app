@@ -508,6 +508,7 @@ func hAdmissionsImport(w http.ResponseWriter, r *http.Request, u *User) {
 				if n, _ := res.RowsAffected(); n > 0 {
 					rep.Filled++
 					addHistory(t.student, u.ID, "Из Бугмашины добавлены данные о поступлении: "+strings.Trim(strings.Join([]string{a.University, a.City, a.Program, a.Intake}, " · "), " ·"))
+					ensureLegacyApp(t.student) // вуз из Бугмашины — первая заявка в вуз, если заявок ещё нет (apps.go)
 				}
 			}
 			continue
@@ -530,6 +531,7 @@ func hAdmissionsImport(w http.ResponseWriter, r *http.Request, u *User) {
 		id, _ := res.LastInsertId()
 		s, _ := loadStudent(id)
 		moveTo(s, st[0], st[1], owner, u.ID, "Перенесён из Бугмашины (поступление: «"+a.Status+"»): этап «"+StageNames[st[0]]+"», ответственный "+userLabel(owner))
+		ensureLegacyApp(id) // вуз из Бугмашины — первая заявка в вуз (apps.go)
 		if a.Note != "" {
 			addHistory(id, u.ID, "Заметка из Бугмашины: "+trunc(a.Note, 500))
 		}

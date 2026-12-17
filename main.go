@@ -144,6 +144,7 @@ func mustInit() {
 		keyErr = err.Error()
 		log.Printf("ВНИМАНИЕ: %s", keyErr)
 	}
+	appsMigrate() // один раз: старые вуз и приглашение студентов → первая заявка в вуз (apps.go)
 }
 
 func setupLog() {
@@ -350,6 +351,13 @@ func routes() http.Handler {
 	a("POST /api/students/{id}/graduate", hGraduate)
 	a("POST /api/students/{id}/comments", noRepeat(hComment))
 	a("POST /api/students/{id}/docs", hUpload)
+	// заявки в вузы и закрытая заметка подачи (apps.go)
+	a("POST /api/students/{id}/apps", noRepeat(hAppCreate))
+	a("PATCH /api/students/{id}/apps/{app}", hAppUpdate)
+	a("POST /api/students/{id}/apps/{app}/choose", hAppChoose)
+	a("DELETE /api/students/{id}/apps/{app}", hAppDelete)
+	a("GET /api/students/{id}/apply-note", hApplyNote)
+	a("PUT /api/students/{id}/apply-note", hSetApplyNote)
 	a("GET /api/docs/{id}", hDownload)
 	a("GET /api/returns", hReturns)
 	a("POST /api/returns/{id}/{act}", hReturnResolve)

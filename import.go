@@ -446,6 +446,7 @@ func hImportCommit(w http.ResponseWriter, r *http.Request, u *User) {
 		if stage == StApply && x.Vals["inv_reg"] != "" {
 			db.Exec(`UPDATE students SET deadline=? WHERE id=?`, x.Vals["inv_reg"], id)
 		}
+		ensureLegacyApp(id) // вуз и приглашение из таблицы — первая заявка в вуз (apps.go)
 		created++
 	}
 	writeJSON(w, map[string]any{"created": created, "skipped": skipped})

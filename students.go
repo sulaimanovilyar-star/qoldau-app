@@ -198,7 +198,8 @@ func fillSlots(list []*Student) {
 		ids = append(ids, strconv.FormatInt(s.ID, 10))
 		s.Slots = []string{}
 	}
-	rows, err := db.Query(`SELECT DISTINCT student_id, slot FROM docs WHERE student_id IN (` + strings.Join(ids, ",") + `)`)
+	// приглашение и JW202 студента — документы выбранной заявки в вуз (apps.go)
+	rows, err := db.Query(`SELECT DISTINCT student_id, slot FROM docs d WHERE student_id IN (` + strings.Join(ids, ",") + `) AND ` + docOfStudent)
 	if err == nil {
 		for rows.Next() {
 			var sid int64
@@ -344,12 +345,18 @@ func doneBlock(s *Student) string {
 		if s.Sub < 3 {
 			return "Сначала дойди до колонки «Приглашение пришло»"
 		}
+		// студент едет в выбранный вуз: у его заявки должны быть приглашение и JW202 (apps.go)
 		var miss []string
-		if !s.has("adm") {
-			miss = append(miss, "приглашение")
-		}
-		if !s.has("jw") {
-			miss = append(miss, "JW202")
+		var univ string
+		if db.QueryRow(`SELECT univ FROM applications WHERE student_id=? AND chosen=1`, s.ID).Scan(&univ) != nil {
+			miss = append(miss, "выбранный вуз (в «Заявках в вузы» нажми «Выбрать этот вуз»)")
+		} else {
+			if !s.has("adm") {
+				miss = append(miss, "приглашение от «"+univ+"»")
+			}
+			if !s.has("jw") {
+				miss = append(miss, "JW202 от «"+univ+"»")
+			}
 		}
 		if !s.Checks["achk"] {
 			miss = append(miss, "отметка проверки")
@@ -515,6 +522,7 @@ type DocRow struct {
 	Mime    string `json:"mime"`
 	By      string `json:"by"`
 	At      string `json:"at"`
+	App     int64  `json:"app"` // приглашение и JW202: к какой заявке в вуз (0 — не к заявке)
 }
 
 func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
@@ -525,13 +533,18 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	viewOnly := !canSee(u, s)
 	lb := labels()
+	seeApps := canSeeApps(u, s)
+	chosen := chosenAppID(s.ID)
 	docs := []DocRow{}
-	rows, _ := db.Query(`SELECT id,slot,version,orig_name,size,mime,uploaded_by,uploaded_at,src_by FROM docs WHERE student_id=? ORDER BY slot, version DESC`, s.ID)
+	rows, _ := db.Query(`SELECT id,slot,version,orig_name,size,mime,uploaded_by,uploaded_at,src_by,app_id FROM docs WHERE student_id=? ORDER BY slot, app_id, version DESC`, s.ID)
 	for rows.Next() {
 		var d DocRow
 		var by int64
 		var src string
-		rows.Scan(&d.ID, &d.Slot, &d.Version, &d.Name, &d.Size, &d.Mime, &by, &d.At, &src)
+		rows.Scan(&d.ID, &d.Slot, &d.Version, &d.Name, &d.Size, &d.Mime, &by, &d.At, &src, &d.App)
+		if d.App != 0 && d.App != chosen && !seeApps {
+			continue // приглашения других вузов видят только те, кому видны заявки
+		}
 		d.By = lb[by]
 		if src != "" { // перенесён из Бугмашины: показываем, кто загрузил там
 			d.By = src + " (в Бугмашине)"
@@ -590,6 +603,16 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		"required":   requiredSlots(s, s.Stage),
 		"fields":     visibleFields(u),
 		"view_only":  viewOnly, // чужой студент: только смотреть
+		"chosen_app": chosen,   // выбранная заявка в вуз: её приглашение и JW202 — документы студента
+	}
+	if seeApps { // заявки в вузы (apps.go)
+		out["apps"] = loadApps(s.ID)
+		out["apps_edit"] = canEditApps(u, s)
+		out["apps_choose"] = canChooseApp(u, s)
+	}
+	if canApplyNote(u, s) { // закрытая заметка подачи: сама заметка — только по кнопке «Показать»
+		out["note_ok"] = true
+		out["note_set"] = applyNoteSet(s.ID)
 	}
 	if u.IsDirector() {
 		out["deals"] = studentDeals(s.ID)
@@ -735,6 +758,9 @@ func applyStudent(id int64, in *studentIn, u *User, isNew bool) string {
 		if s.Stage == StApply {
 			db.Exec(`UPDATE students SET deadline=? WHERE id=?`, v, id)
 		}
+	}
+	if inv && (in.InvUniv != nil || in.InvNo != nil || in.InvReg != nil || in.InvPay != nil || in.InvArr != nil) {
+		syncChosenFromStudent(id, u.ID) // данные приглашения — те же и в выбранной заявке в вуз (apps.go)
 	}
 	set("flight", in.Flight, flight)
 	set("dir_note", in.DirNote, u.IsDirector())
@@ -1062,7 +1088,7 @@ func hDeleteStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	deleteStudentFiles(s.ID)
-	for _, t := range []string{"docs", "comments", "history", "returns", "handoffs"} {
+	for _, t := range []string{"docs", "applications", "comments", "history", "returns", "handoffs"} {
 		db.Exec(`DELETE FROM `+t+` WHERE student_id=?`, s.ID)
 	}
 	db.Exec(`UPDATE violations SET student_id=NULL WHERE student_id=?`, s.ID)

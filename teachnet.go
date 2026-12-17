@@ -138,7 +138,8 @@ const netClosedMsg = "Вход из дома для этой учётки зак
 // сотрудников и настройки входа из дома (кто узнает чужой пароль, не откроет из дома доступ другим).
 func netOfficeOnly(p string) bool {
 	return p == "/api/security/key" || p == "/api/security/key-saved" || strings.HasPrefix(p, "/api/teachnet") ||
-		(strings.HasPrefix(p, "/api/users/") && strings.HasSuffix(p, "/password-view"))
+		(strings.HasPrefix(p, "/api/users/") && strings.HasSuffix(p, "/password-view")) ||
+		(strings.HasPrefix(p, "/api/students/") && strings.HasSuffix(p, "/apply-note")) // закрытая заметка подачи (apps.go)
 }
 
 // netBlocked: что из дома не открывается никому: файлы документов студентов (паспорта и прочее), все

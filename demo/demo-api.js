@@ -20,7 +20,7 @@
   const fail = (code, msg) => { throw new HttpErr(code, msg); };
 
   // ---------- данные ----------
-  const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], blobs: {}, seq: 100 };
+  const D = { users: [], students: [], docs: [], comments: [], history: [], returns: [], groups: [], handoffs: [], workdays: [], aways: [], violations: [], audit: [], partners: [], apps: [], blobs: {}, seq: 100 };
   let keySaved = false, importRows = null;
   const VERSION = '1.19.0-демо';
   const settings = { work_start: '10:00', work_end: '19:00', lunch_start: '13:00', lunch_end: '14:00', late_after: '10:05', dl_docs: '6', dl_visa: '14', dl_travel: '7', limit_wc: '10', forgot_days: '3', limit_brk: '30', fine_late: '2000', fine_overdue: '5000', fine_break: '2000', overtime_coef: '1.5', backup_dir: 'D:\\QoldauBackup', backup_dir2: 'E:\\QoldauBackup', backup_hours: '1', backup_keep: '30', session_hours: '8', company: 'Qoldau Study', web_allow: '',
@@ -43,7 +43,10 @@
   const hist = (sid, uid, action, at) => D.history.push({ id: id(), student_id: sid, user_id: uid, action, created_at: at || nowS() });
 
   // ---------- студенты ----------
-  const has = (s, slot) => D.docs.some(d => d.student_id === s.id && d.slot === slot);
+  // заявки в вузы (как apps.go): приглашение и JW202 студента — документы выбранной заявки
+  const chosenApp = sid => D.apps.find(a => a.student_id === sid && a.chosen);
+  const stDoc = d => !d.app || d.app === (chosenApp(d.student_id) || {}).id;
+  const has = (s, slot) => D.docs.some(d => d.student_id === s.id && d.slot === slot && stDoc(d));
   const needed = (s, sl) => sl.required && (!sl.cond || s[sl.cond]);
   const missing = (s, st) => META.slots.filter(sl => sl.stage === st && needed(s, sl) && !has(s, sl.key)).map(sl => sl.key);
   const requiredSlots = (s, st) => META.slots.filter(sl => sl.stage === st && needed(s, sl)).map(sl => sl.key);
@@ -70,7 +73,7 @@
     const dl = parseDay(s.deadline);
     o.days_left = dl && !s.archived ? Math.round((dl - parseDay(todayS())) / 864e5) : null;
     o.ret_pending = retPending(s);
-    o.slots = [...new Set(D.docs.filter(d => d.student_id === s.id).map(d => d.slot))];
+    o.slots = [...new Set(D.docs.filter(d => d.student_id === s.id && stDoc(d)).map(d => d.slot))];
     o.need = missing(s, s.stage);
     o.price = s.price || 0; o.dir_note = s.dir_note || '';
     o.last_act = lastAct(s);
@@ -107,7 +110,10 @@
       case 0: { const m = missing(s, 0); if (m.length) return `Не хватает документов: ${m.length}`; break; }
       case 1: {
         if (s.sub < 3) return 'Сначала дойди до колонки «Приглашение пришло»';
-        const miss = []; if (!has(s, 'adm')) miss.push('приглашение'); if (!has(s, 'jw')) miss.push('JW202'); if (!s.checks.achk) miss.push('отметка проверки');
+        const miss = [], ch = chosenApp(s.id);
+        if (!ch) miss.push('выбранный вуз (в «Заявках в вузы» нажми «Выбрать этот вуз»)');
+        else { if (!has(s, 'adm')) miss.push(`приглашение от «${ch.univ}»`); if (!has(s, 'jw')) miss.push(`JW202 от «${ch.univ}»`); }
+        if (!s.checks.achk) miss.push('отметка проверки');
         if (miss.length) return 'Не хватает: ' + miss.join(', '); break;
       }
       case 2: if (s.sub < 4) return 'Сначала дойди до колонки «Виза получена»'; if (!has(s, 'v4')) return 'Сначала загрузи скан готовой визы'; break;
@@ -294,6 +300,8 @@
     'GET /api/payroll': 'Смотрел зарплаты и премии', 'POST /api/violations/{id}/excuse': 'Простил / вернул нарушение', 'POST /api/settings': 'Изменил настройки', 'POST /api/backup': 'Сделал резервную копию',
     'POST /api/update/check': 'Проверил обновления', 'POST /api/update/apply': 'Запустил обновление программы', 'POST /api/update/settings': 'Изменил настройки обновления', 'POST /api/teachnet': 'Изменил вход из дома: включил, выключил или ссылку', 'POST /api/teachnet/access': 'Изменил, кому можно входить из дома',
     'GET /api/audit': 'Смотрел журнал действий', 'POST /api/import/commit': 'Импортировал студентов из Excel', 'POST /api/security/key': 'Смотрел ключ шифрования', 'POST /api/partners': 'Добавил вуз-партнёр', 'PATCH /api/partners/{id}': 'Изменил вуз-партнёр', 'DELETE /api/partners/{id}': 'Удалил вуз-партнёр',
+    'POST /api/students/{id}/apps': 'Добавил заявку в вуз', 'PATCH /api/students/{id}/apps/{app}': 'Изменил заявку в вуз', 'POST /api/students/{id}/apps/{app}/choose': 'Выбрал вуз студента',
+    'DELETE /api/students/{id}/apps/{app}': 'Удалил заявку в вуз', 'PUT /api/students/{id}/apply-note': 'Изменил закрытую заметку подачи',
   };
   const TIME_ACTS = { in: 'Отметил приход', out: 'Отметил уход', away: 'Отошёл', back: 'Вернулся' };
   // в демо у каждого сотрудника «свой компьютер»
@@ -384,6 +392,9 @@
     ['kandas', 'minor'].forEach(k => { if (info && b[k] !== undefined) s[k] = !!b[k]; });
     ['inv_univ', 'inv_no', 'inv_pay', 'inv_arr'].forEach(k => { if (inv && b[k] !== undefined) s[k] = String(b[k]).trim(); });
     if (inv && b.inv_reg !== undefined) { const v = String(b.inv_reg).trim(); if (v && !parseDay(v)) fail(400, 'Неверная дата регистрации'); s.inv_reg = v; if (s.stage === 1) s.deadline = v; }
+    // данные приглашения — те же и в выбранной заявке в вуз (как syncChosenFromStudent)
+    const ch = chosenApp(s.id);
+    if (inv && ch && ['inv_univ', 'inv_no', 'inv_reg', 'inv_pay', 'inv_arr'].some(k => b[k] !== undefined)) Object.assign(ch, { univ: s.inv_univ || ch.univ, inv_no: s.inv_no, inv_reg: s.inv_reg, inv_pay: s.inv_pay, inv_arr: s.inv_arr, updated_by: me.id, updated_at: nowS() });
     if (fl && b.flight !== undefined) s.flight = String(b.flight).trim();
     if (isDir(me) && b.dir_note !== undefined) s.dir_note = String(b.dir_note).trim();
     if (isDir(me) && b.price !== undefined) { const n = +b.price; if (!(n >= 0)) fail(400, 'Сумма не может быть меньше нуля'); s.price = Math.round(n); }
@@ -391,16 +402,109 @@
   }
   route('GET', '/api/students/{id}', (q, b, p) => {
     const s = studentFor(me, +p.id), lb = labels(), v = redact(me, view(s));
-    const docs = D.docs.filter(d => d.student_id === s.id).sort((a, b) => a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : b.version - a.version).map(d => ({ id: d.id, slot: d.slot, version: d.version, name: d.name, size: d.size, mime: mimeOf(d.name), by: lb[d.by], at: d.at }));
+    const seeApps = isDir(me) || me.role === 'apply' || me.role === 'visa', ch = chosenApp(s.id);
+    // приглашения других вузов видят только те, кому видны заявки
+    const docs = D.docs.filter(d => d.student_id === s.id && (seeApps || stDoc(d))).sort((a, b) => a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : (a.app || 0) - (b.app || 0) || b.version - a.version)
+      .map(d => ({ id: d.id, slot: d.slot, version: d.version, name: d.name, size: d.size, mime: mimeOf(d.name), by: lb[d.by], at: d.at, app: d.app || 0 }));
     const out = {
       student: v, docs, comments: D.comments.filter(c => c.student_id === s.id).map(c => ({ id: c.id, who: lb[c.user_id], text: c.text, at: c.at })),
       group: s.group_id ? (D.groups.find(g => g.id === s.group_id) || {}).name || '' : '', owner_name: label(s.owner_id), collector_name: label(s.collector_id),
       can_act: canAct(me, s), done_block: doneBlock(s), next_name: s.stage < 4 ? label(pickOwner(s.stage + 1)) : '',
       can_return: canAct(me, s) && s.stage >= 1 && s.stage <= 3 && !retPending(s), return_to: s.stage >= 1 && s.stage <= 3 ? label(prevOwner(s)) : 'не назначен', required: requiredSlots(s, s.stage),
-      fields: visibleFields(me),
+      fields: visibleFields(me), chosen_app: ch ? ch.id : 0,
     };
+    if (seeApps) Object.assign(out, { apps: appsOf(s.id).map(pubApp), apps_edit: canEditApps(me, s), apps_choose: canChooseApp(me, s) });
+    if (canNote(me, s)) Object.assign(out, { note_ok: true, note_set: !!s.apply_note });
     if (isDir(me)) out.history = D.history.filter(h => h.student_id === s.id).slice().reverse().map(h => ({ id: h.id, who: lb[h.user_id], text: h.action, at: h.created_at }));
     return out;
+  });
+
+  // ---------- заявки в вузы и закрытая заметка подачи (как apps.go) ----------
+  const APP_ST = { prep: 'Готовим', sent: 'Подано', wait: 'Ждём ответ', refused: 'Отказ', invited: 'Приглашение пришло' };
+  const appsOf = sid => D.apps.filter(a => a.student_id === sid).sort((a, b) => (b.chosen - a.chosen) || a.id - b.id);
+  const pubApp = a => { const lb = labels(); return { id: a.id, partner_id: a.partner_id, univ: a.univ, program: a.program, sent_at: a.sent_at, deadline: a.deadline, status: a.status, inv_no: a.inv_no, inv_reg: a.inv_reg, inv_pay: a.inv_pay, inv_arr: a.inv_arr, chosen: !!a.chosen, created_by: lb[a.created_by] || '', created_at: a.created_at, updated_by: lb[a.updated_by] || '', updated_at: a.updated_at }; };
+  const canEditApps = (u, s) => isDir(u) || (u.role === 'apply' && s.owner_id === u.id && !s.archived);
+  const canChooseApp = (u, s) => isDir(u) || (canEditApps(u, s) && s.stage === 1);
+  const canNote = (u, s) => isDir(u) || (u.role === 'apply' && s.owner_id === u.id);
+  const partnerByName = n => D.partners.find(p => p.name.trim().toLowerCase() === String(n || '').trim().toLowerCase());
+  function appIn(a, b) {
+    ['univ', 'program', 'inv_no'].forEach(k => { if (b[k] !== undefined) a[k] = String(b[k]).trim().slice(0, 200); });
+    Object.entries({ sent_at: 'Дата подачи', deadline: 'Срок', inv_reg: 'Регистрация до', inv_pay: 'Оплата до', inv_arr: 'Заезд' }).forEach(([k, t]) => {
+      if (b[k] === undefined) return;
+      const v = String(b[k]).trim(); if (v && !parseDay(v)) fail(400, t + ': выбери дату в календаре'); a[k] = v;
+    });
+    if (b.status !== undefined) { if (!APP_ST[b.status]) fail(400, 'Неверный статус заявки'); a.status = b.status; }
+    if (b.partner_id > 0) {
+      const pr = D.partners.find(x => x.id === +b.partner_id); if (!pr) fail(400, 'Вуз-партнёр не найден');
+      a.partner_id = pr.id; if (!a.univ) a.univ = pr.name; if (!a.deadline && b.deadline === undefined) a.deadline = pr.deadline || '';
+    } else if (b.partner_id !== undefined) a.partner_id = 0;
+    else if (b.univ !== undefined) { const pr = partnerByName(a.univ); a.partner_id = pr ? pr.id : 0; if (pr && !a.deadline && b.deadline === undefined) a.deadline = pr.deadline || ''; }
+    if (!a.univ) fail(400, 'Напиши вуз');
+  }
+  function syncStudent(s, a) { Object.assign(s, { inv_univ: a.univ, inv_no: a.inv_no, inv_reg: a.inv_reg, inv_pay: a.inv_pay, inv_arr: a.inv_arr, updated_at: nowS() }); if (s.stage === 1) s.deadline = a.inv_reg; }
+  function chooseApp(s, a, auto) { D.apps.forEach(x => { if (x.student_id === s.id) x.chosen = x.id === a.id; }); syncStudent(s, a); hist(s.id, me.id, 'Выбран вуз: ' + a.univ + (auto ? ' (пришло приглашение)' : '')); }
+  const appFor = (s, aid) => { const a = D.apps.find(x => x.id === +aid && x.student_id === s.id); if (!a) fail(404, 'Заявка не найдена'); return a; };
+  const noEdit = () => fail(403, 'Заявки в вузы ведёт сотрудник подачи в вузы или директор');
+  // первая заявка из прежних полей студента (как legacyApp): студенты из Excel
+  function legacyApp(s) {
+    if (D.apps.some(a => a.student_id === s.id)) return;
+    const docs = D.docs.filter(d => d.student_id === s.id && (d.slot === 'adm' || d.slot === 'jw'));
+    if (!['university', 'inv_univ', 'inv_no', 'inv_reg', 'inv_pay', 'inv_arr'].some(k => String(s[k] || '').trim()) && !docs.length) return;
+    const name = String(s.inv_univ || s.university || '').trim() || 'Вуз не указан', pr = partnerByName(name);
+    const st = docs.length || String(s.inv_no || '').trim() || s.stage > 1 || (s.stage === 1 && s.sub >= 3) ? 'invited' : s.stage === 1 && s.sub === 2 ? 'sent' : 'prep';
+    const a = { id: id(), student_id: s.id, partner_id: pr ? pr.id : 0, univ: name, program: s.program || '', sent_at: '', deadline: '', status: st, inv_no: s.inv_no || '', inv_reg: s.inv_reg || '',
+      inv_pay: s.inv_pay || '', inv_arr: s.inv_arr || '', chosen: st === 'invited', created_by: me.id, created_at: nowS(), updated_by: me.id, updated_at: nowS() };
+    D.apps.push(a); docs.forEach(d => { d.app = a.id; });
+  }
+  route('POST', '/api/students/{id}/apps', (q, b, p) => {
+    const s = studentFor(me, +p.id); if (!canEditApps(me, s)) noEdit();
+    const a = { id: 0, student_id: s.id, partner_id: 0, univ: '', program: '', sent_at: '', deadline: '', status: 'prep', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', chosen: false, created_by: me.id, created_at: nowS(), updated_by: me.id, updated_at: nowS() };
+    appIn(a, b); a.id = id(); D.apps.push(a); s.updated_at = nowS();
+    hist(s.id, me.id, `Добавлена заявка в вуз «${a.univ}»: ${APP_ST[a.status]}`);
+    if (a.status === 'invited' && !chosenApp(s.id) && canChooseApp(me, s)) chooseApp(s, a, true);
+    return { ok: true, id: a.id };
+  });
+  route('PATCH', '/api/students/{id}/apps/{app}', (q, b, p) => {
+    const s = studentFor(me, +p.id), a = appFor(s, p.app); if (!canEditApps(me, s)) noEdit();
+    const old = { ...a }, tmp = { ...a }; appIn(tmp, b); Object.assign(a, tmp, { updated_by: me.id, updated_at: nowS() }); s.updated_at = nowS();
+    const parts = [];
+    if (a.univ !== old.univ) parts.push(`вуз «${old.univ}» → «${a.univ}»`);
+    if (a.status !== old.status) parts.push(`статус «${APP_ST[old.status]}» → «${APP_ST[a.status]}»`);
+    if (['program', 'sent_at', 'deadline', 'inv_no', 'inv_reg', 'inv_pay', 'inv_arr', 'partner_id'].some(k => a[k] !== old[k])) parts.push('данные заявки');
+    if (parts.length) hist(s.id, me.id, `Заявка в вуз «${a.univ}»: ${parts.join('; ')}`);
+    if (a.chosen && a.status === 'refused') { a.chosen = false; hist(s.id, me.id, `Вуз «${a.univ}» больше не выбран: отказ`); }
+    else if (a.chosen) syncStudent(s, a);
+    else if (a.status === 'invited' && old.status !== 'invited' && !chosenApp(s.id) && canChooseApp(me, s)) chooseApp(s, a, true);
+    return { ok: true };
+  });
+  route('POST', '/api/students/{id}/apps/{app}/choose', (q, b, p) => {
+    const s = studentFor(me, +p.id), a = appFor(s, p.app);
+    if (!canChooseApp(me, s)) fail(403, canEditApps(me, s) ? 'Студент уже ушёл с подачи в вузы: сменить вуз может только директор или администратор' : 'Вуз выбирает сотрудник подачи в вузы или директор');
+    if (a.status === 'refused') fail(400, 'Это отказ: выбери вуз, от которого пришло приглашение');
+    if (!a.chosen) { chooseApp(s, a, false); Object.assign(a, { updated_by: me.id, updated_at: nowS() }); }
+    return { ok: true };
+  });
+  route('DELETE', '/api/students/{id}/apps/{app}', (q, b, p) => {
+    const s = studentFor(me, +p.id), a = appFor(s, p.app); if (!canEditApps(me, s)) noEdit();
+    const docs = D.docs.filter(d => d.student_id === s.id && d.app === a.id);
+    if (docs.length && !isDir(me)) fail(403, 'В заявке уже есть приглашение или JW202: такую заявку удаляет только директор или администратор');
+    D.docs = D.docs.filter(d => !docs.includes(d)); docs.forEach(d => delete D.blobs[d.id]);
+    D.apps = D.apps.filter(x => x !== a); s.updated_at = nowS();
+    hist(s.id, me.id, `Удалена заявка в вуз «${a.univ}»` + (docs.length ? ` и её документы: ${docs.length}` : ''));
+    return { ok: true };
+  });
+  // закрытая заметка: в демо хранится как есть (на сервере — зашифрованной); каждое открытие — в журнал
+  route('GET', '/api/students/{id}/apply-note', (q, b, p) => {
+    const s = studentFor(me, +p.id);
+    if (!canNote(me, s)) { writeAudit(me.id, 'Посмотрел закрытую заметку подачи', s.id, 'нет прав', false); fail(403, 'Закрытую заметку видят только сотрудник подачи в вузы, директор и администратор'); }
+    writeAudit(me.id, 'Посмотрел закрытую заметку подачи', s.id, '', true);
+    return { note: s.apply_note || '' };
+  });
+  route('PUT', '/api/students/{id}/apply-note', (q, b, p) => {
+    const s = studentFor(me, +p.id); if (!canNote(me, s)) fail(403, 'Закрытую заметку меняют только сотрудник подачи в вузы, директор и администратор');
+    const note = String(b.note || '').trim(); if ([...note].length > 4000) fail(400, 'Заметка слишком длинная: не больше 4000 знаков');
+    s.apply_note = note; s.updated_at = nowS(); hist(s.id, me.id, note ? 'Изменена закрытая заметка подачи' : 'Закрытая заметка подачи очищена');
+    return { ok: true };
   });
   route('PATCH', '/api/students/{id}', (q, b, p) => { const s = studentFor(me, +p.id); if (!canAct(me, s) && !(me.role === 'docs' && s.collector_id === me.id)) fail(403, 'Нет прав менять этого студента'); applyStudent(s, b, false); hist(s.id, me.id, 'Изменены данные студента'); return { ok: true }; });
   route('POST', '/api/students/{id}/check', (q, b, p) => {
@@ -459,7 +563,7 @@
     D.returns.filter(r => r.student_id === s.id && r.status === 'pending').forEach(r => r.status = 'cancelled');
     return { ok: true };
   }, dir);
-  route('DELETE', '/api/students/{id}', (q, b, p) => { const s = studentFor(me, +p.id); D.students = D.students.filter(x => x !== s); D.docs = D.docs.filter(d => d.student_id !== s.id); return { ok: true }; }, dir);
+  route('DELETE', '/api/students/{id}', (q, b, p) => { const s = studentFor(me, +p.id); D.students = D.students.filter(x => x !== s); D.docs = D.docs.filter(d => d.student_id !== s.id); D.apps = D.apps.filter(a => a.student_id !== s.id); return { ok: true }; }, dir);
   route('GET', '/api/docs/{id}', () => fail(404, 'В демо файлы не скачиваются'));
 
   route('GET', '/api/groups', () => {
@@ -679,17 +783,18 @@
       if (!r.vals.name || (r.dup && !b.with_dups)) { skipped++; return; }
       const st = r.stage >= 0 ? r.stage : (+b.default_stage || 0), owner = pickOwner(st);
       const x = { id: id(), name: r.vals.name, phone: r.vals.phone || '', mother_name: r.vals.mother_name || '', mother_phone: r.vals.mother_phone || '', father_name: r.vals.father_name || '', father_phone: r.vals.father_phone || '', university: r.vals.university || '', wish: '', manager: r.vals.manager || '', kandas: false, minor: false, stage: 0, sub: 0, owner_id: null, collector_id: st === 0 ? owner : null, stage_since: nowS(), deadline: '', checks: {}, inv_univ: '', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', flight: '', group_id: null, graduated: null, archived: false, created_at: nowS(), updated_at: nowS(), price: r.price, dir_note: '' };
-      D.students.push(x); moveTo(x, st, 0, owner, me.id, `Импортирован из Excel (строка ${r.line}): этап «${META.stages[st]}», ответственный ${label(owner)}`); created++;
+      D.students.push(x); moveTo(x, st, 0, owner, me.id, `Импортирован из Excel (строка ${r.line}): этап «${META.stages[st]}», ответственный ${label(owner)}`); legacyApp(x); created++;
     });
     importRows = null;
     return { created, skipped };
   }, dir);
 
   // ---------- вузы-партнёры (как partners.go) ----------
-  const PFIELDS = ['name', 'city', 'programs', 'contact', 'phone', 'email', 'price', 'commission', 'note'];
+  const PFIELDS = ['name', 'city', 'programs', 'contact', 'phone', 'email', 'price', 'commission', 'note', 'deadline'];
   function partnerIn(b) {
     const p = {}; PFIELDS.forEach(k => p[k] = String(b[k] ?? '').trim().slice(0, 2000));
     if (!p.name) fail(400, 'Напиши название вуза');
+    if (p.deadline && !parseDay(p.deadline)) fail(400, 'Дедлайн: выбери дату в календаре');
     return p;
   }
   // вузы видят все; продажникам — без контактов, комиссии и заметки (как partners.go)
@@ -947,7 +1052,8 @@
     const lb = labels();
     return D.docs.map(d => { const s = D.students.find(x => x.id === d.student_id); return { d, s }; }).filter(({ s }) => s && canSee(me, s)).map(({ d, s }) => {
       const sl = META.slots.find(x => x.key === d.slot);
-      const cur = !D.docs.some(x => x.student_id === d.student_id && x.slot === d.slot && x.version > d.version);
+      // актуальная — последняя версия своей заявки; приглашение и JW202 студента — выбранной заявки (как libCols)
+      const cur = stDoc(d) && !D.docs.some(x => x.student_id === d.student_id && x.slot === d.slot && (x.app || 0) === (d.app || 0) && x.version > d.version);
       return { id: d.id, student_id: s.id, student: s.name, archived: s.archived, slot: d.slot, slot_title: sl ? sl.title : d.slot, group: dlGroup(d.slot), version: d.version, current: cur,
         name: d.name, title: '', size: d.size, mime: mimeOf(d.name), by: lb[d.by], at: d.at, status: '', status_note: '', checked: '', checked_at: '', issued: '', expires: '', until: '', exp: '', dup: false };
     }).sort((a, b) => a.at < b.at ? 1 : -1);
@@ -1043,19 +1149,25 @@
   };
 
   // загрузка файла (в демо файл хранится в памяти браузера)
-  window.__demoUpload = (sid, slot, file, onProgress) => new Promise((res, rej) => {
+  window.__demoUpload = (sid, slot, file, onProgress, app) => new Promise((res, rej) => {
     try {
       const s = studentFor(me, sid), sl = META.slots.find(x => x.key === slot);
       if (!sl) fail(400, 'Неизвестный документ');
       const ok = isDir(me) || (!s.archived && ((sl.stage === 0 && me.role === 'docs' && (s.owner_id === me.id || s.collector_id === me.id)) || (s.owner_id === me.id && myStage(me) === sl.stage)));
       if (!ok) fail(403, 'Этот документ загружает другой сотрудник');
       if (!file.size) fail(400, 'Файл пустой');
+      // приглашение и JW202 — к заявке в вуз (как hUpload)
+      let ap = null;
+      if (slot !== 'adm' && slot !== 'jw') app = 0;
+      else if (app) { ap = D.apps.find(a => a.id === +app && a.student_id === s.id); if (!ap) fail(400, 'Заявка в вуз не найдена'); }
+      else if (D.apps.some(a => a.student_id === s.id)) fail(400, 'Приглашение и JW202 загружаются к заявке: открой «Заявки в вузы» и загрузи в нужном вузе');
       let p = 0; const t = setInterval(() => { p += 34; onProgress && onProgress(Math.min(100, p)); if (p >= 100) {
         clearInterval(t);
-        const ver = D.docs.filter(d => d.student_id === s.id && d.slot === slot).length + 1, did = id();
-        D.docs.push({ id: did, student_id: s.id, slot, version: ver, name: file.name, size: file.size, by: me.id, at: nowS() });
+        const ver = D.docs.filter(d => d.student_id === s.id && d.slot === slot && (d.app || 0) === (+app || 0)).length + 1, did = id();
+        D.docs.push({ id: did, student_id: s.id, slot, version: ver, name: file.name, size: file.size, by: me.id, at: nowS(), app: +app || 0 });
         D.blobs[did] = file; s.updated_at = nowS();
-        const what = (ver > 1 ? 'Новая версия ' + ver : 'Загружен') + ': ' + sl.title + ' (' + file.name + ')';
+        if (ap) Object.assign(ap, { updated_by: me.id, updated_at: nowS() });
+        const what = (ver > 1 ? 'Новая версия ' + ver : 'Загружен') + ': ' + sl.title + (ap ? ` — «${ap.univ}»` : '') + ' (' + file.name + ')';
         hist(s.id, me.id, what); writeAudit(me.id, 'Загрузил документ', s.id, what, true);
         res({ ok: true, id: did });
       } }, 120);
@@ -1150,10 +1262,24 @@
     if (T > hm(today, '10:06')) D.violations.push({ id: id(), user_id: V, day: today, kind: 'late', minutes: 18, student_id: null, ref: '', note: 'Пришёл в 10:18', excused: false, created_at: tstr(at(10, 18)) });
     D.aways.push({ id: id(), user_id: E, day: today, kind: 'call', start: tstr(new Date(T.getTime() - 7 * 6e4)), end_at: '' });
     // вузы-партнёры (выдуманные контакты)
-    [['Пекинский ун-т', 'Пекин', 'бакалавриат, языковые курсы', 'Ms. Li', '+86 10 0000 0001', 'admission@example.com', '30 000 юаней в год', '10% от первого года', 'Подача до 1 марта'],
-      ['Уханьский ун-т', 'Ухань', 'бакалавриат, магистратура', 'Mr. Zhang', '+86 27 0000 0002', 'intl@example.com', '22 000 юаней в год', '8%', ''],
-      ['Харбинский политех', 'Харбин', 'инженерия, IT', 'Ms. Wang', '+86 451 0000 0003', 'study@example.com', '25 000 юаней в год', '2 000 $ за студента', 'Гранты для отличников']]
+    [['Пекинский ун-т', 'Пекин', 'бакалавриат, языковые курсы', 'Ms. Li', '+86 10 0000 0001', 'admission@example.com', '30 000 юаней в год', '10% от первого года', 'Подача до 1 марта', dstr(addDays(T, 60))],
+      ['Уханьский ун-т', 'Ухань', 'бакалавриат, магистратура', 'Mr. Zhang', '+86 27 0000 0002', 'intl@example.com', '22 000 юаней в год', '8%', '', dstr(addDays(T, 35))],
+      ['Харбинский политех', 'Харбин', 'инженерия, IT', 'Ms. Wang', '+86 451 0000 0003', 'study@example.com', '25 000 юаней в год', '2 000 $ за студента', 'Гранты для отличников', '']]
       .forEach(r => { const p = { id: id(), created_at: ago(15) }; PFIELDS.forEach((k, j) => p[k] = r[j]); D.partners.push(p); });
+    // заявки в вузы: у каждого, кого уже подавали, — заявка из прежних данных (как appsMigrate), у части — ещё и запасной вуз
+    D.students.forEach((s, i) => {
+      if (s.stage < 1) return;
+      const docs = D.docs.filter(d => d.student_id === s.id && (d.slot === 'adm' || d.slot === 'jw'));
+      const invited = docs.length > 0 || !!s.inv_no || s.stage > 1 || s.sub >= 3;
+      const name = s.inv_univ || s.university.split(',')[0], pr = partnerByName(name);
+      const a = { id: id(), student_id: s.id, partner_id: pr ? pr.id : 0, univ: name, program: s.university.includes(',') ? s.university.split(',')[1].trim() : '', sent_at: s.sub >= 2 || s.stage > 1 ? dstr(addDays(T, -10 - i)) : '',
+        deadline: pr ? pr.deadline : '', status: invited ? 'invited' : s.sub === 2 ? 'sent' : 'prep', inv_no: s.inv_no, inv_reg: s.inv_reg, inv_pay: s.inv_pay, inv_arr: s.inv_arr,
+        chosen: invited, created_by: A, created_at: s.stage_since, updated_by: A, updated_at: s.stage_since };
+      D.apps.push(a); docs.forEach(d => { d.app = a.id; });
+      // запасной вуз у тех, кто сейчас на подаче
+      if (s.stage === 1 && s.sub >= 1 && i % 2 === 0) D.apps.push({ id: id(), student_id: s.id, partner_id: 0, univ: 'Шаньдунский ун-т', program: 'языковые курсы', sent_at: s.sub >= 2 ? dstr(addDays(T, -8)) : '', deadline: dstr(addDays(T, s.sub >= 2 ? -3 : 20)),
+        status: s.sub >= 2 ? 'wait' : 'prep', inv_no: '', inv_reg: '', inv_pay: '', inv_arr: '', chosen: false, created_by: A, created_at: s.stage_since, updated_by: A, updated_at: s.stage_since });
+    });
     // журнал действий за последние дни
     const from = ago(14, 0), plus = (s, min) => tstr(new Date(parseTS(s).getTime() + min * 6e4));
     D.workdays.forEach(w => {
