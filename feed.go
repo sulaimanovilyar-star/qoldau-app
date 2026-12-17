@@ -378,7 +378,7 @@ func feedLatest(u *User, afterPost, afterComment int64) (int64, int64, []string)
 				var imp bool
 				rows.Scan(&a, &body, &imp, &ment)
 				who := lb[a.Int64]
-				pre := "Лента"
+				pre := "Новости"
 				if imp {
 					pre = "Важное объявление"
 				}
