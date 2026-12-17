@@ -57,6 +57,7 @@ func checkKioskOld() {
 // kioskInfo: ответ window.qoldauPC — заблокирован ли компьютер и не старая ли там программа.
 func kioskInfo() kioskState {
 	s := loadKioskState()
+	s.Power = nil // внутренняя настройка сна окну не нужна
 	kioskOld.Lock()
 	s.Checking, s.Old = !kioskOld.done, s.Locked && kioskOld.old
 	kioskOld.Unlock()

@@ -24,6 +24,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -121,9 +123,19 @@ func kioskDir() string {
 // machineClientPath: адрес сервера для всех учёток этого компьютера (пишет kiosk-on).
 func machineClientPath() string { return filepath.Join(kioskDir(), "client.json") }
 
+// kioskSleep: прежние настройки спящего режима «от сети», чтобы вернуть их при снятии блокировки.
+// Заблокированный компьютер не засыпает (ночные обновления, «в сети»), а после снятия — как было.
+type kioskSleep struct {
+	Saved     bool   `json:"saved,omitempty"`
+	Standby   uint32 `json:"standby"`   // «спящий режим от сети», секунды (0 — никогда)
+	Hibernate uint32 `json:"hibernate"` // «гибернация от сети», секунды
+	Lid       uint32 `json:"lid"`       // «при закрытии крышки от сети» (0 — ничего не делать)
+}
+
 type kioskState struct {
-	Locked  bool   `json:"locked"`
-	Changed string `json:"changed"`
+	Locked  bool        `json:"locked"`
+	Changed string      `json:"changed"`
+	Power   *kioskSleep `json:"power,omitempty"` // прежний сон — вернуть при kiosk-off (в окно не отдаётся)
 	// только для окна (window.qoldauPC), в kiosk.json не пишутся: программа учётки «Сотрудник» старая и сама
 	// не обновится (kioskupd_windows.go checkKioskOld); checking — эта проверка ещё идёт
 	Old      bool `json:"old,omitempty"`
@@ -139,9 +151,107 @@ func loadKioskState() (s kioskState) {
 	return
 }
 
-func saveKioskState(locked bool) {
-	b, _ := json.MarshalIndent(kioskState{Locked: locked, Changed: time.Now().Format("2006-01-02 15:04:05")}, "", "  ")
+func nowKiosk() string { return time.Now().Format("2006-01-02 15:04:05") }
+
+func writeKioskState(s kioskState) {
+	b, _ := json.MarshalIndent(s, "", "  ")
 	os.WriteFile(kioskStatePath(), b, 0o644)
+}
+
+// saveKioskState меняет только отметку о блокировке, не теряя сохранённых настроек сна.
+func saveKioskState(locked bool) {
+	writeKioskState(kioskState{Locked: locked, Changed: nowKiosk(), Power: loadKioskState().Power})
+}
+
+// ---------- спящий режим: заблокированный компьютер не засыпает ----------
+
+var reHexIdx = regexp.MustCompile(`0x([0-9a-fA-F]{1,8})`)
+
+// parsePowerAC: значение «от сети» (AC) из вывода «powercfg /q». В выводе AC — предпоследнее
+// шестнадцатеричное значение, DC — последнее. Так работает и на русской, и на английской Windows
+// (не ищем переведённый текст: вывод powercfg в консоли идёт не в UTF-8, и слова не совпали бы).
+func parsePowerAC(out string) (uint32, bool) {
+	var vals []uint32
+	for _, m := range reHexIdx.FindAllStringSubmatch(out, -1) {
+		if n, err := strconv.ParseUint(m[1], 16, 32); err == nil {
+			vals = append(vals, uint32(n))
+		}
+	}
+	if len(vals) < 2 {
+		return 0, false
+	}
+	return vals[len(vals)-2], true // предпоследнее = AC (последнее = DC)
+}
+
+// powercfgDisableArgs: выключить спящий режим и гибернацию «от сети» и действие «закрыть крышку».
+func powercfgDisableArgs() [][]string {
+	return [][]string{
+		{"/change", "standby-timeout-ac", "0"},
+		{"/change", "hibernate-timeout-ac", "0"},
+		{"/setacvalueindex", "SCHEME_CURRENT", "SUB_BUTTONS", "LIDACTION", "0"},
+		{"/setactive", "SCHEME_CURRENT"},
+	}
+}
+
+// powercfgRestoreArgs: вернуть прежние значения «от сети».
+func powercfgRestoreArgs(p kioskSleep) [][]string {
+	n := func(v uint32) string { return strconv.FormatUint(uint64(v), 10) }
+	return [][]string{
+		{"/setacvalueindex", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE", n(p.Standby)},
+		{"/setacvalueindex", "SCHEME_CURRENT", "SUB_SLEEP", "HIBERNATEIDLE", n(p.Hibernate)},
+		{"/setacvalueindex", "SCHEME_CURRENT", "SUB_BUTTONS", "LIDACTION", n(p.Lid)},
+		{"/setactive", "SCHEME_CURRENT"},
+	}
+}
+
+func powercfgQueryAC(sub, setting string) (uint32, bool) {
+	out, err := hiddenCmd("powercfg", "/q", "SCHEME_CURRENT", sub, setting).Output()
+	if err != nil {
+		return 0, false
+	}
+	return parsePowerAC(string(out))
+}
+
+func readSleepAC() kioskSleep {
+	var p kioskSleep
+	if v, ok := powercfgQueryAC("SUB_SLEEP", "STANDBYIDLE"); ok {
+		p.Standby = v
+	}
+	if v, ok := powercfgQueryAC("SUB_SLEEP", "HIBERNATEIDLE"); ok {
+		p.Hibernate = v
+	}
+	if v, ok := powercfgQueryAC("SUB_BUTTONS", "LIDACTION"); ok {
+		p.Lid = v
+	}
+	return p
+}
+
+func runPowercfg(args []string) {
+	if err := hiddenCmd("powercfg", args...).Run(); err != nil {
+		// настройки сна — не главное: если не вышло, блокировку всё равно не срываем
+		fmt.Println("Примечание: powercfg", strings.Join(args, " "), "—", err)
+	}
+}
+
+// ensureSleepDisabled выключает спящий режим «от сети» и возвращает прежние значения для kiosk-off.
+// При повторной блокировке прежние значения уже сохранены — их не перезаписываем (сейчас там уже «никогда»).
+func ensureSleepDisabled() *kioskSleep {
+	p := loadKioskState().Power
+	if p == nil || !p.Saved {
+		np := readSleepAC()
+		np.Saved = true
+		p = &np
+	}
+	for _, a := range powercfgDisableArgs() {
+		runPowercfg(a)
+	}
+	return p
+}
+
+func restoreSleepAC(p kioskSleep) {
+	for _, a := range powercfgRestoreArgs(p) {
+		runPowercfg(a)
+	}
 }
 
 // ---------- запреты для учётки «Сотрудник» ----------
@@ -450,7 +560,9 @@ func kioskOn() error {
 		return err
 	}
 	setMachineDefaults()
-	saveKioskState(true)
+	step("Выключаю спящий режим от сети: заблокированный компьютер не должен засыпать (ночные обновления, «в сети»)...")
+	pw := ensureSleepDisabled()
+	writeKioskState(kioskState{Locked: true, Changed: nowKiosk(), Power: pw})
 
 	fmt.Println()
 	fmt.Println("ГОТОВО! Компьютер заблокирован для сотрудника.")
@@ -475,9 +587,13 @@ func kioskOff() error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return errNeedAdminLock
 	}
+	if st := loadKioskState(); st.Power != nil && st.Power.Saved {
+		step("Возвращаю прежние настройки спящего режима...")
+		restoreSleepAC(*st.Power)
+	}
 	sid, _, _, err := windows.LookupSID("", kioskAccount())
 	if err != nil {
-		saveKioskState(false)
+		writeKioskState(kioskState{Locked: false, Changed: nowKiosk()})
 		step("Учётки «" + kioskFullName + "» на этом компьютере нет: снимать нечего.")
 		return nil
 	}
@@ -491,7 +607,7 @@ func kioskOff() error {
 	if err := setKioskFlags(kioskUserFlags | ufAccountDisable); err != nil {
 		return err
 	}
-	saveKioskState(false)
+	writeKioskState(kioskState{Locked: false, Changed: nowKiosk()})
 	fmt.Println()
 	fmt.Println("ГОТОВО! Блокировка снята. Сотрудник входит в Windows как раньше, в свою учётку.")
 	fmt.Println("Заблокировать снова: Qoldau → меню с именем директора → «Блокировка этого компьютера».")

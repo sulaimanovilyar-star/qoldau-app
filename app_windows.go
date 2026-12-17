@@ -45,7 +45,24 @@ var (
 	procDpiCtx     = user32.NewProc("SetProcessDpiAwarenessContext")
 	procAttachCon  = kernel32.NewProc("AttachConsole")
 	procAllocCon   = kernel32.NewProc("AllocConsole")
+	procSetThrExec = kernel32.NewProc("SetThreadExecutionState")
 )
+
+// setAwake: пока сотрудник работает в Qoldau, компьютер не уходит в спящий режим (экран гаснуть может).
+// Нужно, чтобы программа обновлялась ночью и «в сети» показывало правду. Просьба Илияра 17.12.2026.
+// Флаг у каждого потока свой: вызывать только на потоке окна (openWindow напрямую или через w.Dispatch).
+const (
+	esContinuous     = 0x80000000
+	esSystemRequired = 0x00000001
+)
+
+func setAwake(on bool) {
+	flags := uintptr(esContinuous)
+	if on {
+		flags |= esSystemRequired
+	}
+	procSetThrExec.Call(flags)
+}
 
 // sharpDPI: окна и текст чёткие при масштабе экрана 125–150% (иначе Windows растягивает картинку).
 // Вызывать до первого окна, в том числе до вопросов MessageBox.
@@ -244,6 +261,7 @@ func openWindow(find func() string, kiosk bool) bool {
 	bindScreen(w)       // «Экран сотрудника»: снимок экрана и нажатия директора (screen_windows.go)
 	newWebHost(w, hwnd) // WhatsApp и браузер внутри окна (webpane_windows.go)
 	if kiosk {
+		setAwake(true) // заблокированный компьютер («только Qoldau») не должен засыпать, пока окно открыто
 		w.Bind("qoldauPower", func(a string) { kioskPower(a) })
 		// окно старее сервера: новая версия — в папку учётки, программа из Program Files передаст ей работу
 		bindRenew(w, func() (*exec.Cmd, error) { return prepareKioskRenew(find) }) // kioskupd_windows.go
@@ -254,6 +272,8 @@ func openWindow(find func() string, kiosk bool) bool {
 		go checkKioskOld()
 		w.Bind("qoldauPC", func() kioskState { return kioskInfo() })
 		w.Bind("qoldauLockPC", func(on bool) string { return startLockPC(w, on) })
+		// пока в окне работает сотрудник, компьютер не засыпает (страница включает это после входа)
+		w.Bind("qoldauAwake", func(on bool) { w.Dispatch(func() { setAwake(on) }) })
 		bindRenew(w, func() (*exec.Cmd, error) { return prepareRenew(find) }) // окно старее сервера: обновиться и открыться заново
 		w.Init(appInitJS + hostJS())
 	}

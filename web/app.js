@@ -130,6 +130,16 @@ function bindThemeButton() {
 }
 applyTheme(getTheme());
 
+// Пока в окне программы работает сотрудник, компьютер не уходит в спящий режим (app_windows.go qoldauAwake):
+// нужно для ночных обновлений и чтобы «в сети» было правдой. В браузере и под учёткой директора — ничего.
+let awakeOn = null;
+function keepAwake(on) {
+  on = !!on;
+  if (awakeOn === on) return;
+  awakeOn = on;
+  try { if (typeof window.qoldauAwake === 'function') window.qoldauAwake(on); } catch (e) { }
+}
+
 // ---------- запуск ----------
 async function boot() {
   const st = await api('GET', '/api/state').catch(e => ({ error: e.message }));
@@ -144,6 +154,7 @@ async function boot() {
   S.meta = await api('GET', '/api/meta');
   S.me = S.meta.me;
   document.body.classList.toggle('emp', !fullRole(S.me.role));
+  keepAwake(!fullRole(S.me.role) && !S.me.as_by); // сотрудник работает — компьютеру не давать заснуть
   // после обновления возвращаем сотрудника в тот же раздел (а ниже — в ту же карточку студента)
   if (afterUpdate && afterUpdate.uid && afterUpdate.uid !== S.me.id) afterUpdate = null; // вошёл другой сотрудник
   if (afterUpdate && !S.view && navItems().some(([k]) => k === afterUpdate.view)) S.view = afterUpdate.view;
@@ -167,7 +178,7 @@ async function boot() {
 }
 
 function renderLogin(msg) {
-  S.me = null; webProfile(); // вышел — его WhatsApp и браузер закрываются
+  S.me = null; webProfile(); keepAwake(false); // вышел — его WhatsApp и браузер закрываются, компьютер снова может спать
   document.body.classList.remove('webv');
   $('#app').innerHTML = `<div class="login"><form id="lf">
     <img class="login-logo" src="${LOGO}" alt="Qoldau Study">${typeof nyLogin === "function" ? nyLogin() : ""}<div class="sub" style="text-align:center">Вход в программу. С этого входа начинается рабочий день.</div>
