@@ -106,7 +106,7 @@ func teachNetGate(h http.Handler) http.Handler {
 						fail(w, 401, netClosedMsg)
 						return
 					}
-					r.Header.Del("Cookie") // для «состояния» — как будто не входил
+					dropCookie(r, cookieName) // для «состояния» — как будто не входил (метка компьютера остаётся)
 				}
 			}
 		}

@@ -73,6 +73,44 @@ func newToken() string {
 	return hex.EncodeToString(b)
 }
 
+// Метка компьютера: постоянная кука qoldau_pc в окне программы или в браузере. Её выдаёт /api/state при
+// первом открытии Qoldau. Неверные входы считаются по адресу и метке (hLogin): компьютеры за вторым
+// роутером приходят к серверу с одного адреса, и ошибки одного не должны закрывать вход остальным.
+const pcCookie = "qoldau_pc"
+
+var pcMarkRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// pcMark: метка компьютера из запроса; "" — метки нет или она не такая, какие выдаёт сервер.
+func pcMark(r *http.Request) string {
+	if c, err := r.Cookie(pcCookie); err == nil && pcMarkRe.MatchString(c.Value) {
+		return c.Value
+	}
+	return ""
+}
+
+// givePCMark: выдать метку компьютеру, у которого её ещё нет. Браузеры держат куку не дольше ~400 дней,
+// потом компьютер просто получит новую метку.
+func givePCMark(w http.ResponseWriter, r *http.Request) {
+	if pcMark(r) != "" {
+		return
+	}
+	b := make([]byte, 16)
+	rand.Read(b)
+	http.SetCookie(w, &http.Cookie{Name: pcCookie, Value: hex.EncodeToString(b), Path: "/", MaxAge: 10 * 365 * 24 * 3600,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode})
+}
+
+// dropCookie: убрать из запроса одну куку, остальные (метку компьютера) оставить.
+func dropCookie(r *http.Request, name string) {
+	keep := r.Cookies()
+	r.Header.Del("Cookie")
+	for _, c := range keep {
+		if c.Name != name {
+			r.AddCookie(c)
+		}
+	}
+}
+
 func loadUser(id int64) (*User, error) {
 	u := &User{}
 	var pass string
@@ -229,6 +267,7 @@ func setSession(w http.ResponseWriter, r *http.Request, uid int64) {
 }
 
 func hState(w http.ResponseWriter, r *http.Request) {
+	givePCMark(w, r) // метка этого компьютера: по ней считаются неверные входы (hLogin)
 	var n int
 	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='director' AND pass<>''`).Scan(&n)
 	u := sessionUser(r)
@@ -318,7 +357,9 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r).String()
-	if d := ipLogins.wait(ip); d > 0 {
+	// компьютер — адрес и метка: за вторым роутером у всех компьютеров офиса один адрес
+	dev := ip + "|" + pcMark(r)
+	if d := max(devLogins.wait(dev), ipLogins.wait(ip)); d > 0 {
 		fail(w, 429, waitText(d))
 		return
 	}
@@ -328,22 +369,19 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 	// логины хранятся маленькими буквами: «Slnot» и «slnot» — один и тот же логин
 	err := db.QueryRow(`SELECT id,pass,active,failed,locked_until,role FROM users WHERE login=?`, strings.ToLower(strings.TrimSpace(in.Login))).Scan(&id, &pass, &active, &failed, &locked, &role)
 	if err == nil && role == "pending" {
-		ipLogins.fail(ip) // попытка всё равно считается: подбирать логины этим нельзя
+		loginFail(ip, dev) // попытка всё равно считается: подбирать логины этим нельзя
 		fail(w, 400, "Учётка ещё не подтверждена. Когда администратор её подтвердит, он скажет тебе пароль для входа.")
 		return
 	}
 	if err != nil || active != 1 || pass == "" || role == "pending" {
 		bcrypt.CompareHashAndPassword(fakeHash(), []byte(in.Password)) // столько же времени, сколько настоящая проверка
-		d := "логин: " + trunc(in.Login, 40)
-		if ipLogins.fail(ip) {
-			d += "; с этого адреса вход закрыт на 15 минут"
-		}
+		d := "логин: " + trunc(in.Login, 40) + loginFail(ip, dev)
 		writeAudit(id, ip, "Неудачный вход", nil, d, false)
 		time.Sleep(400 * time.Millisecond)
 		fail(w, 400, "Неверный логин или пароль")
 		return
 	}
-	pcKey, acctKey := strconv.FormatInt(id, 10)+"|"+ip, strconv.FormatInt(id, 10)
+	pcKey, acctKey := strconv.FormatInt(id, 10)+"|"+dev, strconv.FormatInt(id, 10) // учётка на этом компьютере: id|адрес|метка
 	if fromNet(r) {
 		// подбор из интернета закрывает только вход из интернета: директору и учителю в офисе он не мешает
 		acctKey += "|net"
@@ -364,9 +402,7 @@ func hLogin(w http.ResponseWriter, r *http.Request) {
 		if pcLocked || acctLocked {
 			securityAlert(id, ip, in.Login)
 		}
-		if ipLogins.fail(ip) {
-			d += "; с этого адреса вход закрыт на 15 минут"
-		}
+		d += loginFail(ip, dev)
 		writeAudit(id, ip, "Неудачный вход", nil, d, false)
 		time.Sleep(400 * time.Millisecond)
 		fail(w, 400, "Неверный логин или пароль")

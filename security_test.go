@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,8 @@ func TestHostCheck(t *testing.T) {
 	}
 }
 
-// Подбор паролей: с одного адреса 15 неверных входов — вход с него закрыт, даже с верным паролем.
+// Подбор паролей: с одного компьютера 15 неверных входов — вход с него закрыт, даже с верным паролем.
+// Здесь компьютер без метки (не открывал /api/state): такие запросы с одного адреса считаются вместе.
 func TestLoginRateLimit(t *testing.T) {
 	dir, _ := setupTeam(t)
 	c := newClient(t, dir.srv)
@@ -38,8 +40,103 @@ func TestLoginRateLimit(t *testing.T) {
 	if code, m, _ := c.do("POST", "/api/login", map[string]string{"login": "udocs", "password": "passdocs"}); code != 429 || !strings.Contains(fmt.Sprint(m["error"]), "Попробуй через") {
 		t.Fatalf("после 15 неудач вход не закрыт: %d %v", code, m)
 	}
-	ipLogins.reset("127.0.0.1")
+	devLogins.reset("127.0.0.1|")
 	c.ok("POST", "/api/login", map[string]string{"login": "udocs", "password": "passdocs"})
+}
+
+// pcMarkOf: метка компьютера (кука qoldau_pc), которую сервер выдал этому клиенту; "" — не выдал.
+func pcMarkOf(c *client) string {
+	u, _ := url.Parse(c.srv.URL)
+	for _, k := range c.h.Jar.Cookies(u) {
+		if k.Name == pcCookie {
+			return k.Value
+		}
+	}
+	return ""
+}
+
+// Компьютеры за одним роутером приходят к серверу с одного адреса. Неверные входы считаются по компьютеру
+// (адрес и метка qoldau_pc, её выдаёт /api/state): ошибки одного не закрывают вход другому. Общий предел
+// на адрес — 50 неудач за 15 минут, и он закрывает вход даже с новой меткой.
+func TestLoginLimitsPerPC(t *testing.T) {
+	clock := setClock(t, "2026-12-17 11:00:00")
+	dir, _ := setupTeam(t)
+	ids := teamIDs(t, dir)
+	mark := pcMarkOf
+	pc := func() *client { // ещё один компьютер за тем же роутером: тот же адрес, своя метка
+		c := newClient(t, dir.srv)
+		c.ok("GET", "/api/state", nil)
+		if !pcMarkRe.MatchString(mark(c)) {
+			t.Fatalf("компьютер не получил метку: %q", mark(c))
+		}
+		return c
+	}
+	login := func(c *client, l, p string) (int, string) {
+		code, m, _ := c.do("POST", "/api/login", map[string]string{"login": l, "password": p})
+		return code, fmt.Sprint(m["error"])
+	}
+	a, b := pc(), pc()
+	ma := mark(a)
+	if ma == mark(b) {
+		t.Fatal("у двух компьютеров одна метка")
+	}
+	a.ok("GET", "/api/state", nil)
+	if mark(a) != ma {
+		t.Fatal("метка компьютера сменилась при повторном открытии")
+	}
+
+	// 5 неверных паролей к учётке на A: она закрыта только на A
+	for i := 0; i < 5; i++ {
+		login(a, "udocs", "ne-tot-parol")
+	}
+	if code, e := login(a, "udocs", "passdocs"); code == 200 || !strings.Contains(e, "Слишком много неверных паролей") {
+		t.Fatalf("после 5 неверных паролей учётка на этом компьютере открыта: %d %s", code, e)
+	}
+	if code, e := login(b, "udocs", "passdocs"); code != 200 {
+		t.Fatalf("ошибки на соседнем компьютере закрыли учётку: %d %s", code, e)
+	}
+	// новый пароль от администратора открывает учётку и на A
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", ids["docs"]), map[string]any{"password": "Novyi-docs-2026"})
+	if code, e := login(a, "udocs", "Novyi-docs-2026"); code != 200 {
+		t.Fatalf("новый пароль не открыл учётку на этом компьютере: %d %s", code, e)
+	}
+
+	// 15 неудачных входов с A (5 уже было): ждёт только A
+	for i := 5; i < 15; i++ {
+		login(a, fmt.Sprintf("nobody%d", i), "wrong-pass")
+	}
+	if code, e := login(a, "udocs", "Novyi-docs-2026"); code != 429 || !strings.Contains(e, "Попробуй через") {
+		t.Fatalf("после 15 неудач с компьютера вход с него открыт: %d %s", code, e)
+	}
+	if code, e := login(b, "udocs", "Novyi-docs-2026"); code != 200 {
+		t.Fatalf("ошибки соседнего компьютера закрыли вход: %d %s", code, e)
+	}
+
+	// все компьютеры за роутером вместе: 50 неудач с адреса — адрес закрыт, даже с новой меткой
+	for n := 0; n < 3; n++ {
+		c := pc()
+		for i := 0; i < 12; i++ {
+			login(c, fmt.Sprintf("x%d-%d", n, i), "wrong-pass")
+		}
+	}
+	if code, e := login(pc(), "udocs", "Novyi-docs-2026"); code != 429 || !strings.Contains(e, "Попробуй через") {
+		t.Fatalf("после 50 неудач с адреса вход открыт: %d %s", code, e)
+	}
+	if st, _, _ := b.do("GET", "/api/meta", nil); st != 200 {
+		t.Fatalf("кто уже вошёл, должен работать дальше: %d", st)
+	}
+	for _, s := range []string{"с этого компьютера вход закрыт", "с этого адреса вход закрыт"} {
+		var n int
+		db.QueryRow(`SELECT COUNT(*) FROM audit WHERE action='Неудачный вход' AND detail LIKE ?`, "%"+s+"%").Scan(&n)
+		if n == 0 {
+			t.Errorf("в журнале нет записи «%s»", s)
+		}
+	}
+	// через 15 минут вход открыт снова
+	clock("2026-12-17 11:16:00")
+	if code, e := login(pc(), "udocs", "Novyi-docs-2026"); code != 200 {
+		t.Fatalf("через 15 минут вход не открылся: %d %s", code, e)
+	}
 }
 
 // Первый пароль директора задаётся только с самого сервера.

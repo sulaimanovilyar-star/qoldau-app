@@ -80,6 +80,12 @@ func TestTeachNetGate(t *testing.T) {
 	if _, m, _ := docsNet.do("GET", "/api/state", nil); m["user"] != nil {
 		t.Errorf("из интернета «состояние» показало вход сотрудника отдела: %v", m["user"])
 	}
+	// убирается только вход, метка компьютера остаётся: повторное «состояние» не выдаёт новую
+	if mk := pcMarkOf(docsNet); !pcMarkRe.MatchString(mk) {
+		t.Errorf("из интернета компьютер не получил метку: %q", mk)
+	} else if docsNet.do("GET", "/api/state", nil); pcMarkOf(docsNet) != mk {
+		t.Error("из интернета метка компьютера сменилась при повторном «состоянии»")
+	}
 	if st, _, _ := emp["docs"].do("GET", "/api/students", nil); st != 200 {
 		t.Errorf("в офисе сотрудник отдела должен работать как раньше: %d", st)
 	}
