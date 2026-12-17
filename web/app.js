@@ -2486,7 +2486,13 @@ async function viewPayAll() {
   const sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0);
   const all = [...ex, ...sl], leftAll = sum(all, 'left');
   const groups = [];
-  for (const x of all) { let g = groups.find(([t]) => t === x.group); if (!g) groups.push(g = [x.group, []]); g[1].push(x); }
+  // в списке — люди из «Сотрудников» (Iliyar: «очень много сотрудников», «кто добавляется в Сотрудники — сюда»).
+  // Карточки зарплаты продаж без учётки в программе (перенесены из Бугмашины, ушедшие) — внизу, свёрнуто;
+  // там же те, кому в этом месяце ничего не начислено, не выплачено и не должно
+  const staffIds = new Set((S.meta.users || []).filter(u => !u.deleted).map(u => u.id));
+  const noAcc = sl.filter(x => !x.uid || !staffIds.has(x.uid));
+  const idle = all.filter(x => !noAcc.includes(x) && !x.total && !x.paid && !x.left);
+  for (const x of all) { if (idle.includes(x) || noAcc.includes(x)) continue; let g = groups.find(([t]) => t === x.group); if (!g) groups.push(g = [x.group, []]); g[1].push(x); }
   const opened = S.payOpen || (S.payOpen = new Set());
   const ava = x => { const ph = photoOf(x.uid); return ph ? `<img src="${ph}" alt="">` : esc(sInitials(x.name)); };
   const leftCell = x => x.left > 0 ? `<b class="${W.late ? 'badt' : ''}">${money(x.left)}</b>` : x.left < 0 ? `<span class="tag acc">переплата ${money(-x.left)}</span>` : '<span class="tag ok">выплачено</span>';
@@ -2507,6 +2513,12 @@ async function viewPayAll() {
       <div class="smonth"><button class="btn" id="paPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(M))}</b><button class="btn" id="paNext" aria-label="Следующий месяц">›</button></div></div></div>
     ${groups.map(([t, l]) => `<div class="pay-grp"><h3>${esc(t)}</h3><span class="sub">${l.length} · осталось ${money(sum(l, 'left'))}</span>${t === 'Продажники' ? '<a href="#" data-go="spay">Ведомость по неделям</a>' : ''}</div>
       <div class="slist">${l.map(row).join('')}</div>`).join('')}
+    ${noAcc.length ? `<details class="pay-idle" data-pi="acc" ${S.payNoAccOpen ? 'open' : ''}><summary>Нет в «Сотрудниках» (${noAcc.length})${noAcc.some(x => x.left > 0) ? ` · <span style="color:var(--bad)">кому-то из них должны ${money(sum(noAcc.filter(x => x.left > 0), 'left'))}</span>` : ''}</summary>
+      <p class="sub" style="margin:6px 0">Карточки зарплаты продаж без учётки в программе — перенесены из Бугмашины или человек ушёл. Убрать насовсем: «Подробно» → «Удалить». Если человек работает — заведи его в «Сотрудниках».</p>
+      <div class="slist">${noAcc.map(row).join('')}</div></details>` : ''}
+    ${idle.length ? `<details class="pay-idle" data-pi="idle" ${S.payIdleOpen ? 'open' : ''}><summary>Без начислений в этом месяце (${idle.length})</summary>
+      <p class="sub" style="margin:6px 0">Им ничего не начислено и не выплачено. Ушедших продажников можно убрать: «Подробно» → «Удалить».</p>
+      <div class="slist">${idle.map(row).join('')}</div></details>` : ''}
     ${!all.length ? '<p class="sub">Сотрудников с зарплатой пока нет. Оклад задаётся в «Сотрудниках».</p>' : ''}
     <p class="sub" style="margin-top:12px">Нажми на сотрудника — ниже раскроется расчёт. «Выплачено» — вместе с авансами. Подробная таблица отдела исполнения (дни, штрафы, переработка) — <a href="#" data-go="payexec">здесь</a>.</p>`;
   const exDetail = x => modal(`<h2>${esc(x.label || x.name)} · ${esc(monthLabel(M))}</h2><p class="sub">${esc(x.name)}</p>
@@ -2544,6 +2556,7 @@ async function viewPayAll() {
   });
   $$('[data-more]').forEach(b => b.onclick = () => { const x = byKey(b.dataset.more); if (x.kind === 'ex') exDetail(x); else spRowDialog(M, x.sid); });
   $('#paAdv').onclick = () => { S.view = 'advances'; render(); };
+  $$('.pay-idle').forEach(d => d.ontoggle = () => { if (d.dataset.pi === 'acc') S.payNoAccOpen = d.open; else S.payIdleOpen = d.open; });
   // «Аванс»: директор сам записывает выданный аванс (сотрудник забыл попросить, дали лично) — сразу «выплачено»
   $$('[data-adv]').forEach(b => b.onclick = () => { const x = byKey(b.dataset.adv); modal(`<h2>Аванс: ${esc(x.name)}</h2>
       <p class="sub">Запишется как уже выданный и вычтется из зарплаты за ${esc(monthLabel(M))}. Ошибся — «Заявки на аванс» → «Отменить выплату».</p>

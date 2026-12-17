@@ -82,7 +82,7 @@ async function spSheet(F, head, bind) {
 
 // окно сотрудника за месяц: недели, записи ведомости, выплаты и кнопки выплат
 function spRowDialog(month, sid) {
-  modal('<p class="sub">Загрузка…</p>', el => {
+  modal('<p class="sub">Загрузка…</p>', (el, close) => {
     el.style.width = 'min(960px,96vw)'; el.style.maxWidth = '960px';
     const draw = run(async () => {
       const d = await api('GET', '/api/salespay?month=' + month);
@@ -124,7 +124,14 @@ function spRowDialog(month, sid) {
         ${r.payouts.length ? `<h3 style="margin-top:14px">Выплаты</h3><div class="tablewrap"><table><tr><th>Когда</th><th>Что</th><th class="n">Сумма</th><th>Кто отметил</th></tr>
           ${r.payouts.map(p => `<tr><td>${fdt(p.paid_at)}</td><td>${p.kind === 'week' ? 'Неделя ' + weekLabel(p.week) : esc(SP_PAYOUT[p.kind] || p.kind)}</td><td class="n">${p.amount == null ? 'весь бонус недели' : money(p.amount)}</td><td>${esc(p.paid_by)}</td></tr>`).join('')}</table></div>` : ''}
         <label class="f" style="margin-top:12px">Заметка${ro ? `<span>${esc(r.note) || '—'}</span>` : `<textarea id="spNote" rows="2" maxlength="1000">${esc(r.note)}</textarea>`}</label>
-        <div class="row" style="margin-top:12px">${ro ? '' : '<button class="btn" id="spNoteSave">Сохранить заметку</button>'}<button class="btn" data-close>Закрыть</button></div>`;
+        <div class="row" style="margin-top:12px">${ro ? '' : '<button class="btn" id="spNoteSave">Сохранить заметку</button>'}<button class="btn" data-close>Закрыть</button>${ro ? '' : '<button class="btn bad" id="spDel" style="margin-left:auto" title="Убрать из зарплаты продаж с этого месяца">Удалить</button>'}</div>`;
+        // «Удалить» (Iliyar, 2026-12-18): человек уходит из зарплаты продаж с текущего месяца; прошлые месяцы, сделки и выплаты остаются
+        if ($('#spDel', el)) $('#spDel', el).onclick = run(async () => {
+          const from = thisMonth();
+          if (!confirm(`Убрать «${r.name}» из зарплаты продаж с ${monthLabel(from)}? Прошлые месяцы, сделки и выплаты останутся. Вернуть можно в «Ведомость по неделям» → «Сотрудники» (поле «В архиве с месяца»).`)) return;
+          await api('PATCH', `/api/salespay/staff/${sid}`, { archived_from: from });
+          toast('Убран из зарплаты продаж'); close(); render();
+        });
       const after = () => { draw(); (VIEWS[S.view] || viewSalesPay)(); };
       $$('[data-act]', el).forEach(b => b.onclick = run(async () => {
         const a = b.dataset.act;

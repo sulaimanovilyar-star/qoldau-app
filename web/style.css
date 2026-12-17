@@ -201,6 +201,7 @@ input[data-lock]:read-only{background:var(--pan);color:var(--mut);cursor:not-all
 .pay-grp{display:flex;align-items:baseline;gap:10px;margin:18px 0 8px;flex-wrap:wrap}.pay-grp h3{margin:0}.pay-grp a{margin-left:auto;font-size:13px}
 .pay-n{display:flex;flex-direction:column;align-items:flex-end;min-width:104px;white-space:nowrap}.pay-n .sub{font-size:12px}
 .pay-btn{min-width:96px;display:flex;justify-content:flex-end}
+.pay-idle{margin-top:18px}.pay-idle>summary{cursor:pointer;font-weight:600;color:var(--mut);padding:6px 0}
 @media (max-width:700px){.pay-n{min-width:0}.pay-btn{order:6;width:100%;justify-content:flex-start;padding-left:50px}}
 
 /* «Посмотреть фото»: на фото можно нажать; меню поверх окон */
