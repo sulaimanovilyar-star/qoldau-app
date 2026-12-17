@@ -59,24 +59,36 @@ func TestAdmissionsFunnel(t *testing.T) {
 	dir.ok("POST", fmt.Sprintf("/api/students/%d/move", s2), map[string]any{"stage": StApply, "sub": 3})
 	s3 := num(dir.ok("POST", "/api/students", map[string]any{"name": "Отказник"})["id"])
 	dir.ok("POST", fmt.Sprintf("/api/students/%d/move", s3), map[string]any{"stage": StDocs, "archived": true})
+	// договор расторгнут возвратом, карточки студента нет — тоже «Отказ» (раньше в «Поступление» не попадал вовсе,
+	// и поиск его не находил)
+	gone := num(dir.ok("POST", "/api/deals", map[string]any{"client": "Аружан Возврат", "amount": 1000, "date": "2026-03-01"})["id"])
+	dir.ok("POST", fmt.Sprintf("/api/deals/%d/items", gone), map[string]any{"kind": "payment", "date": "2026-03-02", "amount": 500, "method": "kaspi"})
+	dir.ok("POST", fmt.Sprintf("/api/deals/%d/items", gone), map[string]any{"kind": "refund", "date": "2026-04-10", "amount": 400, "note": "передумал"})
 
 	a := dir.ok("GET", "/api/admissions", nil)
 	c := a["counts"].(map[string]any)
-	if num(c["prep"]) != 1 || num(c["docs"]) != 1 || num(c["invited"]) != 1 || num(c["refused"]) != 1 {
+	if num(c["prep"]) != 1 || num(c["docs"]) != 1 || num(c["invited"]) != 1 || num(c["refused"]) != 2 {
 		t.Fatalf("воронка: %v", c)
 	}
 	k := a["kpi"].(map[string]any)
-	if num(k["total"]) != 4 || num(k["enrolled"]) != 1 || num(k["rate"]) != 33 || num(k["nouni"]) != 1 || num(k["nodocs"]) != 2 {
+	if num(k["total"]) != 5 || num(k["enrolled"]) != 1 || num(k["refused"]) != 2 || num(k["rate"]) != 25 || num(k["nouni"]) != 1 || num(k["nodocs"]) != 2 {
 		t.Errorf("показатели: %v", k)
 	}
+	refusedDeal := false
 	for _, x := range a["rows"].([]any) {
 		r := x.(map[string]any)
+		if r["name"] == "Аружан Возврат" {
+			refusedDeal = r["kind"] == "deal" && r["step"] == "refused" && num(r["id"]) == gone
+		}
 		if r["name"] == "Болат" && r["country"] != "Турция" {
 			t.Errorf("страна: %v", r)
 		}
 		if r["name"] == "Айгерим" && (r["owner"] == "" || num(r["docs_need"]) == 0) {
 			t.Errorf("ответственный или документы: %v", r)
 		}
+	}
+	if !refusedDeal {
+		t.Error("расторгнутый договор без студента не виден в «Поступлении» как «Отказ»")
 	}
 	if len(a["universities"].([]any)) != 2 || len(a["intakes"].([]any)) != 1 {
 		t.Errorf("вузы и наборы: %v %v", a["universities"], a["intakes"])

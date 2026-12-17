@@ -190,8 +190,21 @@ func hAdmissions(w http.ResponseWriter, r *http.Request, u *User) {
 			}
 			continue
 		}
+		if d.Terminated() {
+			// договор расторгнут возвратом, а карточки студента нет: шаг «Отказ» — так его видно в «Поступлении»
+			// и находит поиск (раньше такие сюда не попадали вовсе). Дней — с последнего возврата.
+			last := d.Date
+			for _, rf := range d.Refunds {
+				if rf.Date > last {
+					last = rf.Date
+				}
+			}
+			out = append(out, &AdmRow{Kind: "deal", ID: d.ID, Name: d.Client, Step: "refused", Program: d.Program, Manager: d.Manager,
+				Country: admCountry("", ""), Days: max(0, daysBetween(last, todayS()))})
+			continue
+		}
 		if !d.inMode(ModeMain) {
-			continue // 4+6/6+6 и расторгнутые в «Подготовку» не идут
+			continue // 4+6/6+6 в «Подготовку» не идут
 		}
 		out = append(out, &AdmRow{Kind: "deal", ID: d.ID, Name: d.Client, Step: "prep", Program: d.Program, Manager: d.Manager,
 			Country: admCountry("", ""), Days: max(0, daysBetween(d.Date, todayS()))})

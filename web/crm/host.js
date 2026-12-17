@@ -4,6 +4,11 @@
 // WhatsApp в программе Qoldau есть свой (раздел WhatsApp), поэтому mcp здесь нет.
 (function () {
   'use strict';
+  // подсказки прошлых вводов браузера не показываем (как в Qoldau, app.js): в них чужие имена и телефоны
+  document.addEventListener('focusin', e => {
+    const t = e.target;
+    if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.hasAttribute('autocomplete')) t.setAttribute('autocomplete', 'off');
+  }, true);
   const H = { 'X-Qoldau': '1' };
   async function req(method, url, body, headers) {
     const r = await fetch(url, { method, credentials: 'same-origin', headers: { ...H, ...(headers || {}) }, body });

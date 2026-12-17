@@ -592,6 +592,12 @@ function bindNavDrawer() {
   if (g) g.onclick = () => { const t = $('.top'), on = t.classList.toggle('srch'); g.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) $('#gsQ').focus(); };
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('navopen')) { setNavOpen(false); $('#hamb') && $('#hamb').focus(); } });
+// подсказки прошлых вводов браузера (выпадающий список под полем) не показываем: компьютер бывает общий,
+// а в них имена студентов и телефоны, которые вводили другие. Поля входа со своим autocomplete не трогаем.
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.hasAttribute('autocomplete')) t.setAttribute('autocomplete', 'off');
+}, true);
 
 // полоска статуса вверху: зелёная — работаешь, жёлтая — обед или отошёл, красная — опоздание или нет на месте
 function drawLive() {
@@ -1196,14 +1202,18 @@ const FILTERS = [['all', 'Все'], ['bad', 'Просрочено'], ['soon', '�
 const fltFn = { all: () => true, bad: s => s.days_left != null && s.days_left < 0, soon: s => s.days_left != null && s.days_left >= 0 && s.days_left <= 3, new: s => s.days <= 1, forgot: s => s.forgotten };
 function filterBar() {
   return `<div class="row"><div class="filters">${FILTERS.map(([k, t]) => `<button data-flt="${k}" class="${S.flt === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <input type="search" id="q" placeholder="Поиск по имени" value="${esc(S.q)}" style="width:220px"></div>`;
+    <input type="search" id="q" placeholder="Поиск по имени" value="${esc(S.q)}" style="width:220px" autocomplete="off"></div>`;
 }
 function bindFilters(rerender) {
   $$('[data-flt]').forEach(b => b.onclick = () => { S.flt = b.dataset.flt; rerender(); });
   const q = $('#q');
   if (q) q.oninput = () => { S.q = q.value; const pos = q.selectionStart; rerender(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
 }
-const applyFilters = list => list.filter(fltFn[S.flt] || fltFn.all).filter(s => !S.q || s.name.toLowerCase().includes(S.q.toLowerCase()));
+// поиск по имени: слова в любом порядке («Али Аружан» найдёт и «Аружан Али»), большие и маленькие буквы
+// одинаковы, казахские буквы как русские
+const qNorm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[әғқңөұүһі]/g, c => ({ ә: 'а', ғ: 'г', қ: 'к', ң: 'н', ө: 'о', ұ: 'у', ү: 'у', һ: 'х', і: 'и' })[c]);
+const nameHas = (name, q) => { const n = qNorm(name); return qNorm(q).split(/\s+/).filter(Boolean).every(w => n.includes(w)); };
+const applyFilters = list => list.filter(fltFn[S.flt] || fltFn.all).filter(s => !S.q || nameHas(s.name, S.q));
 
 function studentCard(s, opts = {}) {
   const need = S.meta.slots.filter(x => x.stage === 0 && x.required && (!x.cond || s[x.cond]));
@@ -1328,7 +1338,7 @@ async function viewCollected() {
   const draw = () => {
     const L = list.filter(s => !S.q || s.name.toLowerCase().includes(S.q.toLowerCase()));
     $('#main').innerHTML = `<div class="bar"><div><h1>Собранные</h1><p class="sub">Кого ты уже собрал и передал дальше</p></div>
-      <input type="search" id="q" placeholder="Поиск по имени" value="${esc(S.q)}" style="width:220px"></div>
+      <input type="search" id="q" placeholder="Поиск по имени" value="${esc(S.q)}" style="width:220px" autocomplete="off"></div>
       <div class="tablewrap"><table><tr><th>Студент</th><th>Вуз</th><th>Обновлён</th></tr>
       ${L.map(s => `<tr class="click" data-open="${s.id}"><td>${esc(s.name)}</td><td>${esc(s.university)}</td><td>${fdt(s.updated_at)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Пока пусто</td></tr>'}</table></div>`;
     bindFilters(draw); bindOpen();
@@ -1709,13 +1719,21 @@ async function viewAll() {
   const lawyer = S.me.role === 'lawyer';
   const [list, refused, rcases] = await Promise.all([api('GET', isDir ? '/api/students' : '/api/students?scope=all'), isDir ? api('GET', '/api/deals/refused').catch(() => []) : [],
     isDir || lawyer ? api('GET', '/api/refunds').then(r => r.open).catch(() => []) : []]);
-  // колонка «Отказались (возврат)»: не этап — сюда не перетаскивают; карточка открывает студента, если договор с ним связан
-  const refCol = () => !(isDir || lawyer) ? '' : `<div class="col kb-ref"><h3><span>Отказались (возврат)<small>у юриста и расторгнутые договоры</small></span><span>${rcases.length + refused.length}</span></h3>
-    ${rcases.map(c => `<div class="card bad" data-open="${c.student_id}"><b>${esc(c.student)}</b><span class="u">${esc(S.meta.stages[c.stage] || '')}</span>
+  // колонка «Отказались (возврат)»: не этап — сюда не перетаскивают; карточка открывает студента, если договор с ним связан.
+  // Поиск по имени действует и здесь. «Просрочено», «Срок», «Забытые», «Новые» — про сроки этапов, у отказавшихся их нет:
+  // с ними колонка пустая. Выбран сотрудник — его дела у юриста (он юрист или он отправил).
+  const refCol = () => {
+    if (!(isDir || lawyer)) return '';
+    const stageFlt = S.flt && S.flt !== 'all';
+    const rc = stageFlt ? [] : rcases.filter(c => (!S.q || nameHas(c.student, S.q)) && (!S.ownerFlt || String(c.lawyer_id) === S.ownerFlt || String(c.sent_by_id) === S.ownerFlt));
+    const rf = stageFlt || S.ownerFlt ? [] : refused.filter(x => !S.q || nameHas(x.name, S.q));
+    return `<div class="col kb-ref"><h3><span>Отказались (возврат)<small>у юриста и расторгнутые договоры</small></span><span>${rc.length + rf.length}</span></h3>
+    ${rc.map(c => `<div class="card bad" data-open="${c.student_id}"><b>${esc(c.student)}</b><span class="u">${esc(S.meta.stages[c.stage] || '')}</span>
       <div class="m"><span class="tag bad">${c.status === 'new' ? 'ждёт юриста' : 'у юриста'}</span>${c.lawyer ? `<span>${esc(c.lawyer)}</span>` : ''}</div>${c.reason ? `<div class="m"><span>${esc(c.reason)}</span></div>` : ''}</div>`).join('')}
-    ${refused.map(x => `<div class="card bad"${x.student_id ? ` data-open="${x.student_id}"` : ''}><b>${esc(x.name)}</b><span class="u">${esc(x.program || '—')}</span>
+    ${rf.map(x => `<div class="card bad"${x.student_id ? ` data-open="${x.student_id}"` : ''}><b>${esc(x.name)}</b><span class="u">${esc(x.program || '—')}</span>
       <div class="m"><span class="tag bad">возврат ${money(x.refund)}</span>${x.date ? `<span>${fd(x.date)}</span>` : ''}</div>${x.reason ? `<div class="m"><span>${esc(x.reason)}</span></div>` : ''}
-      <div class="m"><span class="sub">${x.student_id ? (x.archived ? 'в архиве' : 'ещё в работе — уберите в архив') : 'без карточки студента'}</span></div></div>`).join('')}${rcases.length + refused.length ? '' : '<p class="sub">Пусто</p>'}</div>`;
+      <div class="m"><span class="sub">${x.student_id ? (x.archived ? 'в архиве' : 'ещё в работе — уберите в архив') : 'без карточки студента'}</span></div></div>`).join('')}${rc.length + rf.length ? '' : `<p class="sub">${S.q || stageFlt || S.ownerFlt ? 'Никого не нашли' : 'Пусто'}</p>`}</div>`;
+  };
   const draw = () => {
     let L = applyFilters(list);
     if (S.ownerFlt) L = L.filter(s => String(s.owner_id) === S.ownerFlt);
@@ -3522,23 +3540,23 @@ async function viewAdmissions() {
   const F = S.adm || (S.adm = { view: 'board', q: '', uni: '', intake: '', country: '', flt: 'all', step: '' });
   const d = await api('GET', '/api/admissions');
   const draw = () => {
-    const q = F.q.trim().toLowerCase();
+    const q = F.q.trim(); // слова в любом порядке, казахские буквы как русские (nameHas)
     const L = d.rows.filter(r => admFltFn[F.flt](r) && (!F.uni || r.university === F.uni) && (!F.intake || r.intake === F.intake) && (!F.country || r.country === F.country)
-      && (!F.step || r.step === F.step) && (!q || [r.name, r.university, r.city, r.program, r.intake, r.manager].join(' ').toLowerCase().includes(q)));
+      && (!F.step || r.step === F.step) && (!q || nameHas([r.name, r.university, r.city, r.program, r.intake, r.manager].join(' '), q)));
     const k = d.kpi, steps = d.steps;
     const kt = (name, v, cls = '', flt = '', hint = '') => `<div class="tile ${cls}" ${flt ? `data-aflt="${flt}" style="cursor:pointer"` : ''} title="${esc(hint)}"><span class="sub">${name}</span><b>${v}</b></div>`;
     const docBar = r => r.docs_need ? `<span class="exbar admdoc" title="Документы сбора: ${r.docs_have} из ${r.docs_need}"><i style="width:${Math.round(r.docs_have * 100 / r.docs_need)}%;background:${r.docs_have < r.docs_need ? 'var(--warn)' : 'var(--ok)'}"></i></span><span class="sub">${r.docs_have}/${r.docs_need}</span>` : '';
     const card = r => `<div class="card admc" data-ar="${r.kind}:${r.id}" style="cursor:pointer"><b>${esc(r.name || 'без имени')}</b>
-      <div class="sub">${esc([r.university, r.city].filter(Boolean).join(' · ') || (r.kind === 'deal' ? 'продано, студента ещё нет' : 'вуз не выбран'))}</div>
+      <div class="sub">${esc([r.university, r.city].filter(Boolean).join(' · ') || (r.kind === 'deal' ? (r.step === 'refused' ? 'договор расторгнут возвратом' : 'продано, студента ещё нет') : 'вуз не выбран'))}</div>
       ${r.program || r.intake ? `<div class="sub">${esc([r.program, r.intake].filter(Boolean).join(' · '))}</div>` : ''}
       ${r.kind === 'student' && admActive(r) ? `<div class="row" style="gap:6px;margin-top:4px">${docBar(r)}</div>` : ''}
-      <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap"><span class="sub">${r.kind === 'deal' ? `продано ${since(r.days)}` : r.step === 'departed' ? (r.graduated === 1 ? 'окончил' : r.graduated === 0 ? 'не окончил' : 'учится') : r.step === 'refused' ? '' : `на этапе ${since(r.days)}`}</span>
+      <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap"><span class="sub">${r.kind === 'deal' ? (r.step === 'refused' ? 'студента нет' : `продано ${since(r.days)}`) : r.step === 'departed' ? (r.graduated === 1 ? 'окончил' : r.graduated === 0 ? 'не окончил' : 'учится') : r.step === 'refused' ? '' : `на этапе ${since(r.days)}`}</span>
         ${r.stale ? '<span class="tag warn">застрял</span>' : ''}${r.overdue ? '<span class="tag bad">срок прошёл</span>' : ''}${r.kind === 'student' && !r.university && r.step !== 'refused' ? '<span class="tag">без вуза</span>' : ''}
-        ${r.kind === 'deal' ? `<button class="btn sm" data-mkstu="${r.id}">+ студент</button>` : ''}</div>
+        ${r.kind === 'deal' && r.step !== 'refused' ? `<button class="btn sm" data-mkstu="${r.id}">+ студент</button>` : ''}</div>
       ${r.owner ? `<div class="sub">ведёт: ${esc(r.owner)}</div>` : ''}</div>`;
     const board = `<div class="kb admkb">${steps.map(s => { const C = L.filter(r => r.step === s.key); return `<div class="col"><h3 style="border-top:3px solid ${ADM_COLOR[s.key]}"><span>${esc(s.label)}<small>${esc(s.next)}</small></span><span>${C.length}</span></h3>${C.map(card).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`;
     const table = `<div class="tablewrap"><table><tr><th>Студент</th><th>Этап</th><th>Вуз</th><th>Программа</th><th>Набор</th><th>Документы</th><th>Ведёт</th><th class="n">Дней</th></tr>
-      ${L.map(r => `<tr data-ar="${r.kind}:${r.id}" style="cursor:pointer"><td><b>${esc(r.name)}</b>${r.kind === 'deal' ? ' <span class="tag">нет студента</span>' : ''}</td><td>${esc(steps.find(s => s.key === r.step).label)}${r.overdue ? ' <span class="tag bad">срок прошёл</span>' : ''}</td>
+      ${L.map(r => `<tr data-ar="${r.kind}:${r.id}" style="cursor:pointer"><td><b>${esc(r.name)}</b>${r.kind === 'deal' ? (r.step === 'refused' ? ' <span class="tag bad">возврат</span>' : ' <span class="tag">нет студента</span>') : ''}</td><td>${esc(steps.find(s => s.key === r.step).label)}${r.overdue ? ' <span class="tag bad">срок прошёл</span>' : ''}</td>
         <td>${esc(r.university || '—')}${r.city ? `<span class="sub"> · ${esc(r.city)}</span>` : ''}</td><td>${esc(r.program || '—')}</td><td>${esc(r.intake || '—')}</td>
         <td>${r.kind === 'student' ? `<div class="row" style="gap:6px">${docBar(r)}</div>` : ''}</td><td>${esc(r.owner || '—')}</td><td class="n ${r.stale ? 'warnt' : ''}">${r.days}</td></tr>`).join('') || '<tr><td colspan="8" class="sub">Ничего не найдено</td></tr>'}</table></div>`;
     const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
