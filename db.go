@@ -628,6 +628,16 @@ var schema = []string{
 		kind TEXT NOT NULL DEFAULT '',
 		kiosk INTEGER NOT NULL DEFAULT 0,
 		seen TEXT NOT NULL DEFAULT '')`,
+	// «Журнал сайтов» (weblog.go): какие сайты сотрудник открывал во встроенном браузере и когда.
+	// Только домен и заголовок вкладки — ни содержимого страниц, ни переписки.
+	`CREATE TABLE IF NOT EXISTS web_log(
+		id INTEGER PRIMARY KEY,
+		at TEXT NOT NULL,
+		user_id INTEGER NOT NULL,
+		host TEXT NOT NULL,
+		title TEXT NOT NULL DEFAULT '',
+		blocked INTEGER NOT NULL DEFAULT 0)`,
+	`CREATE INDEX IF NOT EXISTS web_log_user ON web_log(user_id, at)`,
 }
 
 // Индексы по колонкам, которые добавляются через addColumns (создаются после них).

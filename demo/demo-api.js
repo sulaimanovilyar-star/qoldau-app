@@ -1113,6 +1113,33 @@
     return { rows, total: L.length, offset: off };
   }, dir);
 
+  route('POST', '/api/me/weblog', () => ({ ok: true })); // в демо встроенного браузера нет, запись не вызывается
+  route('GET', '/api/weblog', q => {
+    if (!D.weblog) {
+      const emp = D.users.filter(u => !u.deleted && u.role !== 'director' && u.role !== 'admin').slice(0, 2);
+      const t = todayS(), y = dstr(addDays(parseDay(t), -1)); const S0 = []; let id = 1;
+      emp.forEach((u, i) => {
+        S0.push({ id: id++, at: t + ' 10:1' + i, user_id: u.id, host: 'web.whatsapp.com', title: 'WhatsApp', blocked: 0 });
+        S0.push({ id: id++, at: t + ' 12:2' + i, user_id: u.id, host: 'youtube.com', title: 'YouTube', blocked: 0 });
+        S0.push({ id: id++, at: y + ' 16:0' + i, user_id: u.id, host: 'vk.com', title: '', blocked: 1 });
+      });
+      D.weblog = S0;
+    }
+    let L = D.weblog.slice();
+    const uid = parseInt(q.get('user'), 10); if (!isNaN(uid)) L = L.filter(a => a.user_id === uid);
+    const qq = (q.get('q') || '').trim().toLowerCase();
+    if (qq) L = L.filter(a => a.host.toLowerCase().includes(qq) || (a.title || '').toLowerCase().includes(qq));
+    if (parseDay(q.get('from'))) L = L.filter(a => a.at >= q.get('from'));
+    if (parseDay(q.get('to'))) L = L.filter(a => a.at < dstr(addDays(parseDay(q.get('to')), 1)));
+    const k = q.get('kind');
+    if (k === 'open') L = L.filter(a => !a.blocked);
+    if (k === 'blocked') L = L.filter(a => a.blocked);
+    L.sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id);
+    const off = Math.max(0, parseInt(q.get('offset'), 10) || 0), lb = labels();
+    const rows = L.slice(off, off + 200).map(a => ({ id: a.id, at: a.at, who: auditWho(a.user_id, lb), host: a.host, title: a.title, blocked: !!a.blocked }));
+    return { rows, total: L.length, offset: off };
+  }, dir);
+
   let lastMatch = null;
   function handle(method, url, body) {
     // без new URL: в предпросмотре файла и в песочнице адрес страницы бывает "about:srcdoc" или "null"

@@ -270,7 +270,7 @@ function navItems0() {
   // «Контроль учителей» (директор включил галочку): раздел «Обучение» целиком, только смотреть
   const tw = !fullRole(r) && S.me.teach_watch ? [['teaching', 'Обучение']] : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
-  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
@@ -297,7 +297,7 @@ const NAV_TABS = {
   all: [['all', 'Студенты'], ['admissions', 'Поступление'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['refunds', 'Возвраты']],
   sales: [['sales', 'Все сделки', 'deals'], ['sales', 'Кто должен заплатить', 'due'], ['contracts', 'Договоры'], ['sales', 'Ошибки в сделках', 'control']],
   pay: [['pay', 'Кому сколько платить'], ['payexec', 'Отдел исполнения'], ['spay', 'Продажники'], ['advances', 'Аванс']],
-  users: [['users', 'Список'], ['time', 'Рабочее время'], ['audit', 'Журнал']],
+  users: [['users', 'Список'], ['time', 'Рабочее время'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов']],
   settings: [['settings', 'Настройки'], ['partners', 'Вузы-партнёры']],
 };
 const grouped = () => !!S.me && fullRole(S.me.role);
@@ -834,7 +834,7 @@ window.qoldauWebEvent = ev => {
     setBadge(ev.pane, ev.unread);
     if (ev.unread > before && S.view !== ev.pane) toast(`${WEBV[ev.pane]}: ${ev.unread} ${plural(ev.unread, 'новое сообщение', 'новых сообщения', 'новых сообщений')}`);
   }
-  if (ev.blocked) toast(`Сайт ${ev.blocked} закрыт директором. Если он нужен для работы, попроси директора добавить его в настройках.`, true);
+  if (ev.blocked) { toast(`Сайт ${ev.blocked} закрыт директором. Если он нужен для работы, попроси директора добавить его в настройках.`, true); wlLog(ev.blocked, '', true); }
   const isTab = /^web(-\d+)?$/.test(ev.pane || '');
   if (ev.error && $('#webpane') && (S.view === ev.pane || (S.view === 'web' && isTab && ev.pane === WT.cur))) $('#webpane').innerHTML = `<p class="err">${esc(ev.error)}</p>`;
   if (isTab) {
@@ -844,6 +844,7 @@ window.qoldauWebEvent = ev => {
       if (ev.url && !/^about:/.test(ev.url)) t.url = ev.url;
       if (ev.title) t.title = ev.title;
       if (changed) { wtSave(); drawWebTabs(); }
+      wlLog(wtHost(t.url), t.title, false); // журнал сайтов: домен открытой вкладки (weblog.go)
     }
     if (ev.pane === WT.cur) drawWebBar(st);
   }
@@ -993,6 +994,16 @@ function wtSave() {
     const tabs = WT.tabs.map(t => ({ url: t.url, title: t.title, pinned: t.pinned }));
     api('POST', '/api/me/prefs/webtabs', { tabs, cur: Math.max(0, WT.tabs.findIndex(t => t.id === WT.cur)) }).catch(() => { });
   }, 800);
+}
+// wlLog: записать открытый (или закрытый правилами) сайт в «Журнал сайтов» на сервере (weblog.go).
+// Шлём только домен и заголовок вкладки — ни адреса целиком, ни содержимого. Повтор того же домена
+// сервер не дублирует. Дебаунс по домену — чтобы дождаться заголовка, который приходит чуть позже.
+const wlT = {};
+function wlLog(host, title, blocked) {
+  if (!host || !wtOK() || !S.me) return;
+  if (blocked) { api('POST', '/api/me/weblog', { host, title: '', blocked: true }).catch(() => { }); return; }
+  clearTimeout(wlT[host]);
+  wlT[host] = setTimeout(() => { delete wlT[host]; api('POST', '/api/me/weblog', { host, title: title || '', blocked: false }).catch(() => { }); }, 1200);
 }
 function wtSwitch(id) {
   if (!WT.tabs.some(t => t.id === id)) return;
@@ -2181,6 +2192,40 @@ async function viewAudit() {
   if (A.q && document.activeElement === document.body) { const q = $('#auQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   if ($('#auPrev')) $('#auPrev').onclick = () => { A.offset = Math.max(0, d.offset - 200); viewAudit(); };
   if ($('#auNext')) $('#auNext').onclick = () => { A.offset = d.offset + 200; viewAudit(); };
+}
+
+// «Журнал сайтов»: какие сайты сотрудники открывали во встроенном браузере (weblog.go). Только директор/админ.
+async function viewSiteLog() {
+  const A = S.sitelog || (S.sitelog = { user: '', q: '', kind: '', from: '', to: '', offset: 0, per: '' });
+  const qs = new URLSearchParams(Object.entries(A).filter(([k, v]) => k !== 'per' && v !== '' && v !== 0)).toString();
+  const d = await api('GET', '/api/weblog' + (qs ? '?' + qs : ''));
+  const users = S.meta.users;
+  const kinds = [['', 'Все'], ['open', 'Открытые'], ['blocked', 'Заблокированные']];
+  const dd = n => { const t = new Date(); t.setDate(t.getDate() - n); return t.toISOString().slice(0, 10); };
+  const pers = [['', 'Всё время', '', ''], ['today', 'Сегодня', today(), today()], ['yest', 'Вчера', dd(1), dd(1)], ['week', '7 дней', dd(6), today()], ['month', 'Этот месяц', today().slice(0, 8) + '01', today()], ['own', 'Свой период']];
+  const who = A.user ? users.find(u => String(u.id) === A.user) : null;
+  const dayName = s => s === today() ? 'Сегодня' : s === dd(1) ? 'Вчера' : fd(s);
+  let lastDay = '';
+  $('#main').innerHTML = `<div class="bar"><div><h1>Журнал сайтов</h1><p class="sub">Какие сайты открывали во встроенном браузере. Только адрес сайта, без содержимого страниц и переписок.</p></div></div>
+    <div class="aupick"><span class="aulbl">Кто</span><div class="chips">${[{ id: '', name: 'Все сотрудники' }, ...users].map(u => `<button class="chip ${String(u.id) === A.user ? 'on' : ''}" data-au="${u.id}">${u.id ? `<span class="ava sm">${esc(initials(u.name))}</span>` : ''}${esc(u.name)}</button>`).join('')}</div></div>
+    <div class="aupick"><span class="aulbl">Что</span><div class="chips">${kinds.map(([k, t]) => `<button class="chip ${k === A.kind ? 'on' : ''}" data-ak="${k}">${t}</button>`).join('')}</div></div>
+    <div class="aupick"><span class="aulbl">Когда</span><div class="chips">${pers.map(([k, t]) => `<button class="chip ${k === A.per ? 'on' : ''}" data-ap="${k}">${t}</button>`).join('')}
+      ${A.per === 'own' ? `<input type="date" id="auFrom" value="${A.from}" title="С даты" style="width:150px"> — <input type="date" id="auTo" value="${A.to}" title="По дату" style="width:150px">` : ''}</div></div>
+    <input type="search" id="auQ" class="uq" value="${esc(A.q)}" placeholder="Найти сайт">
+    <h3 style="margin:6px 0 10px">${who ? esc(who.name) : 'Все сотрудники'} · найдено: ${d.total}</h3>
+    <div class="aulist">${d.rows.map(a => { const day = String(a.at).slice(0, 10), head = day !== lastDay ? `<div class="auday">${dayName(day)}</div>` : ''; lastDay = day;
+      return `${head}<div class="aurow ${a.blocked ? 'bad' : ''}"><span class="autime">${ft(a.at)}</span><span class="auwhat"><b>${esc(a.host)}</b>${a.blocked ? ' <span class="tag bad">заблокировано</span>' : ''}${a.title ? `<br><span class="sub">${esc(a.title)}</span>` : ''}</span>
+        ${who ? '' : `<span class="auwho">${esc(a.who)}</span>`}</div>`; }).join('') || '<p class="sub">Ничего не найдено. Выбери другого сотрудника или другое время.</p>'}</div>
+    <div class="row" style="margin-top:10px">${d.offset > 0 ? '<button class="btn" id="auPrev">← Новее</button>' : ''}${d.offset + d.rows.length < d.total ? '<button class="btn" id="auNext">Старее →</button>' : ''}</div>`;
+  const go = ch => { Object.assign(A, ch, { offset: 0 }); viewSiteLog(); };
+  $$('[data-au]').forEach(b => b.onclick = () => go({ user: b.dataset.au }));
+  $$('[data-ak]').forEach(b => b.onclick = () => go({ kind: b.dataset.ak }));
+  $$('[data-ap]').forEach(b => b.onclick = () => { const p = pers.find(x => x[0] === b.dataset.ap); go(p[0] === 'own' ? { per: 'own' } : { per: p[0], from: p[2], to: p[3] }); });
+  if ($('#auFrom')) { $('#auFrom').onchange = e => go({ from: e.target.value }); $('#auTo').onchange = e => go({ to: e.target.value }); }
+  let qT; $('#auQ').oninput = e => { clearTimeout(qT); qT = setTimeout(() => go({ q: e.target.value.trim() }), 600); };
+  if (A.q && document.activeElement === document.body) { const q = $('#auQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  if ($('#auPrev')) $('#auPrev').onclick = () => { A.offset = Math.max(0, d.offset - 200); viewSiteLog(); };
+  if ($('#auNext')) $('#auNext').onclick = () => { A.offset = d.offset + 200; viewSiteLog(); };
 }
 
 
@@ -3821,7 +3866,7 @@ function importAdmissionsDialog() {
   });
 }
 
-const VIEWS = { profile: viewProfile, refunds: viewRefunds, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
+const VIEWS = { profile: viewProfile, refunds: viewRefunds, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, sitelog: viewSiteLog, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 boot();
