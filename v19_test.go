@@ -227,6 +227,8 @@ func TestLateFineOrder(t *testing.T) {
 }
 
 func TestSalaryPaymentsAndCarry(t *testing.T) {
+	myPayOpen = true // проверка расчёта, который раньше видел сотрудник; раздел «Моя зарплата» закрыт с 18.12.2026
+	t.Cleanup(func() { myPayOpen = false })
 	setClock(t, "2026-12-03 09:00:00")
 	dir, emp := setupTeam(t)
 	ids := teamIDs(t, dir)

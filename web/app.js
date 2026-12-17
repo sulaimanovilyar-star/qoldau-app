@@ -272,13 +272,13 @@ function navItems0() {
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
   if (fullRole(r)) return [['feed', 'Лента'], ['summary', 'Сводка'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
-  if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
+  if (r === 'teacher') return [['feed', 'Лента'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
   if (r === 'sales' || r === 'rop') return [['feed', 'Лента'], ...tw, ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['partners', 'Вузы'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // юрист: возвраты (отказы) и все студенты — только смотреть (refunds.go), задачи и сообщения, зарплата и аванс
-  if (r === 'lawyer') return [['feed', 'Лента'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
+  if (r === 'lawyer') return [['feed', 'Лента'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
-  if (r === 'marketing') return [['feed', 'Лента'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['mypay', 'Моя зарплата'], ['advance', 'Аванс']];
+  if (r === 'marketing') return [['feed', 'Лента'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   const n = [['feed', 'Лента'], ['mine', 'Мои студенты']];
   if (r === 'docs') n.push(['collected', 'Собранные']);
   n.push(...tw);
@@ -287,7 +287,7 @@ function navItems0() {
   n.push(['disk', 'Диск']);
   n.push(...web);
   if (r === 'travel') n.push(['groups', 'Группы вылета']);
-  n.push(['mypay', 'Моя зарплата'], ['stats', 'Мои показатели'], ['advance', 'Аванс']);
+  n.push(['stats', 'Мои показатели'], ['advance', 'Аванс']);
   return n;
 }
 
@@ -298,7 +298,7 @@ const NAV_TABS = {
   all: [['all', 'Студенты'], ['admissions', 'Поступление'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['refunds', 'Возвраты']],
   // «Договоры» — отдельным пунктом слева (Iliyar, 2026-12-18): раньше были вкладкой здесь
   sales: [['sales', 'Все сделки', 'deals'], ['sales', 'Кто должен заплатить', 'due'], ['sales', 'Ошибки в сделках', 'control']],
-  pay: [['pay', 'Кому сколько платить'], ['payexec', 'Отдел исполнения'], ['spay', 'Продажники'], ['advances', 'Аванс']],
+  pay: [['pay', 'Зарплата'], ['payexec', 'Отдел исполнения'], ['spay', 'Продажники'], ['advances', 'Аванс']],
   users: [['users', 'Список'], ['time', 'Рабочее время'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов']],
   settings: [['settings', 'Настройки'], ['partners', 'Вузы-партнёры']],
 };
@@ -342,7 +342,14 @@ function navTitle() {
 // вкладки над разделом: Студенты · Поступление · Группы вылета · Архив и т. п.
 function drawTabs() {
   const el = $('#gtabs'); if (!el) return;
-  const tabs = grouped() && NAV_TABS[navGroupOf(S.view)];
+  // у «Зарплаты» вкладок над разделом нет (Iliyar, 2026-12-18): один список, авансы и подробные таблицы — кнопками в нём
+  if (grouped() && navGroupOf(S.view) === 'pay' && S.view !== 'pay') {
+    el.hidden = false; // авансы, подробные таблицы: одна кнопка обратно в «Зарплату»
+    el.innerHTML = '<div class="row" style="padding:10px 0"><button class="btn" id="gtBack">← Назад в «Зарплату»</button></div>';
+    $('#gtBack', el).onclick = () => { S.view = 'pay'; render(); };
+    return;
+  }
+  const tabs = grouped() && navGroupOf(S.view) !== 'pay' && NAV_TABS[navGroupOf(S.view)];
   el.hidden = !tabs;
   if (!tabs) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="tabs" role="tablist">${tabs.map((t, i) => { const n = tabBadge(t); return `<button data-gt="${i}" role="tab" aria-selected="${tabOn(t)}" class="${tabOn(t) ? 'on' : ''}">${esc(t[1])}${n ? ` <span class="cnt">${n}</span>` : ''}</button>`; }).join('')}</div>`;
@@ -2398,32 +2405,56 @@ async function viewPayAll() {
   const [d, s] = await Promise.all([api('GET', '/api/payroll?month=' + M), api('GET', '/api/salespay?month=' + M).catch(() => null)]);
   if (S.view !== 'pay') return;
   const W = d.window || {};
-  const ex = d.rows.map((p, i) => ({ i, name: p.name, label: p.label, p,
+  // «Зарплата» одним списком (Iliyar, 2026-12-18): сотрудники по отделам; в строке — из чего сумма, выплачено (вместе
+  // с авансами) и осталось; нажал — ниже раскрывается карточка: дни, оклад, премия (только отдел исполнения), итог начислений.
+  const ex = d.rows.map((p, i) => ({ i, key: 'e' + i, kind: 'ex', uid: p.user_id, name: p.name, label: p.label, p, group: S.meta.roles[p.role] || p.label || 'Отдел исполнения',
     what: `оклад ${money(p.salary_due)} + премия ${money(p.bonus_after)}${p.overtime_pay ? ` + переработка ${money(p.overtime_pay)}` : ''}${p.fines ? ` − штрафы ${money(p.fines)}` : ''}`,
-    total: p.total, paid: p.tracked ? p.paid : 0, left: p.tracked ? p.left : p.to_pay }));
-  const sl = (s ? s.rows : []).map(r => ({ sid: r.staff_id, name: r.name, label: (s.kinds || {})[r.kind] || 'Продажник',
-    what: `оклад ${money(r.salary)} + проценты с продаж ${money(r.sales_bonus)}${r.deals_n ? ` (${spDeals(r.deals_n)})` : ''}${r.manual ? ` + ${money(r.manual)}` : ''}${r.deduction ? ` − ${money(r.deduction)}` : ''}`,
-    total: r.gross, paid: r.settle.paid_total, left: r.settle.net_remaining }));
+    total: p.total, cash: p.tracked ? p.paid : 0, paid: (p.tracked ? p.paid : 0) + (p.advance || 0), left: p.tracked ? p.left : p.to_pay,
+    grid: [['Отработано дней', `${p.days_paid} из ${p.days_month}`],
+      ['Оклад', money(p.salary_due) + (p.salary_due !== p.salary ? ` <span class="sub">из ${money(p.salary)}</span>` : '')],
+      ['Премия', money(p.bonus_after) + (p.bonus !== p.bonus_after ? ` <span class="sub">из ${money(p.bonus)}</span>` : '')],
+      p.fines ? ['Штрафы', `<span style="color:var(--bad)">−${money(p.fines)}</span>`] : null,
+      p.overtime_pay ? ['Переработка', `${hmin(p.overtime_min)} · ${money(p.overtime_pay)}`] : null,
+      ['Итог начислений', `<b>${money(p.total)}</b>`],
+      p.advance ? ['Аванс за месяц', money(p.advance)] : null] }));
+  // продажники: оклад + бонус с продаж (премии нет); меньше 2 продаж за месяц — оклад не начисляется (salespay.go spMinSales)
+  const sl = (s ? s.rows : []).map(r => ({ key: 's' + r.staff_id, kind: 'sl', sid: r.staff_id, uid: r.user_id, name: r.name, group: 'Продажники',
+    role: (s.kinds || {})[r.kind] || 'Продажник',
+    what: `${r.salary_lost ? 'оклад не начислен' : `оклад ${money(r.salary)}`} + бонус ${money(r.sales_bonus)}${r.deals_n ? ` (${spDeals(r.deals_n)})` : ''}${r.manual ? ` + ${money(r.manual)}` : ''}${r.deduction ? ` − ${money(r.deduction)}` : ''}`,
+    total: r.gross, paid: r.settle.paid_total, left: r.settle.net_remaining,
+    grid: [r.min_sales ? ['Продаж за месяц', `${r.sales} из ${r.min_sales} нужных` + (r.sales < r.min_sales ? ' <span class="tag bad">мало</span>' : '')] : null,
+      ['Оклад', r.salary_lost ? `<span style="color:var(--bad)">не начислен</span> <span class="sub">— меньше ${r.min_sales} продаж; оклад ${money(r.salary_lost)}</span>` : money(r.salary)],
+      ['Бонус с продаж', money(r.sales_bonus) + (r.deals_n ? ` <span class="sub">${spDeals(r.deals_n)}</span>` : '')],
+      r.manual ? ['Начисления', money(r.manual)] : null,
+      r.deduction ? ['Удержания', `<span style="color:var(--bad)">−${money(r.deduction)}</span>`] : null,
+      ['Итог начислений', `<b>${money(r.gross)}</b>`],
+      r.advance ? ['Аванс за месяц', money(r.advance)] : null] }));
   const sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0);
   const all = [...ex, ...sl], leftAll = sum(all, 'left');
-  const line = (x, kind) => `<tr class="click" data-pk="${kind}" data-pv="${kind === 'ex' ? x.i : x.sid}">
-      <td><b>${esc(x.label && x.label !== x.name ? x.label : x.name)}</b>${x.label && x.label !== x.name ? `<br><span class="sub">${esc(x.name)}</span>` : ''}</td>
-      <td class="sub">${x.what}</td>
-      <td class="n">${money(x.total)}</td><td class="n">${money(x.paid)}</td>
-      <td class="n">${x.left > 0 ? `<b class="${W.late ? 'badt' : ''}">${money(x.left)}</b>` : x.left < 0 ? `<span class="tag acc">переплата ${money(-x.left)}</span>` : '<span class="tag ok">выплачено</span>'}</td>
-      <td class="n">${x.left > 0 ? `<button class="btn sm p" data-pay="${kind}" data-pv="${kind === 'ex' ? x.i : x.sid}">Выплатить</button>` : ''}</td></tr>`;
-  const block = (title, l, kind) => l.length ? `<tr class="grp"><td colspan="6">${title}</td></tr>${l.map(x => line(x, kind)).join('')}
-      <tr class="total"><td colspan="2">Итого: ${title.toLowerCase()}</td><td class="n">${money(sum(l, 'total'))}</td><td class="n">${money(sum(l, 'paid'))}</td><td class="n"><b>${money(sum(l, 'left'))}</b></td><td></td></tr>` : '';
-  $('#main').innerHTML = `<div class="bar"><div><h1>Кому сколько платить</h1></div>
-      <div class="smonth"><button class="btn" id="paPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(M))}</b><button class="btn" id="paNext" aria-label="Следующий месяц">›</button></div></div>
-    <div class="tiles">
-      <div class="tile ${leftAll > 0 ? (W.late ? 'bad' : 'warn') : 'ok'}"><span class="sub">Осталось выплатить</span><b>${money(leftAll)}</b><span class="sub">${W.from ? `срок: ${fd(W.from).slice(0, 5)}–${fd(W.to)}${W.late && leftAll > 0 ? ' · срок прошёл' : ''}` : ''}</span></div>
-      <div class="tile ok"><span class="sub">Уже выплачено</span><b>${money(sum(all, 'paid'))}</b></div>
-      <div class="tile"><span class="sub">Начислено всем</span><b>${money(sum(all, 'total'))}</b><span class="sub">${ex.length} в отделе исполнения${sl.length ? ` · ${sl.length} продажников` : ''}</span></div></div>
-    <div class="tablewrap"><table class="paytbl"><tr><th>Сотрудник</th><th>Из чего сумма</th><th class="n">Начислено</th><th class="n">Выплачено</th><th class="n">Осталось</th><th></th></tr>
-      ${block('Отдел исполнения', ex, 'ex')}${block('Продажники', sl, 'sl')}
-      ${!all.length ? '<tr><td colspan="6" class="sub">Сотрудников с зарплатой пока нет. Оклад задаётся в «Сотрудники».</td></tr>' : ''}</table></div>
-    <p class="sub">Подробно: <a href="#" data-go="payexec">отдел исполнения</a> (дни, штрафы, переработка)${sl.length ? ' · <a href="#" data-go="spay">продажники</a> (недели, проценты, бонусы)' : ''} · <a href="#" data-go="advances">авансы</a>.</p>`;
+  const groups = [];
+  for (const x of all) { let g = groups.find(([t]) => t === x.group); if (!g) groups.push(g = [x.group, []]); g[1].push(x); }
+  const opened = S.payOpen || (S.payOpen = new Set());
+  const ava = x => { const ph = photoOf(x.uid); return ph ? `<img src="${ph}" alt="">` : esc(sInitials(x.name)); };
+  const leftCell = x => x.left > 0 ? `<b class="${W.late ? 'badt' : ''}">${money(x.left)}</b>` : x.left < 0 ? `<span class="tag acc">переплата ${money(-x.left)}</span>` : '<span class="tag ok">выплачено</span>';
+  const row = x => { const open = opened.has(x.key); return `<div class="srow${open ? ' open' : ''}" data-pk="${x.key}">
+    <div class="srow-h" role="button" tabindex="0" aria-expanded="${open}">
+      <span class="srow-av" aria-hidden="true">${ava(x)}</span>
+      <span class="srow-main"><b>${esc(x.name)}</b><span class="srow-u">${x.role ? esc(x.role) + ' · ' : ''}${x.what}</span></span>
+      <span class="pay-n"><span class="sub">Выплачено</span><b>${money(x.paid)}</b></span>
+      <span class="pay-n"><span class="sub">Осталось</span>${leftCell(x)}</span>
+      <span class="pay-btn">${x.left > 0 ? `<button class="btn sm p" data-pay="${x.key}">Выплатить</button>` : ''}</span>
+      <span class="srow-chev" aria-hidden="true">›</span>
+    </div>
+    <div class="srow-b" ${open ? '' : 'hidden'}><div class="srow-grid">${x.grid.filter(Boolean).map(([k, v]) => `<div><span class="sub">${k}</span><div>${v}</div></div>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-more="${x.key}">Подробно</button>${x.uid ? `<button class="btn" data-adv="${x.key}">Аванс</button>` : ''}</div></div></div>`; };
+  const advN = S.badges.advances || 0;
+  $('#main').innerHTML = `<div class="bar"><div><h1>Зарплата</h1><p class="sub">Начислено ${money(sum(all, 'total'))} · выплачено ${money(sum(all, 'paid'))} · осталось <b>${money(leftAll)}</b>${W.from ? ` · срок выплаты ${fd(W.from).slice(0, 5)}–${fd(W.to)}${W.late && leftAll > 0 ? ' <span class="tag bad">срок прошёл</span>' : ''}` : ''}</p></div>
+      <div class="row"><button class="btn" id="paAdv">Заявки на аванс${advN ? ` <span class="cnt">${advN}</span>` : ''}</button>
+      <div class="smonth"><button class="btn" id="paPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(M))}</b><button class="btn" id="paNext" aria-label="Следующий месяц">›</button></div></div></div>
+    ${groups.map(([t, l]) => `<div class="pay-grp"><h3>${esc(t)}</h3><span class="sub">${l.length} · осталось ${money(sum(l, 'left'))}</span>${t === 'Продажники' ? '<a href="#" data-go="spay">Ведомость по неделям</a>' : ''}</div>
+      <div class="slist">${l.map(row).join('')}</div>`).join('')}
+    ${!all.length ? '<p class="sub">Сотрудников с зарплатой пока нет. Оклад задаётся в «Сотрудниках».</p>' : ''}
+    <p class="sub" style="margin-top:12px">Нажми на сотрудника — ниже раскроется расчёт. «Выплачено» — вместе с авансами. Подробная таблица отдела исполнения (дни, штрафы, переработка) — <a href="#" data-go="payexec">здесь</a>.</p>`;
   const exDetail = x => modal(`<h2>${esc(x.label || x.name)} · ${esc(monthLabel(M))}</h2><p class="sub">${esc(x.name)}</p>
       <div class="rp-rows" style="border:0;padding:0">${[
         ['Отработано дней', `${x.p.days_paid} из ${x.p.days_month}`],
@@ -2434,21 +2465,43 @@ async function viewPayAll() {
         ['Итого начислено', `<b>${money(x.p.total)}</b>`],
         x.p.advance ? ['Аванс уже выдан', `−${money(x.p.advance)}`] : null,
         x.p.carry ? ['Долг прошлых месяцев', money(x.p.carry)] : null,
-        ['Выплачено', money(x.paid)],
+        ['Выплачено', money(x.cash)],
         ['Осталось выплатить', `<b>${money(x.left)}</b>`]].filter(Boolean).map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
       ${x.p.violations && x.p.violations.length ? `<h3 style="margin-top:14px">Нарушения</h3>${x.p.violations.map(v => `<div class="sub">${fd(v.day)} · ${esc(v.title)}${v.excused ? ' (отменено)' : v.warning ? ' (предупреждение)' : ` · −${money(v.amount)}`}</div>`).join('')}` : ''}
       <div class="row" style="margin-top:14px">${x.left > 0 && x.p.tracked ? '<button class="btn p" id="pdPay">Выплатить</button>' : ''}<button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
     if ($('#pdPay', el)) $('#pdPay', el).onclick = () => { close(); salaryPayDialog(x.p, d.month); };
   });
-  $$('[data-pk]').forEach(r => r.onclick = e => {
-    if (e.target.closest('button,a')) return;
-    if (r.dataset.pk === 'ex') exDetail(ex[+r.dataset.pv]); else spRowDialog(M, +r.dataset.pv);
+  const byKey = k => all.find(x => x.key === k);
+  $$('.slist .srow-h').forEach(h => {
+    const toggle = () => {
+      const row = h.closest('.srow'), b = row.querySelector('.srow-b'), open = b.hasAttribute('hidden');
+      if (open) b.removeAttribute('hidden'); else b.setAttribute('hidden', '');
+      row.classList.toggle('open', open); h.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) opened.add(row.dataset.pk); else opened.delete(row.dataset.pk);
+    };
+    h.onclick = e => { if (e.target.closest('button,a') || e.detail > 1) return; toggle(); };
+    h.onkeydown = e => { if (e.target === h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(); } };
   });
+  // картинка сотрудника не открылась — инициалы
+  $$('.slist .srow-av img').forEach(i => i.onerror = () => { const x = byKey(i.closest('.srow').dataset.pk); i.replaceWith(sInitials(x ? x.name : '')); });
   $$('[data-pay]').forEach(b => b.onclick = e => {
-    e.stopPropagation();
-    if (b.dataset.pay === 'ex') { const x = ex[+b.dataset.pv]; if (x.p.tracked) salaryPayDialog(x.p, d.month); else exDetail(x); }
-    else spRowDialog(M, +b.dataset.pv);
+    e.stopPropagation(); const x = byKey(b.dataset.pay);
+    if (x.kind === 'ex') { if (x.p.tracked) salaryPayDialog(x.p, d.month); else exDetail(x); } else spRowDialog(M, x.sid);
   });
+  $$('[data-more]').forEach(b => b.onclick = () => { const x = byKey(b.dataset.more); if (x.kind === 'ex') exDetail(x); else spRowDialog(M, x.sid); });
+  $('#paAdv').onclick = () => { S.view = 'advances'; render(); };
+  // «Аванс»: директор сам записывает выданный аванс (сотрудник забыл попросить, дали лично) — сразу «выплачено»
+  $$('[data-adv]').forEach(b => b.onclick = () => { const x = byKey(b.dataset.adv); modal(`<h2>Аванс: ${esc(x.name)}</h2>
+      <p class="sub">Запишется как уже выданный и вычтется из зарплаты за ${esc(monthLabel(M))}. Ошибся — «Заявки на аванс» → «Отменить выплату».</p>
+      <form id="gaF" style="display:grid;gap:10px"><label class="f">Сумма, ₸<input type="number" name="amount" min="1" step="1" required></label>
+        <label class="f">Как выдали<select name="method"><option value="cash">Наличными</option><option value="kaspi">Переводом на Kaspi</option></select></label>
+        <label class="f">Комментарий<input name="comment" maxlength="200" placeholder="Например: попросил лично"></label>
+        <div class="row"><button class="btn p">Записать аванс</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+      $('[name=amount]', el).focus();
+      $('#gaF', el).onsubmit = run(async e => { e.preventDefault(); const f = e.target;
+        await api('POST', '/api/advances/give', { user_id: x.uid, amount: +f.amount.value, method: f.method.value, comment: f.comment.value, month: M });
+        close(); toast('Аванс записан'); viewPayAll(); });
+    }); });
   $$('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); S.view = a.dataset.go; if (a.dataset.go === 'spay') S.spay = { tab: 'sheet', month: M }; render(); });
   $('#paPrev').onclick = () => { S.month = shiftMonth(M, -1); viewPayAll(); };
   $('#paNext').onclick = () => { S.month = shiftMonth(M, 1); viewPayAll(); };
@@ -2487,7 +2540,7 @@ async function viewPay() {
         <button class="btn sm" data-ex="${v.id}" data-v="${v.excused ? 0 : 1}">${v.excused ? 'Вернуть' : 'Отменить (уважительная причина)'}</button></div>`).join('') : '<span class="sub">Нарушений нет</span>'}</td></tr>`).join('')}
     <tr class="total"><td><b>Итого всем</b></td><td></td><td class="n">${money(d.rows.reduce((a, p) => a + p.salary_due, 0))}</td><td class="n">${money(d.rows.reduce((a, p) => a + p.bonus_after, 0))}</td><td class="n">${T.fines ? neg(T.fines) : '0'}</td><td class="n">${money(d.rows.reduce((a, p) => a + p.overtime_pay, 0))}</td><td class="n"><b>${money(T.total)}</b></td><td class="n">${T.advance ? '−' + money(T.advance) : '0'}</td>
       ${tracked ? `<td class="n">${money(T.carry)}</td><td class="n"><b>${money(T.due)}</b></td><td class="n">${money(T.paid)}</td><td class="n"><b>${money(T.left)}</b></td><td></td>` : `<td class="n"><b>${money(T.to_pay)}</b></td>`}</tr></table></div>
-    <p class="sub">Штрафы: опоздание ${money(d.fines.late)}, просрочка ${money(d.fines.overdue)}, перерыв сверх лимита ${money(d.fines.break)}. Нажми на строку, чтобы увидеть нарушения и выплаты. «Долг прошлых месяцев» — то, что не выплачено раньше: он прибавляется к этому месяцу. Сотрудник видит свой расчёт и остаток в разделе «Моя зарплата».</p>
+    <p class="sub">Штрафы: опоздание ${money(d.fines.late)}, просрочка ${money(d.fines.overdue)}, перерыв сверх лимита ${money(d.fines.break)}. Нажми на строку, чтобы увидеть нарушения и выплаты. «Долг прошлых месяцев» — то, что не выплачено раньше: он прибавляется к этому месяцу. Свой расчёт сотрудник не видит: раздела «Моя зарплата» у сотрудников нет.</p>
     <p class="sub"><b>Покажите схему бухгалтеру.</b> По Трудовому кодексу РК штрафовать работника из зарплаты нельзя: можно не доплачивать премию по положению о премировании. Порядок списания меняется в «Настройках» → «Штрафы и зарплата».</p>`;
   $('#mP').onchange = e => { S.month = e.target.value || thisMonth(); viewPay(); };
   $$('[data-pi]').forEach(r => r.onclick = e => { if (e.target.closest('button')) return; $(`[data-pd="${r.dataset.pi}"]`).classList.toggle('hidden'); });
@@ -2565,7 +2618,7 @@ async function viewMyAdvance() {
   const d = await api('GET', '/api/advance/me');
   const st = d.state, color = { green: '', yellow: 'warn', red: 'bad' }[st.status];
   $('#main').innerHTML = `<div class="bar"><div><h1>Аванс</h1><p class="sub">Попроси часть зарплаты заранее, её вычтут из зарплаты этого месяца</p></div></div>
-    <div class="banner ${color}">${st.status === 'green' ? 'Можно попросить аванс.' : esc(st.reason)}${st.limit ? ` Лимит в неделю ${money(st.limit)}, на этой неделе (${weekLabel(st.week)}) уже ${money(st.taken_week)}.` : ''}</div>
+    <div class="banner ${color}">${st.status === 'green' ? 'Можно попросить аванс.' : esc(st.reason)}</div>
     ${st.can_ask ? `<form id="avF" class="panel" style="display:grid;gap:10px;max-width:520px">
       <h3>Новая заявка</h3>
       <label class="f">Сумма, ₸<input type="number" name="amount" min="1" step="1" required></label>
@@ -2618,9 +2671,9 @@ async function viewAdvances() {
       <td class="n" style="white-space:nowrap">${act(a)}</td></tr>`).join('') || '<tr><td colspan="9" class="sub">Заявок нет</td></tr>'}</table></div>`;
   const rules = `<div class="panel" style="max-width:640px"><h3>Правила</h3>
       <ul class="sub" style="margin:6px 0 12px;padding-left:18px"><li>Сотрудник сам пишет сумму и способ: наличными или переводом на Kaspi.</li><li>Пока одна заявка ждёт решения, вторую отправить нельзя.</li>
-      <li>Нельзя попросить больше, чем осталось к выплате за месяц (оклад, премия после снятий, переработка минус уже взятый аванс).</li>
+      <li>Сумма любая: лимитов нет, решает директор, одобряя заявку.</li>
       <li>«Выплачено» вычитает аванс из зарплаты месяца. «Отменить выплату» возвращает заявку в «Одобрено».</li></ul>
-      <form id="avLim" class="row"><label class="f" style="width:240px">Лимит аванса в неделю, ₸ (0 — без лимита)<input type="number" name="lim" min="0" step="1000" value="${d.week_limit || 0}"></label><button class="btn p">Сохранить</button></form></div>
+</div>
     <h3>Сотрудники</h3>
     <div class="tablewrap"><table><tr><th>Сотрудник</th><th>Должность</th><th>Последняя заявка</th><th class="n">Выплачено за ${monthLabel(d.month)}</th><th>Аванс</th><th></th></tr>
     ${d.employees.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(S.meta.roles[e.role] || e.role)}</td><td>${e.last ? fdt(e.last) : '—'}</td><td class="n">${money(e.paid_month)}</td>
@@ -2650,8 +2703,6 @@ async function viewAdvances() {
     toast({ approve: 'Одобрено', pay: 'Отмечено: выплачено', reject: 'Отклонено', unpay: 'Выплата отменена' }[action]);
     viewAdvances();
   }));
-  const lim = $('#avLim');
-  if (lim) lim.onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/settings', { adv_week_limit: String(+lim.lim.value || 0) }); toast('Сохранено'); viewAdvances(); });
   $$('[data-avb]').forEach(b => b.onclick = run(async () => {
     const on = b.dataset.on === '1';
     let reason = '';
@@ -2920,7 +2971,7 @@ const ucRoleSel = r => `<select name="role">${Object.entries(S.meta.roles).filte
 const ucForm = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
   <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
   <label class="f">Должность${ucRoleSel(u.role || 'docs')}</label>
-  <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f">Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
+  <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f" data-bonus>Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
   ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f" data-pw>Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label><p class="sub" data-nopw hidden>Пароль сотруднику поставит администратор.</p>`}
   <label class="chk" data-seeall><input type="checkbox" name="see_all" ${u.see_all ? 'checked' : ''}> Видит всех студентов (только смотреть: карточки и документы; менять может только своих)</label>
   <label class="chk" data-teachw><input type="checkbox" name="teach_watch" ${u.teach_watch ? 'checked' : ''}> Контроль учителей: раздел «Обучение» целиком — все учителя, ученики, журналы (только смотреть, без денег учителей)</label>
@@ -2931,6 +2982,7 @@ const ucRead = f => ({ name: f.name.value, login: f.login.value, role: f.role.va
 const ucSeeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => {
   $('[data-seeall]', f).hidden = fullRole(f.role.value);
   $('[data-teachw]', f).hidden = fullRole(f.role.value) || f.role.value === 'teacher'; // директору и учителю «Обучение» и так открыто
+  $('[data-bonus]', f).hidden = ['sales', 'rop'].includes(f.role.value); // у продажников премии нет: оклад + бонус с продаж
   // пароль сотруднику ставит только администратор (директор — если администратора нет): S.meta.pass_edit
   const pw = $('[data-pw]', f), need = S.meta.pass_edit || fullRole(f.role.value);
   if (pw) { pw.hidden = !need; $('input', pw).required = need; $('[data-nopw]', f).hidden = need; }
@@ -2990,7 +3042,7 @@ function userCard(u, extra = {}) {
   if (!locked && u.role !== 'director' && !me) acts.push(['Удалить учётку', 'bad', ucDel]);
   const app = appTag(u);
   const rows = [['Логин', esc(u.login)], ...(u.email ? [['Почта', esc(u.email)]] : []), ...(u.phone ? [['Телефон', esc(u.phone)]] : []),
-    ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ['Премия в месяц', money(u.bonus)]]),
+    ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ...(['sales', 'rop'].includes(u.role) ? [] : [['Премия в месяц', money(u.bonus)]])]),
     ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'],
     ...(u.active ? [['В сети', u.online ? `<span class="tag ok">${T('в сети')}</span>` : esc(presText(u))]] : []), ...(app ? [['Программа', app]] : [])];
   modal(`<div class="ucard-h"><span class="ava big" data-uid="${u.id}">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>

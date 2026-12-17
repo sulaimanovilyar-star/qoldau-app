@@ -236,6 +236,8 @@ func TestNoLeaks(t *testing.T) {
 // контроль самой проверки утечек: свои данные сотрудник видит (иначе TestNoLeaks ничего не ловит)
 func TestNoLeaksControl(t *testing.T) {
 	setClock(t, "2026-12-08 11:00:00")
+	myPayOpen = true // «Моя зарплата» закрыта с 18.12.2026; контролю нужен адрес, где сотрудник видит своё
+	t.Cleanup(func() { myPayOpen = false })
 	dir, emp := setupTeam(t)
 	ids := teamIDs(t, dir)
 	dir.ok("POST", "/api/payroll/pay", map[string]any{"user_id": ids["docs"], "month": "2026-12", "amount": 123457, "paid_on": "2026-12-08", "note": "ВыплатаСекрет42"})

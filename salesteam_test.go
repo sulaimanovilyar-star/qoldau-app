@@ -64,7 +64,8 @@ func TestSalesTeamHead(t *testing.T) {
 	if num(as["deals"]) != 1 || num(as["paid"]) != 500_000 || num(as["left"]) != 500_000 {
 		t.Fatalf("Асель: %v", as)
 	}
-	if p, ok := as["pay"].(map[string]any); !ok || num(p["salary"]) != 100_000 {
+	// одна продажа за месяц: оклад не начислен — меньше 2 продаж (spMinSales, договор с продажниками)
+	if p, ok := as["pay"].(map[string]any); !ok || num(p["salary"]) != 0 {
 		t.Fatalf("зарплата Асели: %v", as["pay"])
 	}
 	if sellers["Рустем Руководов"]["me"] != true {

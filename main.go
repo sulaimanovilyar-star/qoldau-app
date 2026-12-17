@@ -519,6 +519,7 @@ func routes() http.Handler {
 	a("POST /api/advance/{id}/cancel", hCancelAdvance)
 	d("GET /api/advances", hAdvances)
 	d("POST /api/advances/import", hAdvancesImport)
+	d("POST /api/advances/give", noRepeat(hGiveAdvance)) // директор сам записывает выданный аванс (advance.go)
 	d("POST /api/advances/{id}/decide", hAdvanceDecide)
 	d("POST /api/users/{id}/advance-block", hAdvanceBlock)
 	// обучение (teaching.go): учитель видит только своих учеников, директор и администратор — всё

@@ -14,6 +14,10 @@ import (
 // одобряет, отклоняет и отмечает «Выплачено». Выплаченный аванс вычитается из зарплаты месяца
 // («Зарплата и премии» → «Аванс», «К выплате»). Отмена выплаты возвращает заявку в «Одобрено».
 
+func init() {
+	auditNames["POST /api/advances/give"] = "Записал сотруднику выданный аванс"
+}
+
 var AdvanceStatusNames = map[string]string{"pending": "Ждёт решения", "approved": "Одобрено", "rejected": "Отклонено", "paid": "Выплачено", "cancelled": "Отменена"}
 
 type Advance struct {
@@ -124,7 +128,7 @@ func hMyAdvance(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hAskAdvance(w http.ResponseWriter, r *http.Request, u *User) {
-	defer lockKey(r, "adv", u.ID)() // недельный лимит не обойти, нажав много раз сразу (keylock.go)
+	defer lockKey(r, "adv", u.ID)() // две заявки сразу не пройдут, даже если нажать много раз (keylock.go)
 	if u.IsDirector() {
 		fail(w, 400, "Аванс просит сотрудник")
 		return
@@ -162,25 +166,9 @@ func hAskAdvance(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, st.Reason)
 		return
 	}
-	if st.Limit > 0 && st.TakenWk+in.Amount > int64(st.Limit) {
-		fail(w, 400, "Больше недельного лимита аванса: можно ещё "+fmtMoney(max(0, int64(st.Limit)-st.TakenWk)))
-		return
-	}
+	// сумма любая: ни недельного лимита, ни «не больше начисленного за месяц» (Iliyar, 2026-12-18) —
+	// решает директор, одобряя заявку. Остались: одна заявка ждёт решения за раз и «Аванс закрыт» директором.
 	month := now().Format("2006-01")
-	total, ok := int64(0), false
-	if salesRole(u.Role) {
-		total, ok = spMonthGross(u.ID, month) // продажнику — начисленное в «Зарплате продаж»
-	} else if p := computePay(u.ID, month); p != nil {
-		total, ok = int64(p.Total), true
-	}
-	if ok {
-		var taken int64
-		db.QueryRow(`SELECT COALESCE(SUM(amount),0) FROM advances WHERE user_id=? AND month=? AND status IN ('pending','approved','paid')`, u.ID, month).Scan(&taken)
-		if taken+in.Amount > total {
-			fail(w, 400, "Сумма больше, чем осталось к выплате за месяц. Если нужно больше, поговори с директором")
-			return
-		}
-	}
 	res, err := db.Exec(`INSERT INTO advances(user_id,amount,comment,method,kaspi_phone,urgent,week,month,status,created_at) VALUES(?,?,?,?,?,?,?,?,'pending',?)`,
 		u.ID, in.Amount, trunc(strings.TrimSpace(in.Comment), 300), in.Method, in.KaspiPhone, b2i(in.Urgent), st.Week, month, nowS())
 	if err != nil {
@@ -517,4 +505,60 @@ func hAdvancesImport(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	sort.Strings(out.Unmatched)
 	writeJSON(w, out)
+}
+
+// hGiveAdvance: директор или администратор сам записывает сотруднику выданный аванс — «Зарплата» → сотрудник →
+// «Аванс» (Iliyar, 2026-12-18): сотрудник забыл попросить, деньги дали лично и т. п. Запись сразу «Выплачено»
+// и вычитается из зарплаты месяца так же, как аванс по заявке; ошибочную — «Отменить выплату» в «Заявках на аванс».
+func hGiveAdvance(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct {
+		UserID  int64  `json:"user_id"`
+		Amount  int64  `json:"amount"`
+		Method  string `json:"method"`
+		Comment string `json:"comment"`
+		Month   string `json:"month"` // месяц зарплаты, из которой вычесть (ГГГГ-ММ); пусто — текущий
+	}
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	var role string
+	var active, deleted int
+	if db.QueryRow(`SELECT role,active,deleted FROM users WHERE id=?`, in.UserID).Scan(&role, &active, &deleted) != nil || deleted == 1 {
+		fail(w, 404, "Сотрудник не найден")
+		return
+	}
+	if fullRole(role) || role == "pending" {
+		fail(w, 400, "Аванс записывается сотруднику, не директору")
+		return
+	}
+	if in.Amount <= 0 || in.Amount > 100_000_000 {
+		fail(w, 400, "Укажи сумму больше нуля")
+		return
+	}
+	month := now().Format("2006-01")
+	if in.Month != "" {
+		if !validDay(in.Month + "-01") {
+			fail(w, 400, "Неверный месяц")
+			return
+		}
+		month = in.Month
+	}
+	if in.Method != "kaspi" {
+		in.Method = "cash"
+	}
+	note := strings.TrimSpace(in.Comment)
+	if note == "" {
+		note = "записал " + u.Name
+	} else {
+		note += " (записал " + u.Name + ")"
+	}
+	res, err := db.Exec(`INSERT INTO advances(user_id,amount,comment,method,week,month,status,created_at,decided_at,decided_by,paid_at) VALUES(?,?,?,?,?,?,'paid',?,?,?,?)`,
+		in.UserID, in.Amount, trunc(note, 300), in.Method, weekOf(now()), month, nowS(), nowS(), u.ID, nowS())
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	id, _ := res.LastInsertId()
+	writeJSON(w, map[string]any{"ok": true, "id": id})
 }

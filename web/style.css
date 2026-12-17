@@ -189,6 +189,12 @@ input[data-lock]:read-only{background:var(--pan);color:var(--mut);cursor:not-all
 @media (max-width:700px){.srow-b{padding-left:14px}.srow-ph{display:none}.srow-h{flex-wrap:wrap}.srow-main b{white-space:normal}.srow-hot{order:5;width:100%;justify-content:flex-start;padding-left:50px}}
 @media (prefers-reduced-motion:reduce){.srow-chev{transition:none}}
 
+/* «Зарплата» одним списком: строки как у студентов (.slist/.srow), справа — выплачено и осталось */
+.pay-grp{display:flex;align-items:baseline;gap:10px;margin:18px 0 8px;flex-wrap:wrap}.pay-grp h3{margin:0}.pay-grp a{margin-left:auto;font-size:13px}
+.pay-n{display:flex;flex-direction:column;align-items:flex-end;min-width:104px;white-space:nowrap}.pay-n .sub{font-size:12px}
+.pay-btn{min-width:96px;display:flex;justify-content:flex-end}
+@media (max-width:700px){.pay-n{min-width:0}.pay-btn{order:6;width:100%;justify-content:flex-start;padding-left:50px}}
+
 /* таблицы */
 table{width:100%;border-collapse:collapse;background:var(--win)}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}

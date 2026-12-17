@@ -86,10 +86,15 @@ func hSalaryPayDelete(w http.ResponseWriter, r *http.Request, u *User) {
 	writeJSON(w, map[string]any{"ok": true})
 }
 
-// GET /api/me/pay?month=: сотрудник видит свой расчёт: начислено, штрафы, аванс, долг, выплачено, остаток.
+// GET /api/me/pay?month=: раньше сотрудник видел здесь свой расчёт («Моя зарплата»). С 18.12.2026 раздела
+// у сотрудников нет (Iliyar): зарплату видят только директор и администратор в «Зарплате».
 func hMyPay(w http.ResponseWriter, r *http.Request, u *User) {
 	if u.IsDirector() {
-		fail(w, 400, "Зарплата сотрудников — в разделе «Зарплата и премии»")
+		fail(w, 400, "Зарплата сотрудников — в разделе «Зарплата»")
+		return
+	}
+	if !myPayOpen {
+		fail(w, 403, "Раздела «Моя зарплата» больше нет. Вопросы по зарплате — к директору")
 		return
 	}
 	if salesRole(u.Role) {
@@ -103,3 +108,6 @@ func hMyPay(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	writeJSON(w, map[string]any{"pay": p, "window": payWindow(p.month), "rules": payRules(), "fines": map[string]int{"late": settingInt("fine_late"), "overdue": settingInt("fine_overdue"), "break": settingInt("fine_break")}})
 }
+
+// myPayOpen: «Моя зарплата» у сотрудников (GET /api/me/pay). Закрыта с 18.12.2026; true — только в тестах расчёта.
+var myPayOpen = false

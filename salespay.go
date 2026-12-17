@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,6 +27,11 @@ import (
 //   - возврат, расторгший договор, снимает бонус за эту сделку в месяце возврата;
 //   - аванс (раздел «Аванс» и записи ведомости) и долг по авансу прошлых месяцев — как settle.ts.
 
+// spMinSales: продажник (менеджер), у которого за месяц меньше стольких продаж, не получает оклад —
+// так в договоре с продажниками (Iliyar, 2026-12-18). Продажа — сделка, по которой пришла первая оплата:
+// она засчитывается в месяц этой оплаты (неделя — к месяцу своего воскресенья, как бонусы).
+const spMinSales = 2
+
 const (
 	spSmallMax   = 800_000 // сделки до этой суммы дают бонус только после оплаты 50%
 	spHalfPct    = 50
@@ -36,10 +42,11 @@ const (
 // Настройки раздела (по умолчанию). Записываются в settings при запуске, как остальные DefaultSettings.
 func init() {
 	for k, v := range map[string]string{
-		"sp_auto_from":   "2026-02", // с какого месяца бонус продажников считается сам (раньше вносили вручную)
-		"sp_sell_create": "1",       // продажник сам заводит свои сделки
-		"sp_sell_pay":    "1",       // продажник сам вносит оплаты по своим сделкам
-		"sp_sell_salary": "1",       // продажник видит свою зарплату, недели и бонусы
+		"sp_auto_from":      "2026-02", // с какого месяца бонус продажников считается сам (раньше вносили вручную)
+		"sp_sell_create":    "1",       // продажник сам заводит свои сделки
+		"sp_sell_pay":       "1",       // продажник сам вносит оплаты по своим сделкам
+		"sp_sell_salary":    "1",       // продажник видит свою зарплату, недели и бонусы
+		"sp_min_sales_from": "2026-12", // с какого месяца действует «меньше 2 продаж за месяц — без оклада» (spMinSales)
 	} {
 		DefaultSettings[k] = v
 	}
@@ -720,7 +727,10 @@ type SpRow struct {
 	Kind       string       `json:"kind"`
 	Dept       string       `json:"dept"`
 	UserID     *int64       `json:"user_id"`
-	Salary     int64        `json:"salary"` // оклад за месяц (с пропорцией)
+	Salary     int64        `json:"salary"`      // оклад за месяц (с пропорцией); 0, если продаж меньше spMinSales
+	Sales      int          `json:"sales"`       // продаж за месяц (по первой оплате) — для правила spMinSales
+	SalaryLost int64        `json:"salary_lost"` // оклад, который не начислен: продаж меньше spMinSales
+	MinSales   int          `json:"min_sales"`   // сколько продаж нужно для оклада (0 — правило не действует)
 	WeeksBonus int64        `json:"weeks_bonus"`
 	Extra      int64        `json:"extra_bonus"`
 	SalesBonus int64        `json:"sales_bonus"`
@@ -784,6 +794,30 @@ func (w *spWorld) staffFor(month string) []*SpStaff {
 		out = append(out, s)
 	}
 	return out
+}
+
+// paidSales: сколько продаж у продажника в месяце — сделок, по которым первая оплата пришла в этом месяце.
+// Расторгнутые возвратом не считаются. Сделка из Бугмашины с оплатой без списка платежей — по дате договора.
+func (w *spWorld) paidSales(id int64, month string) int {
+	n := 0
+	for _, d := range w.deals {
+		if d.Seller != id || d.Terminated() {
+			continue
+		}
+		first := ""
+		for _, p := range d.Payments {
+			if p.Amount > 0 && p.Date != "" && (first == "" || p.Date < first) {
+				first = p.Date
+			}
+		}
+		if first == "" && d.LegacyPaid > 0 {
+			first = d.Date
+		}
+		if first != "" && payMonthOfDay(first, w.ov) == month {
+			n++
+		}
+	}
+	return n
 }
 
 // hasDeals: сотрудник — продажник хотя бы одной сделки этого месяца.
@@ -855,6 +889,14 @@ func (w *spWorld) row(st *SpStaff, month string, staff []*SpStaff) *SpRow {
 	r := &SpRow{StaffID: st.ID, Name: st.Name, Position: st.Position, Kind: st.Kind, Dept: w.deptFor(month, st.DeptID), UserID: st.UserID,
 		Status: "draft", Warnings: []string{}, Items: []SpItem{}, Payouts: []SpPayout{}}
 	r.Salary = spSalary(st, month)
+	if from := setting("sp_min_sales_from"); st.Kind == "manager" && from != "" && month >= from {
+		r.MinSales = spMinSales
+		r.Sales = w.paidSales(st.ID, month)
+		if r.Sales < spMinSales && r.Salary > 0 {
+			r.SalaryLost, r.Salary = r.Salary, 0
+			r.Warnings = append(r.Warnings, "Оклад не начислен: продаж за месяц "+strconv.Itoa(r.Sales)+", нужно не меньше "+strconv.Itoa(spMinSales))
+		}
+	}
 	r.Weeks = w.weekRows(st, month)
 	for _, x := range r.Weeks {
 		r.WeeksBonus += x.Bonus

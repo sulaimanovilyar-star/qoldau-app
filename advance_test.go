@@ -45,7 +45,6 @@ func TestAdvanceFlow(t *testing.T) {
 	}
 	c.no("POST", "/api/advance", map[string]any{"amount": 0})
 	c.no("POST", "/api/advance", map[string]any{"amount": 1000, "method": "kaspi", "kaspi_phone": "123"})
-	c.no("POST", "/api/advance", map[string]any{"amount": 10_000_000}) // больше, чем зарплата месяца
 	id := num(c.ok("POST", "/api/advance", map[string]any{"amount": 50000, "method": "kaspi", "kaspi_phone": "+7 700 000 00 11", "comment": "на лекарства", "urgent": true})["id"])
 	// вторая заявка, пока первая ждёт, — нельзя
 	if m := c.no("POST", "/api/advance", map[string]any{"amount": 1000}); m == "" {
@@ -87,9 +86,10 @@ func TestAdvanceFlow(t *testing.T) {
 	emp["apply"].no("POST", fmt.Sprintf("/api/advance/%d/cancel", id2), nil)
 	c.ok("POST", fmt.Sprintf("/api/advance/%d/cancel", id2), nil)
 	c.no("POST", fmt.Sprintf("/api/advance/%d/cancel", id2), nil)
-	// недельный лимит
-	dir.ok("POST", "/api/settings", map[string]any{"adv_week_limit": "30000"})
-	c.no("POST", "/api/advance", map[string]any{"amount": 40000})
+	// сумма любая (Iliyar, 2026-12-18): ни недельный лимит, ни «больше зарплаты месяца» заявку не останавливают
+	dir.ok("POST", "/api/settings", map[string]any{"adv_week_limit": "30000"}) // старая настройка больше не действует
+	big := num(c.ok("POST", "/api/advance", map[string]any{"amount": 10_000_000})["id"])
+	c.ok("POST", fmt.Sprintf("/api/advance/%d/cancel", big), nil)
 	c.ok("POST", "/api/advance", map[string]any{"amount": 30000})
 	dir.ok("POST", "/api/settings", map[string]any{"adv_week_limit": "0"})
 	// закрыть аванс сотруднику
