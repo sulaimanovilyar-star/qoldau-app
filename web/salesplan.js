@@ -17,24 +17,21 @@ async function salesPlanBlock(el, month, opts = {}) {
     ? `<input type="number" min="0" step="1000" value="${x.plan || ''}" placeholder="нет плана" ${attr} style="width:150px" aria-label="План, ₸">`
     : (x.plan ? money(x.plan) : '<span class="sub">нет плана</span>');
   const pct = x => x.plan > 0 ? `<b${spPlanPct(x.fact, x.plan) >= 100 ? ' style="color:var(--ok)"' : ''}>${spPlanPct(x.fact, x.plan)}%</b>` : '—';
-  const who = x => x.by ? `<span class="sub" title="${esc(fdt(x.at))}">${esc(x.by)}</span>` : '';
+  // по-простому (Iliyar, 2026-12-18): отдел продаж — общий план и сколько собрано, ниже продажники — план, собрано, процент
   const w = d.window || {};
-  const note = d.full ? 'Ты и директор меняете план в любой день. Руководитель отдела продаж ставит план на следующий месяц в последние 5 дней месяца.'
-    : d.rop ? (edit ? `План на ${monthLabel(M)} можно поставить до ${fd(w.to)} включительно. С 1 числа он закрыт.`
-      : `План на ${monthLabel(M)} руководитель ставит с ${fd(w.from)} по ${fd(w.to)}. Сейчас — только смотреть; исправить могут директор или администратор.`)
-    : 'План ставит руководитель отдела продаж.';
+  const note = d.rop && !d.full ? (edit ? `План на ${monthLabel(M)} можно поставить до ${fd(w.to)}.` : `План на ${monthLabel(M)} ставится с ${fd(w.from)} по ${fd(w.to)}.`) : '';
   el.innerHTML = `<div class="panel spplan">
     <div class="row" style="flex-wrap:wrap"><h3 style="margin:0">План продаж · ${esc(monthLabel(M))}</h3>
       <div class="smonth" style="margin-left:auto"><button class="btn sm" data-spm="-1" aria-label="Прошлый месяц">‹</button><button class="btn sm" data-spm="1" aria-label="Следующий месяц">›</button></div></div>
-    <p class="sub" style="margin:6px 0 10px">Выполнение — деньги, которые клиенты заплатили в этом месяце (не сумма договоров). ${esc(note)}</p>
+    <p class="sub" style="margin:6px 0 10px">Собрано — деньги, которые клиенты заплатили в этом месяце.${note ? ' ' + esc(note) : ''}</p>
     ${d.depts.map(dp => `<div class="spplan-d">
-      <div class="row" style="flex-wrap:wrap;gap:10px"><b>${esc(dp.name)}</b>
-        ${dp.id ? `<span class="sub">план отдела</span> ${planCell(dp, `data-pd="${dp.id}"`)} <span class="sub">пришло</span> <b>${money(dp.fact)}</b> ${pct(dp)} <span class="sub">продаж: ${dp.sales}</span> ${who(dp)}` : ''}</div>
+      <div class="row" style="flex-wrap:wrap;gap:12px;font-size:15px"><b>${esc(dp.name)}</b>
+        ${dp.id ? `<span class="sub">общий план</span> ${planCell(dp, `data-pd="${dp.id}"`)} <span class="sub">собрано</span> <b>${money(dp.fact)}</b> ${pct(dp)}` : ''}</div>
       ${dp.id ? bar(dp.fact, dp.plan) : ''}
-      <div class="tablewrap" style="margin-top:8px"><table><tr><th>Продажник</th><th>Личный план</th><th class="n">Пришло денег</th><th class="n">Выполнено</th><th class="n">Продаж</th><th></th></tr>
+      <div class="tablewrap" style="margin-top:8px"><table><tr><th>Сотрудник</th><th>План</th><th class="n">Собрано</th><th class="n">%</th></tr>
       ${dp.members.map(m => `<tr><td>${esc(m.name)}${m.me ? ' <span class="tag">это ты</span>' : ''}</td><td>${planCell(m, `data-ps="${m.staff_id}"`)}</td>
-        <td class="n">${money(m.fact)}</td><td class="n">${pct(m)}</td><td class="n">${m.sales}</td><td>${who(m)}</td></tr>`).join('') || '<tr><td colspan="6" class="sub">Продажников нет</td></tr>'}</table></div></div>`).join('')
-      || '<p class="sub">Отделов продаж нет. Отделы задаются в «Зарплата» → «Ведомость по неделям» → «Отделы».</p>'}
+        <td class="n">${money(m.fact)}</td><td class="n">${pct(m)}</td></tr>`).join('') || '<tr><td colspan="4" class="sub">Продажников нет</td></tr>'}</table></div></div>`).join('')
+      || '<p class="sub">В отделе продаж пока нет продажников. Продажник — сотрудник с должностью «Менеджер продаж» в «Сотрудниках».</p>'}
   </div>`;
   $$('[data-spm]', el).forEach(b => b.onclick = () => salesPlanBlock(el, shiftMonth(M, +b.dataset.spm), opts));
   const save = (body, input) => run(async () => {

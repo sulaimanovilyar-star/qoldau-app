@@ -34,6 +34,8 @@ func init() {
 		// план отдела: dept_id, staff_id=0; личный: dept_id=0, staff_id
 		`CREATE UNIQUE INDEX IF NOT EXISTS sp_plans_key ON sp_plans(month, dept_id, staff_id)`)
 	auditNames["POST /api/salesplan"] = "Поставил план продаж"
+	// архив отдела (Iliyar, 2026-12-18: «Центр — в архив, чтобы никто не видел; возобновим — сразу подключим»)
+	addColumns = append(addColumns, [3]string{"sp_depts", "archived", "INTEGER NOT NULL DEFAULT 0"})
 }
 
 // planWindow: когда РОП может поставить план на месяц month — последние planEditDays дней прошлого месяца.
@@ -53,11 +55,13 @@ func planWindowOpen(month string) bool {
 }
 
 type planFact struct {
-	Plan  int64  `json:"plan"`
-	Fact  int64  `json:"fact"`  // деньги, пришедшие за месяц
-	Sales int    `json:"sales"` // продаж: сделок с первой оплатой в месяце
-	By    string `json:"by,omitempty"`
-	At    string `json:"at,omitempty"`
+	Plan   int64  `json:"plan"`
+	Fact   int64  `json:"fact"`   // деньги, пришедшие за месяц
+	Sales  int    `json:"sales"`  // продаж: сделок с первой оплатой в месяце
+	Deals  int    `json:"deals"`  // договоров за месяц (по дате договора)
+	Amount int64  `json:"amount"` // их сумма
+	By     string `json:"by,omitempty"`
+	At     string `json:"at,omitempty"`
 }
 
 type planMember struct {
@@ -174,6 +178,17 @@ func hSalesPlan(w http.ResponseWriter, r *http.Request, u *User) {
 	if !spMonthOK(month) {
 		month = now().Format("2006-01")
 	}
+	depts := sc.depts(sw, month)
+	from, to := planWindow(month)
+	canEdit := sc.full || (sc.rop && planWindowOpen(month))
+	writeJSON(w, map[string]any{"month": month, "depts": depts, "can_edit": canEdit, "full": sc.full, "rop": sc.rop,
+		"window": map[string]string{"from": from, "to": to}, "next": nextMonth(now().Format("2006-01"))})
+}
+
+// depts: план и выполнение месяца по отделам продаж — только продажники и РОП из «Сотрудников» (Iliyar, 2026-12-18:
+// «план — только для отдела продаж, по-простому»); колл-центр (ЦЕНТР), исполнители, маркетинг и карточки без учётки — не здесь.
+// Выполнение отдела — сумма его продажников, чтобы цифры сходились со списком.
+func (sc *planScope) depts(sw *spWorld, month string) []*planDept {
 	plans := loadPlans(month)
 	staff := sw.staffFor(month)
 	visible := map[int64]bool{}
@@ -193,13 +208,25 @@ func hSalesPlan(w http.ResponseWriter, r *http.Request, u *User) {
 		m := planMember{StaffID: s.ID, Name: s.Name, Me: sc.me != nil && s.ID == sc.me.ID}
 		p := plans[[2]int64{0, s.ID}]
 		m.Plan, m.By, m.At = p.amount, p.by, p.at
-		m.Fact, m.Sales = sw.planMoney(month, func(d *spDeal) bool { return d.Seller == s.ID })
+		mine := func(d *spDeal) bool { return d.Seller == s.ID }
+		m.Fact, m.Sales = sw.planMoney(month, mine)
+		m.Deals, m.Amount = sw.planDeals(month, mine)
 		return m
 	}
 	byDept := map[int64]*planDept{}
 	order := []int64{}
+	add := func(did int64, name string) *planDept {
+		pd := &planDept{ID: did, Name: name, Members: []planMember{}}
+		if did != 0 {
+			p := plans[[2]int64{did, 0}]
+			pd.Plan, pd.By, pd.At = p.amount, p.by, p.at
+		}
+		byDept[did] = pd
+		order = append(order, did)
+		return pd
+	}
 	for _, s := range staff {
-		if !visible[s.ID] || s.Kind == "teacher" || s.Kind == "other" {
+		if !visible[s.ID] || s.UserID == nil || !salesRole(s.UserRole) || s.Kind == "center" || s.Kind == "teacher" || s.Kind == "other" {
 			continue
 		}
 		var did int64
@@ -207,32 +234,28 @@ func hSalesPlan(w http.ResponseWriter, r *http.Request, u *User) {
 			did = *s.DeptID
 		}
 		dp := sw.depts[did]
-		if did != 0 && !salesDept(dp) {
+		if did != 0 && (dp == nil || dp.Kind != "sales") {
 			continue
 		}
 		pd := byDept[did]
 		if pd == nil {
-			pd = &planDept{ID: did, Name: "Без отдела", Members: []planMember{}}
+			name := "Без отдела"
 			if dp != nil {
-				pd.Name = dp.Name
-				p := plans[[2]int64{did, 0}]
-				pd.Plan, pd.By, pd.At = p.amount, p.by, p.at
-				pd.Fact, pd.Sales = sw.planMoney(month, func(d *spDeal) bool { return d.DeptID == did })
+				name = dp.Name
 			}
-			byDept[did] = pd
-			order = append(order, did)
+			pd = add(did, name)
 		}
-		pd.Members = append(pd.Members, member(s))
+		m := member(s)
+		pd.Members = append(pd.Members, m)
+		pd.Fact += m.Fact
+		pd.Sales += m.Sales
+		pd.Deals += m.Deals
+		pd.Amount += m.Amount
 	}
 	// РОП с отделом видит план своего отдела, даже если в отделе пока только он
 	if !sc.full && sc.deptID != nil && byDept[*sc.deptID] == nil {
-		if dp := sw.depts[*sc.deptID]; salesDept(dp) {
-			p := plans[[2]int64{dp.ID, 0}]
-			pd := &planDept{ID: dp.ID, Name: dp.Name, Members: []planMember{}}
-			pd.Plan, pd.By, pd.At = p.amount, p.by, p.at
-			pd.Fact, pd.Sales = sw.planMoney(month, func(d *spDeal) bool { return d.DeptID == dp.ID })
-			byDept[dp.ID] = pd
-			order = append(order, dp.ID)
+		if dp := sw.depts[*sc.deptID]; dp != nil && dp.Kind == "sales" {
+			add(dp.ID, dp.Name)
 		}
 	}
 	depts := []*planDept{}
@@ -242,10 +265,18 @@ func hSalesPlan(w http.ResponseWriter, r *http.Request, u *User) {
 		depts = append(depts, pd)
 	}
 	sort.SliceStable(depts, func(i, j int) bool { return depts[i].ID != 0 && (depts[j].ID == 0 || depts[i].Name < depts[j].Name) })
-	from, to := planWindow(month)
-	canEdit := sc.full || (sc.rop && planWindowOpen(month))
-	writeJSON(w, map[string]any{"month": month, "depts": depts, "can_edit": canEdit, "full": sc.full, "rop": sc.rop,
-		"window": map[string]string{"from": from, "to": to}, "next": nextMonth(now().Format("2006-01"))})
+	return depts
+}
+
+// planDeals: договоры месяца (по дате договора, неделя — к месяцу воскресенья): сколько и на какую сумму.
+func (w *spWorld) planDeals(month string, keep func(d *spDeal) bool) (n int, amount int64) {
+	for _, d := range w.deals {
+		if keep(d) && !d.Terminated() && payMonthOfDay(d.Date, w.ov) == month {
+			n++
+			amount += d.Amount
+		}
+	}
+	return
 }
 
 func nextMonth(m string) string {

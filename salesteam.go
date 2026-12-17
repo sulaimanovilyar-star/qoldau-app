@@ -61,6 +61,9 @@ type teamClient struct {
 func teamOf(sw *spWorld, me *SpStaff) []*SpStaff {
 	out := []*SpStaff{}
 	for _, s := range sw.staff {
+		if s.ID != me.ID && sw.deptArchived(s.DeptID) { // отдел в архиве — не виден и РОП
+			continue
+		}
 		switch {
 		case s.ID == me.ID:
 		case s.DeptID == nil:

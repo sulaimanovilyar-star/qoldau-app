@@ -124,6 +124,8 @@ type SpDept struct {
 	Kind  string `json:"kind"` // sales, center, language, other
 	Plan  int64  `json:"plan"` // план выручки на месяц
 	Color string `json:"color"`
+	// в архиве: отдел и его люди не видны нигде (зарплата, план, отдел продаж); история остаётся, «Вернуть» — в «Отделах»
+	Archived bool `json:"archived"`
 }
 
 type SpItem struct {
@@ -791,6 +793,9 @@ func (w *spWorld) staffFor(month string) []*SpStaff {
 		if s.ArchivedFrom != "" && s.ArchivedFrom <= month && !w.hasMoney(s.ID, month) {
 			continue
 		}
+		if w.deptArchived(s.DeptID) { // отдел в архиве — его людей не видно ни в зарплате, ни в плане
+			continue
+		}
 		out = append(out, s)
 	}
 	return out
@@ -818,6 +823,14 @@ func (w *spWorld) paidSales(id int64, month string) int {
 		}
 	}
 	return n
+}
+
+func (w *spWorld) deptArchived(id *int64) bool {
+	if id == nil {
+		return false
+	}
+	d := w.depts[*id]
+	return d != nil && d.Archived
 }
 
 // hasDeals: сотрудник — продажник хотя бы одной сделки этого месяца.
@@ -1073,14 +1086,14 @@ func loadStaff() ([]*SpStaff, error) {
 
 func loadDepts() map[int64]*SpDept {
 	out := map[int64]*SpDept{}
-	rows, err := db.Query(`SELECT id,ext_id,name,kind,plan,color FROM sp_depts ORDER BY name`)
+	rows, err := db.Query(`SELECT id,ext_id,name,kind,plan,color,archived FROM sp_depts ORDER BY name`)
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
 		d := &SpDept{}
-		rows.Scan(&d.ID, &d.ExtID, &d.Name, &d.Kind, &d.Plan, &d.Color)
+		rows.Scan(&d.ID, &d.ExtID, &d.Name, &d.Kind, &d.Plan, &d.Color, &d.Archived)
 		out[d.ID] = d
 	}
 	return out

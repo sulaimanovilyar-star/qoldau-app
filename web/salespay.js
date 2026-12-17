@@ -238,7 +238,14 @@ async function spStaff(F, head, bind) {
       <td class="n"><button class="btn sm" data-spe="${s.id}">Изменить</button></td></tr>`).join('') || '<tr><td colspan="7" class="sub">Пока никого</td></tr>'}</table></div>
     <div class="bar" style="margin-top:6px"><h3>Отделы</h3><button class="btn" id="spAddD">+ Отдел</button></div>
     <div class="tablewrap"><table><tr><th>Отдел</th><th>Тип</th><th class="n">План на месяц</th><th></th></tr>
-    ${d.depts.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(SP_DEPT_KINDS[x.kind] || x.kind)}</td><td class="n">${x.plan ? money(x.plan) : '—'}</td><td class="n"><button class="btn sm" data-spd="${x.id}">Изменить</button></td></tr>`).join('') || '<tr><td colspan="4" class="sub">Отделов нет</td></tr>'}</table></div>`;
+    ${[...d.depts.filter(x => !x.archived), ...d.depts.filter(x => x.archived)].map(x => `<tr${x.archived ? ' style="opacity:.6"' : ''}><td>${esc(x.name)}${x.archived ? ' <span class="tag">в архиве — нигде не виден</span>' : ''}</td><td>${esc(SP_DEPT_KINDS[x.kind] || x.kind)}</td><td class="n">${x.plan ? money(x.plan) : '—'}</td>
+      <td class="n" style="white-space:nowrap">${x.archived ? '' : `<button class="btn sm" data-spd="${x.id}">Изменить</button> `}<button class="btn sm" data-spda="${x.id}" data-on="${x.archived ? 0 : 1}">${x.archived ? 'Вернуть' : 'В архив'}</button></td></tr>`).join('') || '<tr><td colspan="4" class="sub">Отделов нет</td></tr>'}</table></div>
+    <p class="sub">«В архив» — отдел и его люди пропадают из «Зарплаты», «Плана продаж» и «Отдела продаж»; вся история остаётся. «Вернуть» — всё снова на месте.</p>`;
+  $$('[data-spda]').forEach(b => b.onclick = run(async () => {
+    const x = d.depts.find(y => y.id === +b.dataset.spda), on = b.dataset.on === '1';
+    if (on && !confirm(`Убрать отдел «${x.name}» в архив? Он и его люди пропадут из «Зарплаты», «Плана продаж» и «Отдела продаж». История останется, вернуть можно здесь же.`)) return;
+    await api('PATCH', '/api/salespay/depts/' + x.id, { archived: on }); toast(on ? 'Отдел в архиве' : 'Отдел возвращён'); spStaff(F, head, bind);
+  }));
   bind();
   const f = $('#spSet');
   f.onsubmit = run(async e => {
@@ -262,7 +269,7 @@ function spStaffDialog(s, d) {
   modal(`<h2>${isNew ? 'Новый сотрудник продаж' : esc(s.name)}</h2><form id="spSF" style="display:grid;gap:10px">
     <div class="grid2"><label class="f">ФИО<input name="name" required maxlength="200" value="${esc(s.name)}"></label><label class="f">Должность<input name="position" maxlength="200" value="${esc(s.position)}"></label></div>
     <div class="grid2"><label class="f">Учётка Qoldau (чтобы входил и видел своё)<select name="user_id"><option value="0">— нет —</option>${d.users.filter(u => !taken.has(u.id)).map(u => `<option value="${u.id}" ${u.id === s.user_id ? 'selected' : ''}>${esc(u.name)} · ${esc(S.meta.roles[u.role] || u.role)}</option>`).join('')}</select></label>
-      <label class="f">Отдел<select name="dept_id"><option value="0">— нет —</option>${d.depts.map(x => `<option value="${x.id}" ${x.id === s.dept_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+      <label class="f">Отдел<select name="dept_id"><option value="0">— нет —</option>${d.depts.filter(x => !x.archived || x.id === s.dept_id).map(x => `<option value="${x.id}" ${x.id === s.dept_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
     <div class="grid2"><label class="f">Вид бонуса<select name="kind">${Object.entries(d.kinds).map(([k, v]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>${num('salary', 'Оклад в месяц, ₸', s.salary || 0, '1000')}</div>
     <div class="grid2"><label class="f">Дата найма<input type="date" name="hire_date" value="${esc(s.hire_date)}"></label><label class="f">Оклад с даты (если позже найма)<input type="date" name="salary_from" value="${esc(s.salary_from)}"></label></div>
     <label class="f" style="max-width:280px">В архиве с месяца (пусто — работает)<input type="month" name="archived_from" value="${esc(s.archived_from)}"></label>

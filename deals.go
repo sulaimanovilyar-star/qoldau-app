@@ -44,6 +44,19 @@ func loadDeals(where string, args ...any) ([]*Deal, error) {
 		by[d.ID] = d
 	}
 	rows.Close()
+	// сделки отдела в архиве (Центр — микрозаймы из Бугмашины, Iliyar 2026-12-18) не видны нигде: ни в «Продажах»,
+	// ни в «Кто должен заплатить», ни в итогах. Отдел вернули из архива — сделки снова на месте
+	if hidden := archivedDealIDs(); len(hidden) > 0 {
+		kept := list[:0]
+		for _, d := range list {
+			if hidden[d.ID] {
+				delete(by, d.ID)
+				continue
+			}
+			kept = append(kept, d)
+		}
+		list = kept
+	}
 	if len(list) == 0 {
 		return list, nil
 	}
@@ -991,4 +1004,24 @@ func hDealsRefused(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Date > out[j].Date })
 	writeJSON(w, out)
+}
+
+// archivedDealIDs: сделки отделов в архиве — по отделу сделки, по продажнику из такого отдела или по его имени в сделке.
+func archivedDealIDs() map[int64]bool {
+	out := map[int64]bool{}
+	rows, err := db.Query(`SELECT d.id FROM deals d WHERE
+		d.dept_id IN (SELECT id FROM sp_depts WHERE archived=1)
+		OR d.staff_id IN (SELECT s.id FROM sp_staff s JOIN sp_depts p ON p.id=s.dept_id WHERE p.archived=1)
+		OR (d.staff_id IS NULL AND d.manager<>'' AND d.manager IN (SELECT s.name FROM sp_staff s JOIN sp_depts p ON p.id=s.dept_id WHERE p.archived=1))`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out[id] = true
+		}
+	}
+	return out
 }

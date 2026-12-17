@@ -450,10 +450,11 @@ func hSalesStaffUpdate(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 type deptIn struct {
-	Name  *string `json:"name"`
-	Kind  *string `json:"kind"`
-	Plan  *int64  `json:"plan"`
-	Color *string `json:"color"`
+	Name     *string `json:"name"`
+	Kind     *string `json:"kind"`
+	Plan     *int64  `json:"plan"`
+	Color    *string `json:"color"`
+	Archived *bool   `json:"archived"` // «В архив» / «Вернуть»
 }
 
 var spDeptKinds = map[string]string{"sales": "Отдел продаж", "center": "ЦЕНТР", "language": "Языковой центр", "other": "Другой"}
@@ -480,6 +481,9 @@ func applyDept(id int64, in *deptIn) string {
 	}
 	if in.Color != nil {
 		db.Exec(`UPDATE sp_depts SET color=? WHERE id=?`, spCleanText(*in.Color, 20), id)
+	}
+	if in.Archived != nil {
+		db.Exec(`UPDATE sp_depts SET archived=? WHERE id=?`, b2i(*in.Archived), id)
 	}
 	return ""
 }
