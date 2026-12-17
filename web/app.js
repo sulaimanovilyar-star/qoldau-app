@@ -286,7 +286,7 @@ function navItems0() {
   n.push(['doclib', 'Документы']);
   n.push(['disk', 'Диск']);
   n.push(...web);
-  if (r === 'travel') n.push(['groups', 'Группы вылета']);
+  if (r === 'travel' || r === 'visa') n.push(['groups', 'Группы вылета']); // билеты и вылет ведёт визовый отдел («Виза и вылет»)
   n.push(['stats', 'Мои показатели'], ['advance', 'Аванс']);
   return n;
 }
@@ -1388,8 +1388,10 @@ async function viewRefunds() {
 async function viewMine() {
   const [list, rets] = await Promise.all([api('GET', '/api/students?scope=mine'), api('GET', '/api/returns')]);
   S.returns = rets;
-  const role = S.me.role, stage = S.meta.stageRole.indexOf(role);
-  const cols = S.meta.cols[stage];
+  const role = S.me.role, myStages = (S.meta.roleStages || {})[role] || [S.meta.stageRole.indexOf(role)], stage = myStages[0];
+  // визовый отдел ведёт два этапа — «Виза» и «Билеты и вылет»: колонки обоих этапов подряд
+  const cols = myStages.length > 1 ? myStages.flatMap(st => S.meta.cols[st] ? S.meta.cols[st].map((c, k) => ({ ...c, st, k, title: `${S.meta.stages[st]}: ${c.title}` }))
+    : [{ title: S.meta.stages[st], hint: st === 3 ? 'Билеты, группа вылета, рейс' : '', st, k: -1 }]) : S.meta.cols[stage];
   setBadge('mine', list.filter(fltFn.bad).length);
   const draw = () => {
     const L = applyFilters(list).sort((a, b) => urgency(a) - urgency(b) || b.id - a.id);
@@ -1401,7 +1403,7 @@ async function viewMine() {
       ${list.some(fltFn.forgot) ? `<div class="banner bad"><b>Забытые студенты: ${list.filter(fltFn.forgot).length}.</b> По ним давно ничего не делали, директор это видит. Открой каждого и сделай следующий шаг или напиши комментарий. <button class="btn sm" data-flt="forgot">Показать их</button></div>` : ''}
       ${role === 'docs' ? `<div style="margin-bottom:12px"><button class="btn p" id="addSt">+ Добавить студента</button></div>` : ''}
       <div class="bar"><div><h1>Мои студенты</h1><p class="sub">${L.length} из ${list.length} · просрочено ${list.filter(fltFn.bad).length}</p></div>${filterBar()}</div>
-      ${cols ? `<div class="kb">${cols.map((c, k) => { const C = L.filter(s => s.sub === k); return `<div class="col"><h3><span>${esc(c.title)}<small>${esc(c.hint)}</small></span><span>${C.length}</span></h3>${C.map(s => studentCard(s)).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`
+      ${cols ? `<div class="kb">${cols.map((c, k) => { const C = L.filter(s => c.st !== undefined ? s.stage === c.st && (c.k < 0 || s.sub === c.k) : s.sub === k); return `<div class="col"><h3><span>${esc(c.title)}<small>${esc(c.hint)}</small></span><span>${C.length}</span></h3>${C.map(s => studentCard(s)).join('') || '<p class="sub">Пусто</p>'}</div>`; }).join('')}</div>`
         : `<div class="cards">${L.map(s => studentCard(s, stage === 4 ? { stageText: `учится ${since(s.days)}` } : {})).join('') || '<p class="sub">У тебя пока нет студентов</p>'}</div>`}`;
     bindFilters(draw); bindOpen();
     $$('[data-ret]').forEach(b => b.onclick = run(async () => { await api('POST', `/api/returns/${b.dataset.ret}/${b.dataset.a}`); toast({ approve: 'Студент вернулся к тебе', reject: 'Возврат отклонён', cancel: 'Запрос отменён' }[b.dataset.a]); render(); }));
@@ -1589,8 +1591,8 @@ async function viewDoc(id) {
 
 function drawCard() {
   const d = S.card, s = d.student, me = S.me, isDir = fullRole(me.role);
-  const act = d.can_act, stage = s.stage, myStage = S.meta.stageRole.indexOf(me.role);
-  const asOwner = act && (isDir || stage === myStage);
+  const act = d.can_act, stage = s.stage, myStages = (S.meta.roleStages || {})[me.role] || [S.meta.stageRole.indexOf(me.role)];
+  const asOwner = act && (isDir || myStages.includes(stage));
   const canInfo = isDir || (me.role === 'docs' && (s.owner_id === me.id || s.collector_id === me.id));
   const bKeys = S.meta.slots.filter(x => x.stage === 0).map(x => x.key).filter(k => { const sl = slot(k); return !sl.cond || s[sl.cond]; });
   let work = '';
@@ -3053,7 +3055,7 @@ const ucAmDirector = () => S.me.role === 'director';
 const ucLocked = u => !ucAmDirector() && u.id !== S.me.id && fullRole(u.role); // учётки директора и администраторов меняет только директор
 async function ucRefresh(msg) { S.meta = await api('GET', '/api/meta'); toast(msg); render(); }
 // директора и администратора может назначить только директор
-const ucRoleSel = r => `<select name="role">${Object.entries(S.meta.roles).filter(([k]) => k === r || !fullRole(k) || ucAmDirector()).map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+const ucRoleSel = r => `<select name="role">${Object.entries(S.meta.roles).filter(([k]) => k === r || ((!fullRole(k) || ucAmDirector()) && k !== 'travel')) /* «Вылет и сопровождение» закрыт */.map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
 const ucForm = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
   <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
   <label class="f">Должность${ucRoleSel(u.role || 'docs')}</label>
@@ -3179,7 +3181,7 @@ async function viewUsers() {
     ['Отключены (уволены)', list.filter(u => !u.active).sort(byName)]].filter(([, us]) => us.length);
   $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам заполнил заявку на странице входа: ФИО и логин. Пароль для входа ставит администратор при одобрении. Проверь, что это ваш сотрудник, выбери должность, впиши оклад и премию и нажми «Одобрить». Чужую заявку — «Отказать».</p>
       ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-end"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b><br><span class="sub">логин ${esc(u.login)} · заявка ${fdt(u.created_at)}</span></span>
-        <label class="f" style="width:220px">Должность<select data-prole="${u.id}"><option value="">— выбери —</option>${roles.filter(([k]) => !fullRole(k) || amDirector).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+        <label class="f" style="width:220px">Должность<select data-prole="${u.id}"><option value="">— выбери —</option>${roles.filter(([k]) => (!fullRole(k) || amDirector) && k !== 'travel').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
         <label class="f" style="width:120px">Оклад, ₸<input type="number" min="0" step="1000" data-psal="${u.id}" value="280000"></label>
         <label class="f" style="width:110px">Премия, ₸<input type="number" min="0" step="1000" data-pbon="${u.id}" value="70000"></label>
         <button class="btn ok sm" data-pok="${u.id}">Одобрить</button><button class="btn bad sm" data-pdel="${u.id}">Отказать</button></div>`).join('')}</div>` : ''}

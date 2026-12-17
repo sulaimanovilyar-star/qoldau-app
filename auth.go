@@ -55,12 +55,10 @@ func (u *User) Public() *User {
 	return &c
 }
 
-// Этап, который ведёт сотрудник (-1 у директора).
+// Этап, который ведёт сотрудник (-1 у директора); у визового отдела — первый из двух («Виза»).
 func (u *User) Stage() int {
-	for i, r := range StageRole {
-		if r == u.Role {
-			return i
-		}
+	if st := roleStages(u.Role); len(st) > 0 {
+		return st[0]
 	}
 	return -1
 }
@@ -586,7 +584,7 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 		upd = setting("update_available")
 	}
 	writeJSON(w, map[string]any{
-		"stages": StageNames, "stageRole": StageRole, "roles": RoleNames, "cols": StageCols,
+		"stages": StageNames, "stageRole": StageRole, "roleStages": map[string][]int{"docs": roleStages("docs"), "apply": roleStages("apply"), "visa": roleStages("visa"), "travel": roleStages("travel"), "study": roleStages("study")}, "roles": RoleNames, "cols": StageCols,
 		"slots": Slots, "checks": Checks, "away": AwayKinds, "violations": ViolationNames,
 		"users": users, "me": u.Public(), "web": map[string]any{"allow": webAllowList()}, "ny": setting("ny_decor"), "ny_photo": setting("ny_photo"), "ny_edit": nyEditor(u), "pass_edit": passEditor(u), "adv_pending": advPending, "update": upd, "refund_new": refundNewFor(u), "crm": crmRoleOf(u) != "",
 		"work":   map[string]string{"start": setting("work_start"), "end": setting("work_end"), "lunch_start": setting("lunch_start"), "lunch_end": setting("lunch_end"), "late_after": setting("late_after")},
@@ -800,7 +798,8 @@ func applyUser(id int64, in *userIn, me *User) string {
 		if db.QueryRow(`SELECT role,active FROM users WHERE id=?`, id).Scan(&role, &active) != nil {
 			return
 		}
-		if oldActive == 1 && (active == 0 || role != oldRole) {
+		// новая должность ведёт те же этапы (бывший «Вылет и сопровождение» → «Виза и вылет») — студенты остаются у него
+		if oldActive == 1 && (active == 0 || role != oldRole && !stagesCovered(oldRole, role)) {
 			reassignFrom(id, me.ID)
 		}
 		if active == 1 && (oldActive == 0 || role != oldRole) {

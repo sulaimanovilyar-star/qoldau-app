@@ -111,7 +111,7 @@ func scanStudent(r scanner) (*Student, error) {
 var roleFields = map[string][]string{
 	"docs":   {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "university", "city", "program", "intake", "wish", "manager"},
 	"apply":  {"phone", "university", "city", "program", "intake", "wish", "inv_univ", "inv_no", "inv_reg", "inv_pay", "inv_arr"},
-	"visa":   {"phone", "inv_univ", "inv_no", "inv_reg", "inv_arr"},
+	"visa":   {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_no", "inv_reg", "inv_arr", "flight"}, // + билеты и вылет
 	"travel": {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_arr", "flight"},
 	"study":  {"phone", "mother_name", "mother_phone", "father_name", "father_phone", "inv_univ", "inv_arr"},
 }
@@ -722,7 +722,7 @@ func applyStudent(id int64, in *studentIn, u *User, isNew bool) string {
 	}
 	info := isNew || u.IsDirector() || (u.Role == "docs" && (eqID(s.OwnerID, u.ID) || eqID(s.CollectorID, u.ID)))
 	inv := u.IsDirector() || (u.Role == "apply" && eqID(s.OwnerID, u.ID))
-	flight := u.IsDirector() || (u.Role == "travel" && eqID(s.OwnerID, u.ID))
+	flight := u.IsDirector() || ((u.Role == "travel" || u.Role == "visa") && eqID(s.OwnerID, u.ID))
 	set := func(col string, v *string, ok bool) {
 		if v != nil && ok {
 			db.Exec(`UPDATE students SET `+col+`=? WHERE id=?`, strings.TrimSpace(*v), id)
@@ -874,6 +874,17 @@ func hDone(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	next := s.Stage + 1
 	owner := pickOwner(next)
+	// следующий этап ведёт тот же отдел (виза → билеты и вылет) — студент остаётся у того же сотрудника
+	if s.OwnerID != nil {
+		var role string
+		db.QueryRow(`SELECT role FROM users WHERE id=? AND active=1`, *s.OwnerID).Scan(&role)
+		for _, st := range roleStages(role) {
+			if st == next && role != "" {
+				o := *s.OwnerID
+				owner = &o
+			}
+		}
+	}
 	from := StageNames[s.Stage]
 	fromStage, fromOwner := s.Stage, s.OwnerID
 	if err := moveTo(s, next, 0, owner, u.ID, fmt.Sprintf("Готово: «%s» → «%s», передан: %s", from, StageNames[next], userLabel(owner))); err != nil {
@@ -1104,7 +1115,7 @@ func hDeleteStudent(w http.ResponseWriter, r *http.Request, u *User) {
 // ---------- группы вылета ----------
 
 func hGroups(w http.ResponseWriter, r *http.Request, u *User) {
-	if !u.IsDirector() && u.Role != "travel" {
+	if !u.IsDirector() && !u.HasStage(StTravel) { // группы вылета ведёт визовый отдел («Виза и вылет»)
 		writeJSON(w, []any{})
 		return
 	}
@@ -1189,8 +1200,8 @@ func groupMembersUpdate(gid int64, in *groupIn, u *User) {
 }
 
 func hCreateGroup(w http.ResponseWriter, r *http.Request, u *User) {
-	if !u.IsDirector() && u.Role != "travel" {
-		fail(w, 403, "Группы ведёт сотрудник по билетам")
+	if !u.IsDirector() && !u.HasStage(StTravel) { // группы вылета ведёт визовый отдел («Виза и вылет»)
+		fail(w, 403, "Группы вылета ведёт отдел «Виза и вылет»")
 		return
 	}
 	var in groupIn
@@ -1379,15 +1390,12 @@ func reassignFrom(uid, by int64) {
 
 // Студенты без ответственного на этапе достаются новому сотруднику этой должности.
 func assignOrphans(uid int64, role string, by int64) {
-	st := -1
-	for i, r := range StageRole {
-		if r == role {
-			st = i
-		}
+	for _, st := range roleStages(role) {
+		assignOrphansStage(uid, st, by)
 	}
-	if st < 0 {
-		return
-	}
+}
+
+func assignOrphansStage(uid int64, st int, by int64) {
 	var ids []int64
 	rows, err := db.Query(`SELECT id FROM students WHERE owner_id IS NULL AND stage=? AND archived=0`, st)
 	if err != nil {

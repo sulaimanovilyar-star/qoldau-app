@@ -27,7 +27,7 @@ func canUpload(u *User, s *Student, sl *Slot) bool {
 	if sl.Stage == StDocs && u.Role == "docs" && (eqID(s.OwnerID, u.ID) || eqID(s.CollectorID, u.ID)) {
 		return true
 	}
-	return eqID(s.OwnerID, u.ID) && u.Stage() == sl.Stage
+	return eqID(s.OwnerID, u.ID) && u.HasStage(sl.Stage)
 }
 
 func safeExt(name string) string {

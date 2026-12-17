@@ -329,7 +329,8 @@ func TestFullChain(t *testing.T) {
 	visa.mustUpload(sid, "v4")
 	visa.ok("POST", fmt.Sprintf("/api/students/%d/done", sid), nil)
 
-	// --- вылет ---
+	// --- вылет: билеты и вылет ведёт тот же визовый отдел («Виза и вылет»), студент остаётся у того же сотрудника ---
+	travel = visa
 	g := travel.ok("POST", "/api/groups", map[string]any{"name": "Пекин 28.02", "flight_date": "2027-02-28", "add": []int64{sid}})
 	gid := int64(g["id"].(float64))
 	groups := travel.list("/api/groups")

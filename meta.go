@@ -13,16 +13,60 @@ const (
 
 var StageNames = []string{"Сбор документов", "Подача в вузы", "Виза", "Билеты и вылет", "Учится"}
 
-// Роль сотрудника = этап, который он ведёт.
-var StageRole = []string{"docs", "apply", "visa", "travel", "study"}
+// Роль сотрудника = этап, который он ведёт. «Билеты и вылет» ведёт визовый отдел — «Виза и вылет»
+// (Iliyar, 2026-12-18: отдел «Вылет и сопровождение» закрыт, его работа — у визового отдела).
+var StageRole = []string{"docs", "apply", "visa", "visa", "study"}
+
+// roleStages: какие этапы ведёт должность. Визовый отдел — «Виза» и «Билеты и вылет»; бывшая должность
+// «Вылет и сопровождение» (у старых учёток, пока их не перевели) — «Билеты и вылет».
+func roleStages(role string) []int {
+	if role == "travel" {
+		return []int{StTravel}
+	}
+	var out []int
+	for i, r := range StageRole {
+		if r == role {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// stagesCovered: новая должность ведёт все этапы прежней (студенты при переводе остаются у сотрудника).
+func stagesCovered(oldRole, newRole string) bool {
+	old := roleStages(oldRole)
+	if len(old) == 0 {
+		return false
+	}
+	nu := map[int]bool{}
+	for _, x := range roleStages(newRole) {
+		nu[x] = true
+	}
+	for _, x := range old {
+		if !nu[x] {
+			return false
+		}
+	}
+	return true
+}
+
+// HasStage: сотрудник ведёт этот этап.
+func (u *User) HasStage(st int) bool {
+	for _, x := range roleStages(u.Role) {
+		if x == st {
+			return true
+		}
+	}
+	return false
+}
 
 var RoleNames = map[string]string{
 	"director":  "Директор",
 	"admin":     "Администратор",
 	"docs":      "Сбор документов",
 	"apply":     "Подача в вузы",
-	"visa":      "Визовый отдел",
-	"travel":    "Вылет и сопровождение",
+	"visa":      "Виза и вылет",
+	"travel":    "Вылет и сопровождение (закрыт — теперь «Виза и вылет»)",
 	"study":     "Контроль учащихся",
 	"teacher":   "Учитель",                    // языковая школа (раздел «Обучение»): видит только своих учеников
 	"sales":     "Менеджер продаж",            // свои сделки, оплаты, недели и бонусы (salespay_api.go); студентов отдела не видит

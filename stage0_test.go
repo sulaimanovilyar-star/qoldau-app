@@ -54,7 +54,7 @@ func TestFieldsByRole(t *testing.T) {
 	if !strings.Contains(string(b), "Продажник Асель") {
 		t.Fatal("сбор документов должен видеть продажника")
 	}
-	// переводим студента к визовому отделу: он не видит родителей, продажника, сумму
+	// переводим студента к визовому отделу («Виза и вылет»: с 18.12.2026 ведёт и вылет — видит родителей), но не продажника и не сумму
 	var visaID int64
 	for _, x := range dir.list("/api/users") {
 		if u := x.(map[string]any); u["role"] == "visa" {
@@ -63,7 +63,7 @@ func TestFieldsByRole(t *testing.T) {
 	}
 	dir.ok("POST", fmt.Sprintf("/api/students/%d/move", sid), map[string]any{"stage": 2, "sub": 0, "owner_id": visaID})
 	b, _ = json.Marshal(student(emp["visa"], sid))
-	for _, bad := range []string{"Мама", "+7702", "Продажник", "1500000", "секрет", "Пекинский"} {
+	for _, bad := range []string{"Продажник", "1500000", "секрет", "Пекинский"} {
 		if strings.Contains(string(b), bad) {
 			t.Fatalf("визовый отдел видит %q: %s", bad, b)
 		}
@@ -72,7 +72,7 @@ func TestFieldsByRole(t *testing.T) {
 		t.Fatal("визовый отдел должен видеть приглашение")
 	}
 	b, _ = json.Marshal(emp["visa"].list("/api/students"))
-	if strings.Contains(string(b), "Мама") || strings.Contains(string(b), "1500000") {
+	if strings.Contains(string(b), "1500000") || strings.Contains(string(b), "Продажник") {
 		t.Fatalf("в списке лишние поля: %s", b)
 	}
 	// вузы: меняет только директор; сотрудники видят карточку без контактов, комиссии и заметки
