@@ -2807,7 +2807,8 @@ function userCard(u, extra = {}) {
   const app = appTag(u);
   const rows = [['Логин', esc(u.login)], ...(u.email ? [['Почта', esc(u.email)]] : []), ...(u.phone ? [['Телефон', esc(u.phone)]] : []),
     ...(fullRole(u.role) ? [] : [['Оклад в месяц', money(u.salary)], ['Премия в месяц', money(u.bonus)]]),
-    ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'], ...(app ? [['Программа', app]] : [])];
+    ['Сейчас', u.active ? '<span class="tag ok">работает</span>' : '<span class="tag">отключён</span>'],
+    ...(u.active ? [['В сети', u.online ? `<span class="tag ok">${T('в сети')}</span>` : esc(presText(u))]] : []), ...(app ? [['Программа', app]] : [])];
   modal(`<div class="ucard-h"><span class="ava big" data-uid="${u.id}">${esc(initials(u.name))}</span><div><h2 style="margin:0">${esc(u.name)}</h2><p class="sub" style="margin:2px 0 0">${esc(S.meta.roles[u.role] || u.role)}</p></div></div>
     <div class="rp-rows" style="margin:12px 0">${rows.map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
     ${u.app && u.app.kind !== 'ok' && appHint(u.app) ? `<p class="sub" style="margin:-4px 0 12px">${esc(appHint(u.app))}</p>` : ''}
@@ -2828,6 +2829,18 @@ function staffProfile(id) {
     if ($('#pfTask', el)) $('#pfTask', el).onclick = run(async () => { close(); await tkForm({ assignee: id, after: () => toast('Задача отправлена') }); });
   });
 }
+
+// presence (presence.go): «в сети» — зелёный кружок; иначе серый и «был(а) в сети …». Только у директора/админа.
+function presText(u) {
+  if (u.online) return T('в сети');
+  if (!u.last_seen) return T('ещё не заходил(а)');
+  const day = u.last_seen.slice(0, 10), hm = ft(u.last_seen);
+  const d = new Date(); d.setDate(d.getDate() - 1);
+  const yest = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const when = day === today() ? T('сегодня') : day === yest ? T('вчера') : fd(day);
+  return `${T('был(а) в сети')}: ${when} ${hm}`;
+}
+function presDot(u) { return `<span class="pres ${u.online ? 'on' : ''}" title="${esc(presText(u))}"></span>`; }
 
 async function viewUsers() {
   const all = await api('GET', '/api/users');
@@ -2852,7 +2865,7 @@ async function viewUsers() {
     ${appSummary(list)}
     ${list.length > 8 ? '<input type="search" id="uQ" class="uq" placeholder="Найти сотрудника: имя или логин">' : ''}
     <div class="ulist">${uGroups.map(([t, us]) => `<h3 class="ugrp">${esc(t)} <span class="sub">${us.length}</span></h3>${us.map(u => `<button class="urow" data-uc="${u.id}" data-uq="${esc((u.name + ' ' + u.login).toLowerCase())}">
-        <span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span></span>
+        <span class="ava-wrap"><span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span>${u.active ? presDot(u) : ''}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span>${u.active ? `<span class="sub pres-txt ${u.online ? 'on' : ''}">${esc(presText(u))}</span>` : ''}</span>
         <span class="usal">${fullRole(u.role) ? '' : `${money(u.salary)}${u.bonus ? `<span class="sub">+ премия ${money(u.bonus)}</span>` : ''}`}</span>
         ${u.active && !u.has_pass && !fullRole(u.role) ? `<span class="tag warn" title="${esc(T('Пароль сотруднику ставит администратор'))}">${T('нет пароля')}</span>` : ''}${appTag(u)}${dupTag(u)}${u.see_all ? '<span class="tag">видит всех</span>' : ''}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };

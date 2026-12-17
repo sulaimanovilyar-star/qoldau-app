@@ -228,6 +228,11 @@ func sessionUserWhy(r *http.Request) (*User, string) {
 	// не трогаем last_seen чаще раза в минуту
 	if now().Sub(parseTS(last)) > time.Minute {
 		db.Exec(`UPDATE sessions SET last_seen=? WHERE token=?`, nowS(), key)
+		// отметка «в сети» для списка «Сотрудники» (presence.go). Под учёткой сотрудника (as_by)
+		// действует директор, а не сам сотрудник, — его «в сети» в этот момент не обновляем.
+		if !asBy.Valid {
+			db.Exec(`UPDATE users SET last_seen=? WHERE id=?`, nowS(), uid)
+		}
 	}
 	return u, ""
 }
@@ -594,10 +599,12 @@ func hMeta(w http.ResponseWriter, r *http.Request, u *User) {
 func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
 	type userRow struct { // директору — ещё почта и телефон из профиля (profile.go)
 		*User
-		Email string   `json:"email"`
-		Phone string   `json:"phone"`
-		Photo int64    `json:"photo"`
-		App   *appInfo `json:"app,omitempty"` // какая программа сейчас у сотрудника (clientinfo.go)
+		Email    string   `json:"email"`
+		Phone    string   `json:"phone"`
+		Photo    int64    `json:"photo"`
+		App      *appInfo `json:"app,omitempty"`       // какая программа сейчас у сотрудника (clientinfo.go)
+		LastSeen string   `json:"last_seen,omitempty"` // когда программа была на связи (presence.go)
+		Online   bool     `json:"online"`              // «в сети» прямо сейчас
 	}
 	var out []userRow
 	rows, _ := db.Query(`SELECT id FROM users WHERE deleted=0 ORDER BY id`)
@@ -614,8 +621,9 @@ func hUsers(w http.ResponseWriter, r *http.Request, u *User) {
 			continue
 		}
 		row := userRow{User: x}
-		db.QueryRow(`SELECT email,phone,photo_v FROM users WHERE id=?`, id).Scan(&row.Email, &row.Phone, &row.Photo)
+		db.QueryRow(`SELECT email,phone,photo_v,last_seen FROM users WHERE id=?`, id).Scan(&row.Email, &row.Phone, &row.Photo, &row.LastSeen)
 		row.App = clientOf(id)
+		row.Online = presenceOnline(row.LastSeen)
 		out = append(out, row)
 	}
 	writeJSON(w, out)

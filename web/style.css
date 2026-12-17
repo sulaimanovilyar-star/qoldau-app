@@ -425,6 +425,10 @@ tr.total td{background:var(--pan);border-top:2px solid var(--line);font-weight:6
 .urow .un b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .urow .usal{text-align:right;font-weight:600;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
 .urow .uarr{color:var(--mut);font-size:22px;line-height:1}
+.ava-wrap{position:relative;display:inline-flex;flex:none}
+.pres{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:var(--mut);border:2px solid var(--win)}
+.pres.on{background:var(--ok)}
+.pres-txt.on{color:var(--ok)}
 .ucard-h{display:flex;align-items:center;gap:14px}
 .ucard-acts{display:flex;flex-direction:column;gap:8px}
 .ucard-acts .btn{justify-content:center;padding:11px 14px;font-size:15px}
