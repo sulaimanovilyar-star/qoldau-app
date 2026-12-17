@@ -209,11 +209,16 @@ type crmAccess struct {
 	vis     map[string]bool // "col/id" записей, которые продажник видит при «только свои»
 }
 
+// crmCurSeq: номер последнего изменения в CRM. Читается из базы каждый раз (по индексу — мгновенно):
+// пока администратор пробует новую версию (canary.go), в базу пишут две программы, и каждая должна
+// видеть изменения другой.
 func crmCurSeq() int64 {
-	if crmSeq < 0 {
-		var s sql.NullInt64
-		db.QueryRow(`SELECT MAX(seq) FROM crm_docs`).Scan(&s)
+	var s sql.NullInt64
+	if db.QueryRow(`SELECT MAX(seq) FROM crm_docs`).Scan(&s) == nil && s.Int64 > crmSeq {
 		crmSeq = s.Int64
+	}
+	if crmSeq < 0 {
+		crmSeq = 0
 	}
 	return crmSeq
 }

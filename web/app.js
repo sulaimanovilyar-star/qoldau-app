@@ -136,6 +136,8 @@ async function boot() {
   if (st.error) { $('#app').innerHTML = `<div class="login"><form><div class="logo">Qoldau</div><p class="err">${esc(st.error)}</p></form></div>`; return; }
   // версию запоминаем один раз: это версия кода, который сейчас загружен в браузер
   if (!pageVersion) { pageVersion = st.version || ''; verCheckedAt = Date.now(); }
+  // «Обновить у себя» (canary.go): эта страница — новая версия только у администратора, сотрудники в прежней
+  S.canary = st.canary ? { ver: st.version, of: st.canary_of || '' } : null;
   if (st.setup) return renderSetup(st);
   if (!st.user) { const m = S.kickMsg; S.kickMsg = ''; return renderLogin(m); }
   if (st.user.must_change) return renderNewPass(st.user);
@@ -151,6 +153,7 @@ async function boot() {
   S.badges.refunds = S.meta.refund_new || 0; // возвраты ждут юриста (refunds.go)
   webProfile(true);
   render();
+  canaryBar();
   // окно старее сервера — сначала обновляется само окно: оно откроется заново и вернёт сюда же
   if (!checkHost('boot')) {
     if (afterUpdate) {
@@ -553,7 +556,7 @@ function render() {
     <header class="top"><button class="btn ic hamb" id="hamb" aria-label="Меню" aria-controls="side" aria-expanded="false">${HAMB_ICON}<span class="cnt" id="hambCnt" hidden></span></button>
     <div class="crumb">${esc(title)}</div>${typeof nyChip === 'function' ? nyChip() : ''}${sb}${sb ? `<button class="btn ic gsbtn" id="gsBtn" aria-label="Поиск" title="Поиск">${SEARCH_ICON}</button>` : ''}
     <div class="who">${isDir ? '' : `<span class="wt"><button class="live" id="liveBtn" title="Моё время сегодня"></button>${as ? '' : `<span style="position:relative"><button class="btn" id="awayBtn">Отойти ▾</button></span><button class="btn" id="endBtn">Закончить<span class="lbl"> работу</span></button>`}</span>`}
-      ${isDir && S.meta.update && !as ? `<button class="btn p updpill" id="updPill" title="Вышла новая версия ${esc(S.meta.update)}">Обновить<span class="lbl"> до ${esc(S.meta.update)}</span></button>` : ''}
+      ${isDir && S.meta.update && !as && !S.canary ? `<button class="btn p updpill" id="updPill" title="Вышла новая версия ${esc(S.meta.update)}">Обновить<span class="lbl"> до ${esc(S.meta.update)}</span></button>` : ''}
       ${S.me.role === 'admin' && !as ? '' : '<button class="btn" id="bugBtn" title="Сообщить администратору об ошибке: снимок экрана приложится сам" aria-label="Сообщить об ошибке">' + ic('bug') + '<span class="lbl"> Ошибка</span></button>'}
       <span style="position:relative">${themeButton()}</span>
       <span style="position:relative"><button class="btn me" id="meBtn" aria-label="${esc(S.me.name)}"><span class="av" data-uid="${S.me.id}">${esc(initials(S.me.name))}</span><span class="lbl">${esc(S.me.name)} ▾</span></button></span></div></header>
@@ -841,7 +844,9 @@ window.qoldauWebEvent = ev => {
 const hostVer = window.qoldauHostVersion || '';
 const verNum = v => String(v || '').replace(/^v/, '').split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
 function verNewer(a, b) { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; }
-const hostOld = () => hasWeb() && !!pageVersion && (!hostVer || verNewer(pageVersion, hostVer));
+// пока администратор пробует новую версию «у себя» (canary.go), окно не обновляется: программу окна раздаёт
+// прежняя версия, и окно обновится вместе со всеми после «Обновить у всех»
+const hostOld = () => hasWeb() && !!pageVersion && !S.canary && (!hostVer || verNewer(pageVersion, hostVer));
 function hostHelp() {
   if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return 'Окно программы осталось от прежней версии, поэтому новое в нём не работает. Закрой Qoldau (крестик справа вверху) и открой снова ярлыком «Qoldau».';
   // сотруднику — без команд и адресов: обновляет администратор (строка установки есть только у него)
@@ -2871,15 +2876,24 @@ function genPass() { const a = 'abcdefghkmnpqrstuvwxyz23456789'; let s = ''; con
 
 // ---------- директор: настройки ----------
 function updatePanel(u) {
+  const c = u.canary || {}, mine = !!S.canary;
+  const night = !!u.available && u.approved === u.available;
   return `<div class="panel upd" id="updP"><h3>Обновления</h3>
-    ${u.available ? `<div class="upd-new"><div><b>Вышла новая версия ${esc(u.available)}</b><span class="sub">Сейчас стоит ${esc(u.current)}</span></div>
-        <button type="button" class="btn p" id="updGo">Обновить сейчас</button></div>
+    ${c.on ? `<div class="banner warn" style="margin-bottom:10px"><div><b>Новая версия ${esc(c.ver)} на пробе.</b> <span>Пробует:</span> <b>${esc(c.user_name || '?')}</b></div>
+        <div>Сотрудники работают в версии ${esc(u.current)}. Проверил — нажми «Обновить у всех».</div>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn p" id="cnAll2">Обновить у всех</button><button type="button" class="btn" id="cnBack2">Вернуться на старую</button></div></div>` : ''}
+    ${u.available ? `<div class="upd-new"><div><b>Вышла новая версия ${esc(u.available)}</b><span class="sub">Сейчас у всех ${esc(u.current)}</span></div>
+        <div class="row">${!c.on && u.canary_ok ? '<button type="button" class="btn p" id="cnStart">Обновить у себя</button>' : ''}
+        <button type="button" class="btn${!c.on && u.canary_ok ? '' : ' p'}" id="updGo">Обновить у всех сейчас</button>
+        <button type="button" class="btn" id="updNight">Обновить у всех ночью</button></div></div>
+        ${!c.on && u.canary_ok ? '<p class="sub">«Обновить у себя»: новая версия сначала только у тебя, на рабочих данных — работаешь в ней, пишешь сотрудникам. Сотрудники пока в прежней. Всё в порядке — «Обновить у всех».</p>' : ''}
+        ${night ? `<p class="sub">✓ Ночью в 00:00 версия ${esc(u.approved)} встанет у всех.</p>` : ''}
         ${u.notes ? `<details class="setmore"><summary>Что нового</summary><div style="white-space:pre-wrap;margin-top:6px">${esc(u.notes)}</div></details>` : ''}`
-      : `<div class="upd-ok"><span class="upd-dot"></span><div><b>Стоит последняя версия ${esc(u.current)}</b>${u.checked ? `<span class="sub">проверено ${fdt(u.checked)}</span>` : ''}</div>
+      : `<div class="upd-ok"><span class="upd-dot"></span><div><b>Стоит последняя версия ${esc(mine && c.ver ? c.ver : u.current)}</b>${u.checked ? `<span class="sub">проверено ${fdt(u.checked)}</span>` : ''}</div>
         <button type="button" class="btn sm" id="updCheck">Проверить</button></div>`}
     ${u.error ? `<div class="banner bad" style="margin-top:10px">${esc(u.error)}</div>` : ''}
     ${u.check_error ? `<div class="banner warn" style="margin-top:10px">Не получилось проверить: ${esc(u.check_error)}</div>` : ''}
-    <label class="chk upd-auto"><input type="checkbox" id="updAuto" ${u.auto ? 'checked' : ''}> Обновлять само каждую ночь в 00:00</label>
+    <label class="chk upd-auto"><input type="checkbox" id="updAuto" ${u.auto ? 'checked' : ''}> Обновлять ночью в 00:00 — только версию, которую ты одобрил</label>
     ${u.done ? `<p class="sub" style="margin:6px 0 0">Последнее: ${esc(u.done)}</p>` : ''}${updKeyBlock(u)}<div id="pcList"></div></div>`;
 }
 
@@ -2944,9 +2958,62 @@ function langDialog() {
   });
 }
 
-// обновить программу сейчас (кнопка в «Настройках» и вверху у директора)
+// ---------- «Обновить у себя» (canary.go): новая версия сначала только у администратора ----------
+// полоса внизу страницы новой версии: «пока только у тебя» и две кнопки
+function canaryBar() {
+  let b = $('.canary-bar');
+  if (!S.canary || !S.me) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.className = 'canary-bar'; document.body.appendChild(b); }
+  b.innerHTML = `<span><b>Новая версия ${esc(S.canary.ver)} — пока только у тебя.</b>${S.canary.of ? ` <span>Сотрудники работают в версии ${esc(S.canary.of)}.</span>` : ''}</span>
+    <button type="button" class="btn sm p" id="cnAll">Обновить у всех</button><button type="button" class="btn sm" id="cnBack">Вернуться на старую</button>`;
+  $('#cnAll', b).onclick = () => canaryPromote(S.canary.ver);
+  $('#cnBack', b).onclick = run(canaryBack);
+}
+function canaryStart(ver) {
+  modal(`<h2>Обновить у себя до ${esc(ver)}?</h2>
+    <p>Новая версия запустится рядом с прежней и придёт только к тебе: ты работаешь в ней с настоящими студентами и пишешь сотрудникам, а у них пока всё как было.</p>
+    <p class="sub">Перед запуском программа сама сделает резервную копию. Новая версия может сразу дописать базу — прежняя этого не заметит. Скачать и запустить — до пары минут.</p>
+    <div class="row"><button class="btn p" id="y">Обновить у себя</button><button class="btn" data-close>Не сейчас</button></div>`, (el, close) => {
+    $('#y', el).onclick = run(async () => {
+      $('#y', el).disabled = true; $('#y', el).textContent = 'Скачиваю и запускаю…';
+      try { await api('POST', '/api/canary/start'); } catch (er) { close(); throw er; }
+      location.reload(); // страница откроется уже в новой версии
+    });
+  });
+}
+function canaryPromote(ver) {
+  modal(`<h2>Обновить у всех до ${esc(ver)}?</h2>
+    <p>Сейчас — программа перезапустится и будет недоступна у всех секунд 10, дальше у сотрудников обновится сама. Ночью — в 00:00, когда никто не работает.</p>
+    <div class="row"><button class="btn p" id="pNow">Сейчас</button><button class="btn" id="pNight">Ночью в 00:00</button><button class="btn" data-close>Не сейчас</button></div>`, (el, close) => {
+    $('#pNight', el).onclick = run(async () => {
+      const r = await api('POST', '/api/canary/promote', { when: 'night' });
+      close();
+      toast(`Ночью в 00:00 версия ${r.approved} встанет у всех${r.auto_turned_on ? '. Ночное обновление включено' : ''}`);
+      if (S.view === 'settings') viewSettings();
+    });
+    $('#pNow', el).onclick = run(async () => {
+      $('#pNow', el).disabled = true; $('#pNow', el).textContent = 'Ставлю…';
+      try { await api('POST', '/api/canary/promote', { when: 'now' }); } catch (er) { close(); throw er; }
+      el.innerHTML = '<h2>Готово</h2><p>Программа перезапускается у всех, страница обновится сама.</p>';
+      const wait = async () => { try { const st = await fetch('/api/state').then(r => r.json()); if (st.version === ver && !st.canary) { location.reload(); return; } } catch (e) { } setTimeout(wait, 2000); };
+      setTimeout(wait, 4000);
+    });
+  });
+}
+async function canaryBack() {
+  if (!confirm(T('Вернуться на прежнюю версию? Новая закроется, у всех останется прежняя.'))) return;
+  await api('POST', '/api/canary/stop');
+  location.reload(); // страница откроется в прежней версии
+}
+async function canaryNight() {
+  const r = await api('POST', '/api/canary/promote', { when: 'night' });
+  toast(`Ночью в 00:00 версия ${r.approved} встанет у всех${r.auto_turned_on ? '. Ночное обновление включено' : ''}`);
+  viewSettings();
+}
+
+// обновить программу у всех сейчас (кнопка в «Настройках» и вверху у директора)
 function updateNow(ver) {
-  modal(`<h2>Обновить до ${esc(ver)}?</h2><p>Программа перезапустится, у всех она будет недоступна секунд 10. Перед этим сама сделает резервную копию.</p>
+  modal(`<h2>Обновить у всех до ${esc(ver)}?</h2><p>Программа перезапустится, у всех она будет недоступна секунд 10. Перед этим сама сделает резервную копию.</p>
     <div class="row"><button class="btn p" id="y">Обновить</button><button class="btn" data-close>Не сейчас</button></div>`, (el, close) => {
     $('#y', el).onclick = run(async () => {
       $('#y', el).disabled = true; $('#y', el).textContent = 'Скачиваю…';
@@ -3030,9 +3097,13 @@ async function viewSettings() {
   tnDraw(); // вход из дома: ссылка и кому можно (teachnet.go)
   $('#setF').onsubmit = run(async e => { e.preventDefault(); const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); await api('POST', '/api/settings', o); S.meta = await api('GET', '/api/meta'); webProfile(); toast('Настройки сохранены'); viewSettings(); });
   $$('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
-  $('#updAuto').onchange = run(async e => { await api('POST', '/api/update/settings', { auto: e.target.checked }); toast(e.target.checked ? 'Будет обновляться само в 00:00' : 'Автообновление выключено'); });
+  $('#updAuto').onchange = run(async e => { await api('POST', '/api/update/settings', { auto: e.target.checked }); toast(e.target.checked ? 'Ночью в 00:00 встанет одобренная версия' : 'Ночное обновление выключено'); });
   if ($('#updCheck')) $('#updCheck').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Проверяю…'; try { await api('POST', '/api/update/check'); } finally { viewSettings(); } });
   if ($('#updGo')) $('#updGo').onclick = () => updateNow(upd.available);
+  if ($('#updNight')) $('#updNight').onclick = run(canaryNight);
+  if ($('#cnStart')) $('#cnStart').onclick = () => canaryStart(upd.available);
+  if ($('#cnAll2')) $('#cnAll2').onclick = () => canaryPromote(upd.canary.ver);
+  if ($('#cnBack2')) $('#cnBack2').onclick = run(canaryBack);
   if ($('#updTokF')) $('#updTokF').onsubmit = run(async e => {
     e.preventDefault();
     const t = e.target.token.value.trim();

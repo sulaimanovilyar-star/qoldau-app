@@ -284,8 +284,9 @@ func indexOf(s, sub string) int {
 	return -1
 }
 
-// Ночное автообновление: в 00:00–00:30 программа сама ставит новую версию, один раз за ночь;
-// днём и при выключенной галочке не трогает ничего.
+// Ночное автообновление: в 00:00–00:30 программа сама ставит новую версию, один раз за ночь, — только ту,
+// которую администратор одобрил («Обновить у всех ночью», canary.go); днём, при выключенной галочке и
+// без одобрения не трогает ничего.
 func TestAutoUpdateAtMidnight(t *testing.T) {
 	setupServer(t)
 	oldExeVersion := exeVersion
@@ -322,8 +323,20 @@ func TestAutoUpdateAtMidnight(t *testing.T) {
 		t.Fatal("обновилась днём или с выключенной галочкой")
 	}
 	setSetting("update_auto", "1")
+	maybeAutoUpdate() // вышла, но не одобрена — сама не ставит
+	if b, _ := os.ReadFile(cur); string(b) != "OLD" || exits != 0 {
+		t.Fatal("ночью встала версия, которую администратор не одобрил")
+	}
+	setSetting("update_approved", "8.0.0") // одобрена другая (прежняя) версия — эту тоже не ставит
+	setSetting("update_auto_tried", "")
+	maybeAutoUpdate()
+	if b, _ := os.ReadFile(cur); string(b) != "OLD" || exits != 0 {
+		t.Fatal("ночью встала версия, одобрена была другая")
+	}
+	setSetting("update_approved", "9.0.0")
+	setSetting("update_auto_tried", "")
 	maybeAutoUpdate()
 	if b, _ := os.ReadFile(cur); string(b) != string(newBin) || exits != 1 {
-		t.Fatalf("ночью новая версия не встала: exits=%d", exits)
+		t.Fatalf("ночью одобренная версия не встала: exits=%d", exits)
 	}
 }

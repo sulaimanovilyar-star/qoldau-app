@@ -273,6 +273,10 @@ tr.click:hover td{background:var(--pan)}
 .toast.err{background:#a3221d;color:#fff} /* .err ниже красит текст в красный: на красном фоне его не видно */
 .upd-bar{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:12px;max-width:94vw;background:var(--acc);color:#fff;padding:9px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .upd-bar .btn{color:var(--ink);flex:none}
+/* «Обновить у себя» (canary.go): новая версия пока только у администратора */
+.canary-bar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:94;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;max-width:94vw;background:#5b2a86;color:#fff;padding:8px 12px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:14px}
+.canary-bar .btn{flex:none}
+.canary-bar .btn:not(.p){color:var(--ink)}
 
 /* вход */
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}

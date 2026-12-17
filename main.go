@@ -147,9 +147,12 @@ func mustInit() {
 	appsMigrate() // один раз: старые вуз и приглашение студентов → первая заявка в вуз (apps.go)
 }
 
-func setupLog() {
+func setupLog() { setupLogTo("log.txt") }
+
+// setupLogTo: журнал программы в data\<name> (у новой версии на пробе — свой файл, canary.go).
+func setupLogTo(name string) {
 	os.MkdirAll(dataDir, 0o755)
-	p := filepath.Join(dataDir, "log.txt")
+	p := filepath.Join(dataDir, name)
 	if st, err := os.Stat(p); err == nil && st.Size() > 5<<20 {
 		os.Rename(p, p+".old")
 	}
@@ -158,8 +161,15 @@ func setupLog() {
 		// сначала файл: у службы Windows нет консоли, запись в stderr там не удаётся,
 		// и MultiWriter со stderr первым не дописывал бы журнал в файл
 		log.SetOutput(io.MultiWriter(f, quietWriter{os.Stderr}))
+		if logFile != nil {
+			logFile.Close()
+		}
+		logFile = f
 	}
 }
+
+// logFile — открытый файл журнала (закрывается при смене файла и в проверках).
+var logFile *os.File
 
 // quietWriter пишет, сколько получится, и никогда не возвращает ошибку.
 type quietWriter struct{ w io.Writer }
@@ -171,14 +181,10 @@ func (q quietWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// run запускает веб-сервер. stop закрывается, когда служба Windows останавливается.
-func run(stop <-chan struct{}) {
-	setupLog()
-	if startupUpdateCheck() {
-		exitProcess(3) // откат на прежнюю версию: служба перезапустит её
-	}
-	mustInit()
-	log.Printf("Qoldau %s запускается, папка %s", Version, baseDir)
+// startBackground: фоновые задачи службы. У новой версии на пробе («Обновить у себя», canary.go) их нет:
+// штрафы, напоминания, копии, обновления, поиск сервера, вход из дома и заявки из соцсетей ведёт прежняя.
+// Переменная — чтобы проверить, что новая версия на пробе их не запускает.
+var startBackground = func(stop <-chan struct{}) {
 	go encryptExisting()
 	go confirmUpdateHealthy()
 
@@ -188,10 +194,28 @@ func run(stop <-chan struct{}) {
 	go crmLeadsStart()                // заявки из соцсетей → сделки CRM (crmleads.go)
 	go teachNetApply()                // вход из дома через интернет, если администратор его включил (teachnet.go)
 	go serveDiscovery(stop, cfg.Port) // приложения сотрудников находят сервер сами (discover.go)
+}
+
+// run запускает веб-сервер. stop закрывается, когда служба Windows останавливается.
+func run(stop <-chan struct{}) {
+	loadCanaryEnv()
+	if canaryMode {
+		// новая версия «только у администратора»: её запустила прежняя (canary.go) — только веб, без фоновых задач
+		runCanary(stop)
+		return
+	}
+	setupLog()
+	if startupUpdateCheck() {
+		exitProcess(3) // откат на прежнюю версию: служба перезапустит её
+	}
+	mustInit()
+	log.Printf("Qoldau %s запускается, папка %s", Version, baseDir)
+	canaryCleanup() // проба новой версии, запущенная до перезапуска, закрылась вместе с ним (canary.go)
+	startBackground(stop)
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           securityHeaders(lanOnly(hostCheck(routes()))),
+		Handler:           securityHeaders(lanOnly(hostCheck(canaryRoute(routes())))), // запросы того, кто пробует новую версию, — в неё (canary.go)
 		ReadHeaderTimeout: 20 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
@@ -199,6 +223,9 @@ func run(stop <-chan struct{}) {
 	go func() {
 		if stop != nil {
 			<-stop
+			if canaryOn() {
+				canaryStop("программа остановлена")
+			}
 			srv.Close()
 		}
 	}()
@@ -425,6 +452,11 @@ func routes() http.Handler {
 	d("POST /api/update/check", hUpdateCheck)
 	d("POST /api/update/apply", hUpdateApply)
 	d("POST /api/update/settings", hUpdateSettings)
+	// «Обновить у себя»: новая версия только у администратора, сотрудники в прежней (canary.go)
+	d("GET /api/canary", hCanaryStatus)
+	d("POST /api/canary/start", hCanaryStart)
+	d("POST /api/canary/stop", hCanaryStop)
+	d("POST /api/canary/promote", hCanaryPromote)
 	d("GET /api/audit", hAudit)
 	d("POST /api/security/key", hShowKey)
 	d("POST /api/security/key-saved", hKeySaved)
@@ -586,8 +618,15 @@ func routes() http.Handler {
 	d("DELETE /api/doclib/{id}", hDocLibDelete)
 	d("POST /api/doclib/import", hDocLibImport)
 	d("GET /api/students/{id}/docs.zip", hDocLibZip)
+	for _, add := range testRoutes {
+		add(mux, d)
+	}
 	return mux
 }
+
+// testRoutes: пути только для проверочных сборок (файлы с отдельным тегом сборки, например canary_e2e.go).
+// В рабочей программе список пуст.
+var testRoutes []func(mux *http.ServeMux, d func(string, func(http.ResponseWriter, *http.Request, *User)))
 
 // ---------- утилиты ----------
 

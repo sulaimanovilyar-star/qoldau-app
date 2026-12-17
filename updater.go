@@ -304,6 +304,17 @@ func applyUpdate() (string, error) {
 		return "", errors.New("обновление уже идёт")
 	}
 	defer updateMu.Unlock()
+	newExe := filepath.Join(updateDir(), "qoldau.new.exe")
+	to, err := fetchVerified(newExe)
+	if err != nil {
+		return "", err
+	}
+	return installVerified(newExe, to)
+}
+
+// fetchVerified скачивает последнюю версию в dst (подпись — в dst+".sig"), проверяет подпись и номер
+// версии внутри файла. Возвращает номер версии. Так скачиваются и обновление, и новая версия «у себя» (canary.go).
+func fetchVerified(dst string) (string, error) {
 	rel, err := fetchLatest()
 	if err != nil {
 		return "", err
@@ -311,27 +322,32 @@ func applyUpdate() (string, error) {
 	if !newerVersion(rel.Tag, Version) {
 		return "", fmt.Errorf("новее версии нет (сейчас %s, последняя %s)", Version, rel.Tag)
 	}
-	os.MkdirAll(updateDir(), 0o755)
-	newExe := filepath.Join(updateDir(), "qoldau.new.exe")
-	sig := newExe + ".sig"
-	os.Remove(newExe)
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	sig := dst + ".sig"
+	os.Remove(dst)
 	os.Remove(sig)
-	if err := downloadAsset(rel, "qoldau.exe", newExe, 200<<20); err != nil {
+	if err := downloadAsset(rel, "qoldau.exe", dst, 200<<20); err != nil {
 		return "", err
 	}
 	if err := downloadAsset(rel, "qoldau.exe.sig", sig, 4096); err != nil {
 		return "", err
 	}
-	if err := verifySignature(newExe, sig); err != nil {
-		os.Remove(newExe)
+	if err := verifySignature(dst, sig); err != nil {
+		os.Remove(dst)
 		return "", err
 	}
 	// версия внутри подписанного файла, а не только в описании выпуска: старую подписанную сборку
 	// не выдать за новую (откат на версию с уже закрытой дырой)
-	if v := exeVersion(newExe); !newerVersion(v, Version) {
-		os.Remove(newExe)
+	if v := exeVersion(dst); !newerVersion(v, Version) {
+		os.Remove(dst)
 		return "", fmt.Errorf("скачанная программа не новее этой (в файле версия %q, сейчас %s): обновление отменено", v, Version)
 	}
+	return strings.TrimPrefix(rel.Tag, "v"), nil
+}
+
+// installVerified ставит уже проверенную программу newExe версии to на место текущей: резервная копия,
+// прежняя версия — в qoldau.old.exe на случай отката. После этого программу нужно перезапустить.
+func installVerified(newExe, to string) (string, error) {
 	if err := doBackup(); err != nil {
 		return "", fmt.Errorf("резервная копия перед обновлением не получилась, обновление отменено: %v", err)
 	}
@@ -353,7 +369,6 @@ func applyUpdate() (string, error) {
 	if err := inheritACL(cur); err != nil {
 		log.Printf("Не получилось выдать новой версии права папки: %v", err)
 	}
-	to := strings.TrimPrefix(rel.Tag, "v")
 	writeUpdateState(&updateState{From: Version, To: to, At: nowS(), Status: "pending"})
 	setSetting("update_available", "")
 	log.Printf("Обновление %s → %s установлено, перезапуск", Version, to)
@@ -479,6 +494,9 @@ func updateInfo() map[string]any {
 		"check_error": setting("update_check_error"), "error": setting("update_error"), "done": setting("update_done"),
 		"service": isService,
 		"auto":    autoUpdateOn(),
+		// «Обновить у себя» (canary.go): запущена ли новая версия на пробе, можно ли так запустить вышедшую,
+		// и какую версию администратор одобрил на ночь
+		"canary": canaryStatus(), "canary_ok": canaryOK(setting("update_available")), "approved": setting("update_approved"),
 	}
 }
 
@@ -497,7 +515,12 @@ func hUpdateApply(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Программа запущена не как служба Windows, автообновление недоступно. Обновите через Obnovit.bat.")
 		return
 	}
-	to, err := applyUpdate()
+	update := applyUpdate
+	if canaryOn() {
+		// идёт проба новой версии: ставится последняя вышедшая — та же программа, если на пробе она
+		update = func() (string, error) { return canaryPromoteNow(setting("update_available")) }
+	}
+	to, err := update()
 	if err != nil {
 		setSetting("update_error", now().Format("02.01.2006 15:04")+": "+err.Error())
 		fail(w, 400, err.Error())
@@ -571,8 +594,10 @@ func hUpdateSettings(w http.ResponseWriter, r *http.Request, u *User) {
 func autoUpdateOn() bool { return setting("update_auto") != "0" }
 
 // maybeAutoUpdate: в первые полчаса после полуночи, раз за ночь, программа сама проверяет GitHub и, если
-// есть новая версия, ставит её (с резервной копией и откатом, как по кнопке). Ночью никто не работает,
-// поэтому перезапуск никому не мешает. Вызывается из фонового цикла каждые 5 минут.
+// новая версия одобрена администратором («Обновить у всех ночью», canary.go), ставит её (с резервной
+// копией и откатом, как по кнопке). Неодобренную версию сама не ставит: администратор сначала пробует её
+// у себя. Ночью никто не работает, поэтому перезапуск никому не мешает. Вызывается из фонового цикла
+// каждые 5 минут.
 func maybeAutoUpdate() {
 	t := now()
 	if !isService || !autoUpdateOn() || t.Hour() != 0 || t.Minute() >= 30 || strings.TrimSpace(setting("update_repo")) == "" {
@@ -587,10 +612,20 @@ func maybeAutoUpdate() {
 		log.Printf("Ночное обновление: проверка не удалась: %v", err)
 		return
 	}
-	if setting("update_available") == "" {
+	avail := setting("update_available")
+	if avail == "" {
 		return
 	}
-	to, err := applyUpdate()
+	if setting("update_approved") != avail {
+		log.Printf("Ночное обновление: версия %s не одобрена («Обновить у всех ночью»), не ставлю", avail)
+		return
+	}
+	update := applyUpdate
+	if canaryOn() {
+		// идёт проба: ставится одобренная версия — та же программа, если на пробе она
+		update = func() (string, error) { return canaryPromoteNow(avail) }
+	}
+	to, err := update()
 	if err != nil {
 		setSetting("update_error", t.Format("02.01.2006 15:04")+" (ночью, само): "+err.Error())
 		log.Printf("Ночное обновление не удалось: %v", err)

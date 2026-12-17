@@ -272,6 +272,10 @@ func hState(w http.ResponseWriter, r *http.Request) {
 	db.QueryRow(`SELECT COUNT(*) FROM users WHERE role='director' AND pass<>''`).Scan(&n)
 	u := sessionUser(r)
 	out := map[string]any{"setup": n == 0, "user": u.Public(), "version": Version, "company": setting("company")}
+	if canaryMode {
+		// новая версия только у администратора (canary.go): страница покажет полосу «пока только у тебя»
+		out["canary"], out["canary_of"] = true, canaryOld
+	}
 	if n == 0 {
 		out["director_login"] = directorLogin() // подставить в форму «Первый запуск»
 	}
