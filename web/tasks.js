@@ -96,6 +96,15 @@ span.fe-ava{cursor:default}
 .fe-like.on{color:var(--acct);border-color:var(--acc);background:var(--accb,var(--pan));font-weight:700}
 .fe-imgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .fe-imgs img{max-width:min(100%,420px);max-height:360px;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;object-fit:cover;background:var(--pan)}
+.fe-vids{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.fe-vid{position:relative;max-width:min(100%,720px)}
+.fe-vid video{display:block;width:100%;aspect-ratio:16/9;max-height:70vh;border-radius:10px;background:#000;object-fit:contain}
+.fe-vid video:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.fe-vid .fe-play{position:absolute;left:50%;top:calc(50% - 28px);transform:translate(-50%,-50%);width:68px;height:48px;border-radius:14px;background:rgba(0,0,0,.72);pointer-events:none;display:grid;place-items:center;transition:opacity .15s}
+.fe-vid .fe-play::before{content:'';border-left:20px solid #fff;border-top:12px solid transparent;border-bottom:12px solid transparent;margin-left:5px}
+.fe-vid.playing .fe-play{opacity:0}
+.fe-vid .wm{position:absolute;left:0;right:0;top:0;bottom:56px;pointer-events:none;background-repeat:repeat;opacity:.9;border-radius:10px 10px 0 0}
+.fe-vid .sub{display:block;margin-top:4px;font-size:12px}
 .fe-cm{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
 .fe-cm.reply{margin-left:40px}
 .fe-cm p{margin:2px 0 0;white-space:pre-wrap;word-wrap:break-word}
@@ -194,7 +203,7 @@ const TK_MAX = 100 * 1024 * 1024;
 const tkSize = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ';
 const tkFileIcon = k => ic(k === 'image' ? 'image' : k === 'video' ? 'video' : 'file');
 const tkFiles = files => files && files.length ? `<div class="fe-files">${files.map(f => `<button class="fe-file" data-file='${esc(JSON.stringify(f))}' title="Открыть в программе">${tkFileIcon(f.kind)} ${esc(f.name)} <span class="sub">${tkSize(f.size)}</span></button>`).join('')}</div>` : '';
-function tkBindFiles(root) { $$('[data-file]', root).forEach(b => b.onclick = e => { e.preventDefault(); tkViewFile(JSON.parse(b.dataset.file)); }); }
+function tkBindFiles(root) { $$('[data-file]', root).forEach(b => b.onclick = e => { e.preventDefault(); tkViewFile(JSON.parse(b.dataset.file)); }); feVideoMarks(root || document); }
 
 // загрузка файла в зашифрованное хранилище (прикрепится к сообщению или записи при отправке)
 function tkUpload(file, onProgress) {
@@ -710,7 +719,43 @@ function feProfile(id) {
   });
 }
 // фото в записи видны сразу (с водяным знаком для сотрудников), остальные файлы — кнопками
-const feMedia = files => { const im = (files || []).filter(f => f.kind === 'image'); return (im.length ? `<div class="fe-imgs">${im.map(f => `<img src="/api/attachments/${f.id}" alt="${esc(f.name)}" loading="lazy" data-file='${esc(JSON.stringify(f))}'>`).join('')}</div>` : '') + tkFiles((files || []).filter(f => f.kind !== 'image')); };
+// видео в Ленте — сразу плеером: запуск, пауза, громкость, перемотка (Iliyar, 2026-12-18). Скачивание выключено;
+// сотрудникам поверх — водяной знак, как в окне просмотра (feVideoMarks)
+const feMedia = files => {
+  const fs = files || [], im = fs.filter(f => f.kind === 'image'), vd = fs.filter(f => f.kind === 'video');
+  return (im.length ? `<div class="fe-imgs">${im.map(f => `<img src="/api/attachments/${f.id}" alt="${esc(f.name)}" loading="lazy" data-file='${esc(JSON.stringify(f))}'>`).join('')}</div>` : '')
+    + (vd.length ? `<div class="fe-vids">${vd.map(f => `<div class="fe-vid"><video src="/api/attachments/${f.id}" controls preload="metadata" playsinline tabindex="0" controlsList="nodownload noremoteplayback" disablePictureInPicture aria-label="${esc(f.name)}"></video><span class="fe-play" aria-hidden="true"></span><span class="sub">${tkFileIcon('video')} ${esc(f.name)} · ${tkSize(f.size)}</span></div>`).join('')}</div>` : '')
+    + tkFiles(fs.filter(f => f.kind !== 'image' && f.kind !== 'video'));
+};
+function feVideoMarks(root) {
+  const wm = tkIsDir() ? '' : wmLine();
+  $$('.fe-vid', root).forEach(box => {
+    const v = box.querySelector('video');
+    if (v && !tkIsDir()) v.oncontextmenu = e => e.preventDefault(); // без «Сохранить видео как»
+    if (v && !v.dataset.yt) { // как у Ютуба: большая кнопка, клавиши, одно видео играет за раз
+      v.dataset.yt = 1;
+      v.onplay = () => { box.classList.add('playing'); $$('.fe-vid video').forEach(o => { if (o !== v && !o.paused) o.pause(); }); };
+      v.onpause = v.onended = () => box.classList.remove('playing');
+      v.onkeydown = e => {
+        const k = e.key.toLowerCase();
+        if (k === ' ' || k === 'k') { v.paused ? v.play() : v.pause(); }
+        else if (k === 'arrowright' || k === 'l') v.currentTime = Math.min(v.duration || 0, v.currentTime + (k === 'l' ? 10 : 5));
+        else if (k === 'arrowleft' || k === 'j') v.currentTime = Math.max(0, v.currentTime - (k === 'j' ? 10 : 5));
+        else if (k === 'arrowup') v.volume = Math.min(1, v.volume + 0.1);
+        else if (k === 'arrowdown') v.volume = Math.max(0, v.volume - 0.1);
+        else if (k === 'm') v.muted = !v.muted;
+        else if (k === 'f') { document.fullscreenElement ? document.exitFullscreen() : v.requestFullscreen && v.requestFullscreen(); }
+        else return;
+        e.preventDefault(); e.stopPropagation();
+      };
+    }
+    if (!wm || box.querySelector('.wm')) return;
+    const c = document.createElement('canvas'); c.width = 900; c.height = 500;
+    drawWM(c.getContext('2d'), c.width, c.height, wm);
+    const o = document.createElement('div'); o.className = 'wm'; o.style.backgroundImage = `url(${c.toDataURL()})`;
+    box.appendChild(o);
+  });
+}
 
 function feText(body, mentions) {
   let h = esc(body);
