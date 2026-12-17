@@ -117,3 +117,42 @@ func TestPlanWindow(t *testing.T) {
 		}
 	}
 }
+
+// График и «Отчёт по месяцам»: дни месяца с пришедшими деньгами и итоги по месяцам — только то, что видит человек.
+func TestSalesPlanChartAndMonths(t *testing.T) {
+	setClock(t, "2026-12-16 11:00:00")
+	dir, emp := setupTeam(t)
+	s1 := addSeller(t, dir, "asel", "Асель Тестова")
+	dir.ok("GET", "/api/salespay/staff", nil)
+	res, _ := db.Exec(`INSERT INTO sp_depts(name,kind,created_at) VALUES('Отдел А','sales',?)`, nowS())
+	a, _ := res.LastInsertId()
+	db.Exec(`UPDATE sp_staff SET dept_id=? WHERE user_id=(SELECT id FROM users WHERE login='asel')`, a)
+	s1.ok("POST", "/api/my/deals", map[string]any{"client": "Клиент 1", "amount": 1_000_000, "date": "2026-12-08", "first_payment": 400_000})
+	s1.ok("POST", "/api/my/deals", map[string]any{"client": "Клиент 2", "amount": 600_000, "date": "2026-11-10", "first_payment": 300_000})
+	dir.ok("POST", "/api/salesplan", map[string]any{"month": "2026-12", "dept_id": a, "amount": 2_000_000})
+	m := dir.ok("GET", "/api/salesplan?month=2026-12", nil)
+	var sum int64
+	for _, x := range m["days"].([]any) {
+		d := x.(map[string]any)
+		if d["day"] == "2026-12-08" && num(d["fact"]) != 400_000 {
+			t.Fatalf("8 декабря должно прийти 400 000: %v", d)
+		}
+		sum += num(d["fact"])
+	}
+	if sum != 400_000 || m["today"] != "2026-12-16" {
+		t.Fatalf("по дням за декабрь %d, сегодня %v", sum, m["today"])
+	}
+	months := dir.ok("GET", "/api/salesplan/months", nil)["months"].([]any)
+	got := map[string][2]int64{}
+	for _, x := range months {
+		r := x.(map[string]any)
+		got[r["month"].(string)] = [2]int64{num(r["plan"]), num(r["fact"])}
+	}
+	if got["2026-12"] != [2]int64{2_000_000, 400_000} || got["2026-11"][1] != 300_000 {
+		t.Fatalf("отчёт по месяцам: %v", got)
+	}
+	if mine := s1.ok("GET", "/api/salesplan/months", nil)["months"].([]any); len(mine) == 0 {
+		t.Fatal("продажник не видит свой отчёт")
+	}
+	emp["docs"].no("GET", "/api/salesplan/months", nil)
+}

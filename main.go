@@ -604,6 +604,7 @@ func routes() http.Handler {
 	a("GET /api/team/sales", hTeamSales)
 	a("GET /api/salesplan", hSalesPlan)               // план отдела продаж: директор, администратор, РОП, продажник (salesplan.go)
 	a("POST /api/salesplan", noRepeat(hSetSalesPlan)) // ставят директор и администратор; РОП — в последние 5 дней месяца
+	a("GET /api/salesplan/months", hSalesPlanMonths)  // отчёт по месяцам: план, собрано, договоры, продажи
 	a("POST /api/team/hide", hTeamHide)
 	a("POST /api/team/clients/{id}/archive", hTeamClientArchive) // РОП: клиент продажника своего отдела — в архив или обратно
 	a("DELETE /api/team/clients/{id}", hTeamClientDelete)        // РОП: удалить черновик клиента своего отдела

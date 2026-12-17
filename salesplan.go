@@ -182,7 +182,8 @@ func hSalesPlan(w http.ResponseWriter, r *http.Request, u *User) {
 	from, to := planWindow(month)
 	canEdit := sc.full || (sc.rop && planWindowOpen(month))
 	writeJSON(w, map[string]any{"month": month, "depts": depts, "can_edit": canEdit, "full": sc.full, "rop": sc.rop,
-		"window": map[string]string{"from": from, "to": to}, "next": nextMonth(now().Format("2006-01"))})
+		"window": map[string]string{"from": from, "to": to}, "next": nextMonth(now().Format("2006-01")),
+		"days": sc.daily(sw, month, depts), "today": todayS()})
 }
 
 // depts: план и выполнение месяца по отделам продаж — только продажники и РОП из «Сотрудников» (Iliyar, 2026-12-18:
@@ -277,6 +278,106 @@ func (w *spWorld) planDeals(month string, keep func(d *spDeal) bool) (n int, amo
 		}
 	}
 	return
+}
+
+// planDay: деньги, пришедшие в этот день, — для графика «Собрано по дням» (Iliyar, 2026-12-18).
+type planDay struct {
+	Day  string `json:"day"`
+	Work bool   `json:"work"` // рабочий день (Пн–Пт): по ним считается «нужно в день»
+	Fact int64  `json:"fact"`
+}
+
+// daily: все дни месяца продаж (от понедельника первой недели до воскресенья последней — как в зарплате продаж)
+// и сколько денег пришло в каждый день от видимых продажников.
+func (sc *planScope) daily(sw *spWorld, month string, depts []*planDept) []planDay {
+	weeks := weeksOfMonth(month, sw.ov)
+	if len(weeks) == 0 {
+		return []planDay{}
+	}
+	mine := map[int64]bool{}
+	for _, dp := range depts {
+		for _, m := range dp.Members {
+			mine[m.StaffID] = true
+		}
+	}
+	got := map[string]int64{}
+	for _, d := range sw.deals {
+		if !mine[d.Seller] {
+			continue
+		}
+		for _, p := range d.Payments {
+			if p.Amount > 0 && p.Date != "" && payMonthOfDay(p.Date, sw.ov) == month {
+				got[p.Date] += p.Amount
+			}
+		}
+		for _, r := range d.Refunds {
+			if r.Date != "" && payMonthOfDay(r.Date, sw.ov) == month {
+				got[r.Date] -= r.Amount
+			}
+		}
+	}
+	out := []planDay{}
+	for _, wk := range weeks {
+		t, ok := parseDay(wk.Key)
+		if !ok {
+			continue
+		}
+		for i := 0; i < 7; i++ {
+			d := t.AddDate(0, 0, i)
+			k := d.Format(dayLayout)
+			out = append(out, planDay{Day: k, Work: d.Weekday() != time.Saturday && d.Weekday() != time.Sunday, Fact: got[k]})
+		}
+	}
+	return out
+}
+
+// GET /api/salesplan/months: отчёт по месяцам — план, собрано, договоры и продажи по каждому месяцу и по каждому
+// продажнику (то, что видит этот человек). Месяцы — с первого месяца со сделками по текущий.
+func hSalesPlanMonths(w http.ResponseWriter, r *http.Request, u *User) {
+	sw := spWorldOr500(w)
+	if sw == nil {
+		return
+	}
+	sc := planScopeOf(w, sw, u)
+	if sc == nil {
+		return
+	}
+	cur := now().Format("2006-01")
+	first := cur
+	for _, d := range sw.deals {
+		if m := payMonthOfDay(d.Date, sw.ov); m != "" && m < first {
+			first = m
+		}
+	}
+	type row struct {
+		Month  string       `json:"month"`
+		Plan   int64        `json:"plan"`
+		Fact   int64        `json:"fact"`
+		Sales  int          `json:"sales"`
+		Deals  int          `json:"deals"`
+		Amount int64        `json:"amount"`
+		People []planMember `json:"people"`
+	}
+	months := []row{}
+	for m := first; m <= cur && len(months) < 120; m = nextMonth(m) {
+		x := row{Month: m, People: []planMember{}}
+		for _, dp := range sc.depts(sw, m) {
+			x.Plan += dp.Plan
+			x.Fact += dp.Fact
+			x.Sales += dp.Sales
+			x.Deals += dp.Deals
+			x.Amount += dp.Amount
+			x.People = append(x.People, dp.Members...)
+		}
+		if !sc.full && !sc.rop { // продажник: свой личный план вместо плана отдела
+			x.Plan = 0
+			for _, p := range x.People {
+				x.Plan += p.Plan
+			}
+		}
+		months = append(months, x)
+	}
+	writeJSON(w, map[string]any{"months": months})
 }
 
 func nextMonth(m string) string {
