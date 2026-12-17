@@ -608,6 +608,25 @@ function drawNav() {
   const hc = $('#hambCnt');
   if (hc) { const n = navMenu().reduce((a, [, l]) => a + l.reduce((b, [k]) => b + navCount(k), 0), 0); hc.textContent = n; hc.hidden = !n; }
   drawTabs();
+  drawDirBan();
+}
+
+// «Важное» — окошко справа только у директора (Iliyar, 2026-12-18): заявки на аванс, его задачи, сообщения и то, что
+// ждёт решения, — чтобы не забыл заглянуть. Появляется при входе в программу; крестик убирает до следующего входа.
+// Числа те же, что красные на пунктах меню, обновляются вместе с ними.
+const DIR_BAN = [['advances', 'Заявки на аванс'], ['tasks', 'Задачи'], ['messages', 'Новые сообщения'], ['users', 'Заявки на учётку'],
+  ['all', 'Просроченные студенты'], ['sales', 'Клиенты просрочили оплату'], ['refunds', 'Возвраты ждут юриста'], ['wa', 'WhatsApp: непрочитанные']];
+function drawDirBan() {
+  let el = $('#dirBan');
+  const off = (() => { try { return sessionStorage.getItem('qoldau-dirban-off') === '1'; } catch (e) { return false; } })();
+  const items = S.me && S.me.role === 'director' && !S.me.as_by && !off ? DIR_BAN.map(([k, t]) => [k, t, S.badges[k] || 0]).filter(x => x[2] > 0) : [];
+  if (!items.length) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'dirBan'; el.className = 'dir-ban'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.innerHTML = `<div class="row" style="justify-content:space-between"><b>Важное</b><button class="dir-ban-x" aria-label="Закрыть" title="Убрать до следующего входа">✕</button></div>
+    ${items.map(([k, t, n]) => `<button class="dir-ban-i" data-dbv="${k}"><span>${t}</span><span class="cnt">${n}</span></button>`).join('')}`;
+  $('.dir-ban-x', el).onclick = () => { try { sessionStorage.setItem('qoldau-dirban-off', '1'); } catch (e) { } el.remove(); };
+  $$('[data-dbv]', el).forEach(b => b.onclick = () => { const k = b.dataset.dbv; S.view = k; S.flt = k === 'all' ? 'bad' : 'all'; S.q = '';
+    if (k === 'sales') { const F = salesF(); F.mode = 'due'; } render(); });
 }
 const setBadge = (k, n) => { if ((S.badges[k] || 0) !== n) { S.badges[k] = n; drawNav(); } };
 // буквы в кружке: «Учитель (Мадина Учитель)» → «МУ» (имя в скобках важнее должности), без скобок и знаков

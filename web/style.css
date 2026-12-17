@@ -208,6 +208,14 @@ input[data-lock]:read-only{background:var(--pan);color:var(--mut);cursor:not-all
 .av.pic,.ava.pic,.fe-ava.pic,.prof-ava.pic,.srow-av img{cursor:zoom-in}
 .menu.phmenu{z-index:80;min-width:180px}
 
+/* «Важное» у директора: небольшое окошко справа */
+.dir-ban{position:fixed;right:18px;top:72px;width:270px;z-index:50;background:var(--win);border-radius:14px;box-shadow:var(--sh2);padding:12px 12px 8px;display:flex;flex-direction:column;gap:4px;border-left:4px solid var(--bad)}
+.dir-ban-x{all:unset;cursor:pointer;color:var(--mut);padding:2px 6px;border-radius:6px}.dir-ban-x:hover{background:var(--pan);color:var(--ink)}
+.dir-ban-x:focus-visible,.dir-ban-i:focus-visible{outline:2px solid var(--acc)}
+.dir-ban-i{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;font-size:14px}
+.dir-ban-i:hover{background:var(--pan)}
+@media (max-width:900px){.dir-ban{top:auto;bottom:14px;right:10px;width:min(270px,calc(100vw - 20px))}}
+
 /* таблицы */
 table{width:100%;border-collapse:collapse;background:var(--win)}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
