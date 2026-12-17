@@ -51,7 +51,7 @@
 .fe-ava{width:42px;height:42px;flex:none;border:0;padding:0;border-radius:50%;background:var(--acc2);color:var(--acct);display:grid;place-items:center;font:700 15px/1 inherit;cursor:pointer}
 span.fe-ava{cursor:default}
 .fe-ava.sm{width:32px;height:32px;font-size:12px}
-.fe-ava.ev{background:var(--line);color:var(--mut)}
+.fe-ava.ev{background:var(--trk);color:var(--mut)}
 .fe-name{color:var(--ink);font-weight:700;text-decoration:none}
 .fe-name:hover{text-decoration:underline}
 .fe-act{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;border:0;background:none;border-radius:10px;padding:8px 10px;color:var(--mut);font:600 13.5px/1 inherit;cursor:pointer;white-space:nowrap}
@@ -139,7 +139,7 @@ span.fe-ava{cursor:default}
 .ms-form textarea{resize:none;height:46px;min-height:46px;flex:1;border:1px solid var(--fld);background:var(--pan);border-radius:22px;padding:12px 16px}
 .ms-form .row{align-items:center;gap:8px}
 .ms-ic{width:44px;height:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;font-size:20px;background:var(--pan);cursor:pointer}
-.ms-ic:hover{background:var(--line)}
+.ms-ic:hover{background:var(--trk)}
 .ms-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .ms-chips:empty{display:none}
 .ms-thumb{position:relative;width:84px;height:84px;border-radius:12px;overflow:hidden;background:var(--pan)}

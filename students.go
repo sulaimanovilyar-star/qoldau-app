@@ -50,16 +50,19 @@ type Student struct {
 	DirNote     string          `json:"dir_note"`       // заметка директора
 	Pay         string          `json:"pay,omitempty"`  // статус оплаты по договору — только директору
 	Debt        int64           `json:"debt,omitempty"` // долг по договору — только директору
+	Paid        int64           `json:"paid,omitempty"` // оплачено по сделкам — только директору
 
 	// вычисляемые
 	Days       int      `json:"days"`
 	DaysLeft   *int     `json:"days_left"`
 	RetPending bool     `json:"ret_pending"`
-	Slots      []string `json:"slots"`     // какие слоты загружены
-	Need       []string `json:"need"`      // какие слоты нужны на текущем этапе и ещё не загружены
-	LastAct    string   `json:"last_act"`  // последнее действие по студенту (любое: данные, документ, комментарий, этап)
-	Idle       int      `json:"idle"`      // рабочих дней без действий
-	Forgotten  bool     `json:"forgotten"` // «забытый клиент»
+	Slots      []string `json:"slots"`           // какие слоты загружены
+	Need       []string `json:"need"`            // какие слоты нужны на текущем этапе и ещё не загружены
+	LastAct    string   `json:"last_act"`        // последнее действие по студенту (любое: данные, документ, комментарий, этап)
+	Idle       int      `json:"idle"`            // рабочих дней без действий
+	Forgotten  bool     `json:"forgotten"`       // «забытый клиент»
+	Photo      string   `json:"photo,omitempty"` // отметка фото 3×4 из документов — аватарка в списке (stphoto.go)
+	photoPath  string   // файл этого фото; наружу не отдаётся
 }
 
 const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at,price,dir_note,city,program,intake`
@@ -175,7 +178,7 @@ func redact(u *User, s *Student) {
 	clr("inv_pay", &s.InvPay)
 	clr("inv_arr", &s.InvArr)
 	clr("flight", &s.Flight)
-	s.Price, s.DirNote, s.Pay, s.Debt = 0, "", "", 0
+	s.Price, s.DirNote, s.Pay, s.Debt, s.Paid = 0, "", "", 0, 0
 }
 
 func loadStudent(id int64) (*Student, error) {
@@ -219,6 +222,7 @@ func fillSlots(list []*Student) {
 		rows.Close()
 	}
 	in := strings.Join(ids, ",")
+	fillPhotos(idx, in)
 	rows, err = db.Query(`SELECT student_id, MAX(at) FROM (
 		SELECT student_id, created_at AS at FROM history WHERE student_id IN (` + in + `)
 		UNION ALL SELECT student_id, created_at FROM comments WHERE student_id IN (` + in + `)

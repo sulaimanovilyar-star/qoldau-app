@@ -220,3 +220,42 @@ func containsWords(hay, folded string) bool {
 	}
 	return true
 }
+
+// dealQuery: поиск сделки по номеру договора и телефону — для «Продаж» и строки «Из сделки» в «Договорах».
+// «№416» и «#416» ищут договор 416; телефон можно набрать цифрами, с 8 или +7 в начале.
+type dealQuery struct {
+	no, digits string
+	phone      bool
+}
+
+func newDealQuery(raw string) dealQuery {
+	raw = strings.TrimSpace(raw)
+	q := dealQuery{no: strings.ToLower(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(raw, "№")), "#")), digits: phoneKey(raw)}
+	q.phone = len(q.digits) >= 5 && len(onlyDigits(raw)) >= len([]rune(strings.ReplaceAll(raw, " ", "")))-3 // похоже на телефон
+	return q
+}
+
+// phoneKey: цифры телефона без кода страны: «8 701 …» и «+7 701 …» — один номер.
+func phoneKey(s string) string {
+	d := onlyDigits(s)
+	if len(d) == 11 && (d[0] == '7' || d[0] == '8') {
+		d = d[1:]
+	}
+	return d
+}
+
+// rank: 0 — номер договора совпал целиком, 1 — начинается так же, 5 — телефон, 9 — нет.
+func (q dealQuery) rank(d *Deal) int {
+	if n := strings.ToLower(strings.TrimSpace(d.ContractNo)); n != "" && q.no != "" {
+		if n == q.no {
+			return 0
+		}
+		if strings.HasPrefix(n, q.no) {
+			return 1
+		}
+	}
+	if q.phone && strings.Contains(phoneKey(d.Phone), q.digits) {
+		return 5
+	}
+	return 9
+}

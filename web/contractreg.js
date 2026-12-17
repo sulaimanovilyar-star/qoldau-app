@@ -1,5 +1,5 @@
 'use strict';
-// «Продажи» → «Договоры» → «Реестр договоров»: все номера по порядку с №1. Новый договор попадает сюда сам,
+// «Договоры» → «Реестр договоров»: все номера по порядку с №1. Новый договор попадает сюда сам,
 // как только у сделки есть номер. «Не найден» — номер, для которого в программе нет сделки.
 
 const REG_FILE = { student: 'в документах студента', client: 'прикрепил продажник', made: 'составлен в программе' };
@@ -39,7 +39,7 @@ async function salesRegister(head, bindHead) {
     <div class="tablewrap"><table><tr><th>№</th><th>Дата</th><th>Клиент</th><th>Менеджер</th><th>Программа</th><th class="n">Сумма</th><th>Файл договора</th><th>Где</th></tr>
     ${html || `<tr><td colspan="8" class="sub">${d.rows.length ? 'По этому фильтру ничего нет.' : 'Пока нет ни одной сделки с номером договора.'}</td></tr>`}</table></div>`;
   bindHead();
-  const again = () => (VIEWS[S.view] || viewSales)(); // реестр открыт в «Продажи → Договоры»
+  const again = () => (VIEWS[S.view] || viewSales)(); // реестр открыт в разделе «Договоры»
   $$('[data-reg]').forEach(b => b.onclick = () => { F.reg = b.dataset.reg; again(); });
   $$('[data-deal]').forEach(r => r.onclick = e => { if (e.target.closest('a,button')) return; dealDialog(+r.dataset.deal, again); });
   $$('[data-loose]').forEach(a => a.onclick = e => {

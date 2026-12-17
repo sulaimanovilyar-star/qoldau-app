@@ -94,7 +94,7 @@
   .lsn-t{font-size:24px;margin:12px 0 4px}
   .lsn-x{font-size:19px;line-height:1.5;margin:0}
   .lsn-dots{display:flex;gap:6px;justify-content:center;margin:10px 0 2px;flex-wrap:wrap}
-  .lsn-dots i{width:9px;height:9px;border-radius:50%;background:var(--line);cursor:pointer}
+  .lsn-dots i{width:9px;height:9px;border-radius:50%;background:var(--trk);cursor:pointer}
   .lsn-dots i.on{background:var(--acc);transform:scale(1.25)}
   .lsn-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px}
   .lsn-btns button{font-size:16px;padding:10px 18px;min-width:130px}

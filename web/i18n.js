@@ -615,6 +615,8 @@ const I18N_SRC = `
 Фото поставлено|Фото қойылды|Photo added|照片已上传
 Фото убрано|Фото алынды|Photo removed|照片已删除
 Почту и телефон видишь ты и директор. Фото видят все коллеги. Можно вставить снимок через Ctrl+V.|Поштаны және телефонды сен және директор көресіңдер. Фотоны барлық әріптестер көреді. Суретті Ctrl+V арқылы қоюға болады.|Only you and the director see your email and phone. All colleagues see your photo. You can paste a picture with Ctrl+V.|邮箱和电话只有你和总监能看到。照片所有同事都能看到。可以用 Ctrl+V 粘贴图片。
+Фото, имя, почту и телефон меняет администратор или директор. Нужно поправить — скажи ему.|Фотоны, атыңды, поштаны және телефонды әкімші немесе директор өзгертеді. Түзету керек болса — оған айт.|Your photo, name, email and phone are changed by the administrator or the director. Need a fix? Tell them.|照片、姓名、邮箱和电话由管理员或总监修改。需要更正请告诉他们。
+Фото, имя, почту и телефон меняет администратор или директор. Нужно поправить — скажи ему|Фотоны, атыңды, поштаны және телефонды әкімші немесе директор өзгертеді. Түзету керек болса — оған айт|Your photo, name, email and phone are changed by the administrator or the director. Need a fix? Tell them|照片、姓名、邮箱和电话由管理员或总监修改。需要更正请告诉他们
 Вход|Кіру|Sign-in|登录
 Карточка студента|Студент карточкасы|Student card|学生卡片
 Куда вставить фото? Нажми на нужное поле загрузки и выбери файл|Фотоны қайда қою керек? Керек жүктеу өрісін басып, файлды таңда|Where should the photo go? Click the right upload field and choose the file|照片放到哪里？请点击对应的上传位置并选择文件

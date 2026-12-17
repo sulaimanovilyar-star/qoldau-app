@@ -192,6 +192,8 @@ func hDeals(w http.ResponseWriter, r *http.Request, u *User) {
 		month = ""
 	}
 	search := searchFold(q.Get("q")) // казахские буквы как русские, точки как пробелы
+	sq := newDealQuery(q.Get("q"))   // «№416», телефон цифрами (8… и +7…): как поиск вверху программы (search.go)
+	rank := map[int64]int{}
 	status, comm, manager, link := q.Get("status"), q.Get("commission"), q.Get("manager"), q.Get("link")
 	today := todayS()
 	names := studentNames()
@@ -204,8 +206,12 @@ func hDeals(w http.ResponseWriter, r *http.Request, u *User) {
 			managers[d.Manager] = true
 		}
 		// поиск (№ договора, клиент, телефон) — по всем месяцам; число на вкладке — сколько нашлось там
-		if search != "" && !containsWords(d.Client+" "+dealStudentName(d, names)+" "+d.ContractNo+" "+d.Phone+" "+d.Program+" "+d.Manager, search) {
-			continue
+		if search != "" {
+			rk := sq.rank(d)
+			if rk == 9 && !containsWords(d.Client+" "+dealStudentName(d, names)+" "+d.ContractNo+" "+d.Phone+" "+d.Program+" "+d.Manager, search) {
+				continue
+			}
+			rank[d.ID] = rk
 		}
 		for _, m := range []string{ModeMain, ModeArchive, ModeRefunds, ModeAll} {
 			if d.inMode(m) {
@@ -228,6 +234,9 @@ func hDeals(w http.ResponseWriter, r *http.Request, u *User) {
 			continue
 		}
 		list = append(list, d)
+	}
+	if search != "" { // номер договора целиком — первым, потом начинается так же, потом телефон, потом остальное (по дате)
+		sort.SliceStable(list, func(i, j int) bool { return rank[list[i].ID] < rank[list[j].ID] })
 	}
 	views := []*DealView{}
 	byStatus := map[string]int{}
@@ -401,6 +410,7 @@ func hDeal(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		sort.Slice(card.Sellers, func(i, j int) bool { return card.Sellers[i].Name < card.Sellers[j].Name })
 	}
+	card.Changes = loadDealChanges(d.ID)
 	writeJSON(w, card)
 }
 
@@ -409,6 +419,7 @@ type dealCard struct {
 	*DealView
 	SellerID int64        `json:"seller_id"`
 	Sellers  []dealSeller `json:"sellers"`
+	Changes  []dealChange `json:"changes"` // что исправляли: сумма, дата, № договора, программа (dealcard.go)
 }
 
 type dealSeller struct {
@@ -418,23 +429,25 @@ type dealSeller struct {
 }
 
 type dealIn struct {
-	Client       *string `json:"client"`
-	Phone        *string `json:"phone"`
-	Date         *string `json:"date"`
-	ContractNo   *string `json:"contract_no"`
-	AutoNo       bool    `json:"contract_auto"` // номер подставлен программой и не менялся
-	Program      *string `json:"program"`
-	Amount       *int64  `json:"amount"`
-	Manager      *string `json:"manager"`
-	NoCommission *bool   `json:"no_commission"`
-	Resolution   *string `json:"refund_resolution"`
-	Note         *string `json:"note"`
-	StudentID    *int64  `json:"student_id"`
-	NewStudent   bool    `json:"new_student"`
-	FirstPay     *int64  `json:"first_payment"`
-	PayMethod    string  `json:"payment_method"`
-	StaffID      *int64  `json:"staff_id"` // продажник (карточка зарплаты); 0 — не выбран
-	full         bool    // правит директор или администратор: в ошибках можно назвать чужую сделку
+	Client       *string    `json:"client"`
+	Phone        *string    `json:"phone"`
+	Date         *string    `json:"date"`
+	ContractNo   *string    `json:"contract_no"`
+	AutoNo       bool       `json:"contract_auto"` // номер подставлен программой и не менялся
+	Program      *string    `json:"program"`
+	Amount       *int64     `json:"amount"`
+	Manager      *string    `json:"manager"`
+	NoCommission *bool      `json:"no_commission"`
+	Resolution   *string    `json:"refund_resolution"`
+	Note         *string    `json:"note"`
+	StudentID    *int64     `json:"student_id"`
+	NewStudent   bool       `json:"new_student"`
+	FirstPay     *int64     `json:"first_payment"`
+	PayMethod    string     `json:"payment_method"`
+	StaffID      *int64     `json:"staff_id"` // продажник (карточка зарплаты); 0 — не выбран
+	Fix          bool       `json:"fix"`      // «Исправить»: поменять дату, № договора или программу (dealcard.go)
+	full         bool       // правит директор или администратор: в ошибках можно назвать чужую сделку
+	guard        *dealGuard // правка сохранённой сделки: запертые поля и запись изменений (dealcard.go)
 }
 
 func clean(p *string, n int) string { return trunc(strings.TrimSpace(*p), n) }
@@ -446,6 +459,9 @@ func applyDeal(tx *sql.Tx, id int64, in *dealIn) string {
 		if _, err := tx.Exec(`UPDATE deals SET `+col+`=? WHERE id=?`, v, id); err != nil && dbErr == nil {
 			dbErr = err
 		}
+	}
+	if in.guard != nil {
+		in.guard.load(tx, id) // прежние значения — до записи новых
 	}
 	if in.Client != nil {
 		c := clean(in.Client, 200)
@@ -462,6 +478,11 @@ func applyDeal(tx *sql.Tx, id int64, in *dealIn) string {
 		if !validDay(v) {
 			return "Неверная дата сделки"
 		}
+		if in.guard != nil {
+			if m := in.guard.check(tx, id, "date", v); m != "" {
+				return m
+			}
+		}
 		set("date", v)
 		set("period", v[:7])
 	}
@@ -470,6 +491,11 @@ func applyDeal(tx *sql.Tx, id int64, in *dealIn) string {
 		if msg != "" {
 			return msg
 		}
+		if in.guard != nil {
+			if m := in.guard.check(tx, id, "contract_no", v); m != "" {
+				return m
+			}
+		}
 		set("contract_no", v)
 	}
 	if in.Program != nil {
@@ -477,11 +503,19 @@ func applyDeal(tx *sql.Tx, id int64, in *dealIn) string {
 		if n := normalizeProgram(p); n != "" {
 			p = n
 		}
+		if in.guard != nil {
+			if m := in.guard.check(tx, id, "program", p); m != "" {
+				return m
+			}
+		}
 		set("program", p)
 	}
 	if in.Amount != nil {
 		if *in.Amount < 0 || *in.Amount > 1e12 {
 			return "Сумма договора не может быть меньше нуля"
+		}
+		if in.guard != nil {
+			in.guard.amountChanged(tx, id, *in.Amount) // сумма меняется, но изменение остаётся в карточке
 		}
 		set("amount", *in.Amount)
 	}
@@ -639,6 +673,7 @@ func hUpdateDeal(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	defer tx.Rollback()
 	in.full = true // PATCH /api/deals/{id} — только директор и администратор
+	in.guard = &dealGuard{by: u, fix: in.Fix}
 	if m := applyDeal(tx, d.ID, &in); m != "" {
 		fail(w, 400, m)
 		return
@@ -884,6 +919,7 @@ func fillPay(list []*Student) {
 			left += d.Left()
 		}
 		s.Debt = left
+		s.Paid = paid
 		s.Pay = payStatus(amount, paid, 0)
 		if amount == 0 && ref > 0 {
 			s.Pay = PayRefund

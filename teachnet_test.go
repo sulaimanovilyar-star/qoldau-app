@@ -144,7 +144,7 @@ func TestNetDirector(t *testing.T) {
 			t.Errorf("директор из дома не открыл %s: %d", p, st)
 		}
 	}
-	for _, p := range []string{"/api/docs/1", fmt.Sprintf("/api/students/%d/docs.zip", sid), "/api/contracts/1/docx", "/api/finance/excel", "/api/teaching/export"} {
+	for _, p := range []string{"/api/docs/1", fmt.Sprintf("/api/students/%d/docs.zip", sid), fmt.Sprintf("/api/students/%d/photo", sid), "/api/contracts/1/docx", "/api/finance/excel", "/api/teaching/export"} {
 		if st, _, _ := home.do("GET", p, nil); st != 403 {
 			t.Errorf("из дома открылось %s: %d", p, st)
 		}

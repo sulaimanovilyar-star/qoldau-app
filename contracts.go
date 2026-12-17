@@ -911,6 +911,7 @@ type contractIn struct {
 	Template string         `json:"template"`
 	Lang     string         `json:"lang"`
 	DealID   *int64         `json:"deal_id"`
+	Unlink   bool           `json:"unlink"` // «Не привязывать к сделке» у сохранённого договора: связь со сделкой снимается
 	Fields   ContractFields `json:"fields"`
 }
 
@@ -977,8 +978,12 @@ func hSaveContract(w http.ResponseWriter, r *http.Request, u *User) {
 	fj, _ := json.Marshal(d.f)
 	id := in.ID
 	if id > 0 {
-		res, err := db.Exec(`UPDATE contracts SET template=?,lang=?,number=?,client=?,amount=?,fields=?,deal_id=COALESCE(?,deal_id),updated_at=? WHERE id=?`,
-			d.t.ID, d.lang, d.number(), d.f.ClientFio, d.f.Amount, string(fj), in.DealID, nowS(), id)
+		unlink := in.Unlink && in.DealID == nil
+		res, err := db.Exec(`UPDATE contracts SET template=?,lang=?,number=?,client=?,amount=?,fields=?,deal_id=CASE WHEN ? THEN NULL ELSE COALESCE(?,deal_id) END,updated_at=? WHERE id=?`,
+			d.t.ID, d.lang, d.number(), d.f.ClientFio, d.f.Amount, string(fj), unlink, in.DealID, nowS(), id)
+		if unlink {
+			db.Exec(`DELETE FROM deal_plan WHERE contract_id=?`, id) // график, который составил этот договор, уходит вместе со связью
+		}
 		if err != nil {
 			fail(w, 500, "Договор не сохранился: "+err.Error())
 			return
@@ -996,7 +1001,11 @@ func hSaveContract(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		id, _ = res.LastInsertId()
 	}
-	writeJSON(w, map[string]any{"id": id, "file": d.fileName(), "url": "/api/contracts/" + strconv.FormatInt(id, 10) + "/docx"})
+	plan := "" // договор «Бакалавриат» по сделке сам составляет её график оплаты (dealcard.go)
+	if in.DealID != nil {
+		plan = planFromContract(*in.DealID, id, &d.f, d.t.ID)
+	}
+	writeJSON(w, map[string]any{"id": id, "file": d.fileName(), "url": "/api/contracts/" + strconv.FormatInt(id, 10) + "/docx", "plan": plan})
 }
 
 // hContractFile: файл Word сохранённого договора (собирается заново из сохранённых полей).
@@ -1013,7 +1022,7 @@ func hContractFile(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	d := &cDoc{t: t, lang: lang, req: loadRequisites()}
 	if miss := reqMissing(d.req, lang); len(miss) > 0 {
-		fail(w, 400, "Не заполнены реквизиты ИП: "+strings.Join(miss, ", ")+". «Продажи» → «Договоры» → «Реквизиты ИП».")
+		fail(w, 400, "Не заполнены реквизиты ИП: "+strings.Join(miss, ", ")+". «Договоры» → «Реквизиты ИП».")
 		return
 	}
 	if json.Unmarshal([]byte(fields), &d.f) != nil {

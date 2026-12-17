@@ -30,10 +30,40 @@ func hMyProfile(w http.ResponseWriter, r *http.Request, u *User) {
 	var email, phone string
 	var photoV int64
 	db.QueryRow(`SELECT email,phone,photo_v FROM users WHERE id=?`, u.ID).Scan(&email, &phone, &photoV)
-	writeJSON(w, map[string]any{"id": u.ID, "name": u.Name, "login": u.Login, "role": u.Role, "email": email, "phone": phone, "photo": photoV})
+	writeJSON(w, map[string]any{"id": u.ID, "name": u.Name, "login": u.Login, "role": u.Role, "email": email, "phone": phone, "photo": photoV,
+		"can_edit": selfEditBlock(u) == ""})
+}
+
+// Сотрудник свой профиль (фото, почту, телефон) не меняет — только смотрит (Iliyar, 2026-12-18).
+// Меняют директор и администратор: свой — в «Мой профиль», сотрудника — в «Сотрудниках» (hSetUserPhoto, applyUser).
+const selfEditMsg = "Фото, имя, почту и телефон меняет администратор или директор. Нужно поправить — скажи ему"
+
+func selfEditBlock(u *User) string {
+	if u.AsBy != 0 { // директор под учёткой сотрудника: как с паролем — правка в «Сотрудниках»
+		return "Фото, почта и телефон сотрудника меняются в разделе «Сотрудники», а не из его учётки"
+	}
+	if !fullRole(u.Role) {
+		return selfEditMsg
+	}
+	return ""
+}
+
+// contactProblem: почта и телефон записаны правильно? "" — да. Пустые — можно (стереть).
+func contactProblem(email, phone string) string {
+	if email != "" && (len(email) > 100 || !emailRe.MatchString(email)) {
+		return "Почта записана неправильно. Пример: name@gmail.com"
+	}
+	if phone != "" && !phoneRe.MatchString(phone) {
+		return "Телефон записан неправильно. Пример: +7 701 123 45 67"
+	}
+	return ""
 }
 
 func hSetMyProfile(w http.ResponseWriter, r *http.Request, u *User) {
+	if m := selfEditBlock(u); m != "" {
+		fail(w, 403, m)
+		return
+	}
 	var in struct {
 		Email string `json:"email"`
 		Phone string `json:"phone"`
@@ -43,12 +73,8 @@ func hSetMyProfile(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	email, phone := strings.TrimSpace(in.Email), strings.TrimSpace(in.Phone)
-	if email != "" && (len(email) > 100 || !emailRe.MatchString(email)) {
-		fail(w, 400, "Почта записана неправильно. Пример: name@gmail.com")
-		return
-	}
-	if phone != "" && !phoneRe.MatchString(phone) {
-		fail(w, 400, "Телефон записан неправильно. Пример: +7 701 123 45 67")
+	if m := contactProblem(email, phone); m != "" {
+		fail(w, 400, m)
 		return
 	}
 	db.Exec(`UPDATE users SET email=?, phone=? WHERE id=?`, email, phone, u.ID)
@@ -56,6 +82,55 @@ func hSetMyProfile(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hSetMyPhoto(w http.ResponseWriter, r *http.Request, u *User) {
+	if m := selfEditBlock(u); m != "" {
+		fail(w, 403, m)
+		return
+	}
+	savePhoto(w, r, u.ID)
+}
+
+func hDeleteMyPhoto(w http.ResponseWriter, r *http.Request, u *User) {
+	if m := selfEditBlock(u); m != "" {
+		fail(w, 403, m)
+		return
+	}
+	db.Exec(`UPDATE users SET photo=NULL, photo_v=0 WHERE id=?`, u.ID)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// staffTarget: учётка, которой директор или администратор меняет фото. Учётки директора и администраторов
+// (кроме своей) меняет только директор — как всё остальное в них (applyUser).
+func staffTarget(w http.ResponseWriter, r *http.Request, me *User) (int64, bool) {
+	id := pathID(r)
+	var role string
+	var deleted int
+	if db.QueryRow(`SELECT role,deleted FROM users WHERE id=?`, id).Scan(&role, &deleted) != nil || deleted == 1 {
+		fail(w, 404, "Учётка не найдена")
+		return 0, false
+	}
+	if me.Role != "director" && id != me.ID && fullRole(role) {
+		fail(w, 403, "Учётки директора и администраторов меняет только директор")
+		return 0, false
+	}
+	return id, true
+}
+
+// hSetUserPhoto: директор или администратор ставит фото сотруднику («Сотрудники» → «Фото, почта, телефон»).
+func hSetUserPhoto(w http.ResponseWriter, r *http.Request, u *User) {
+	if id, ok := staffTarget(w, r, u); ok {
+		savePhoto(w, r, id)
+	}
+}
+
+func hDeleteUserPhoto(w http.ResponseWriter, r *http.Request, u *User) {
+	if id, ok := staffTarget(w, r, u); ok {
+		db.Exec(`UPDATE users SET photo=NULL, photo_v=0 WHERE id=?`, id)
+		writeJSON(w, map[string]any{"ok": true})
+	}
+}
+
+// savePhoto: проверить картинку из запроса, пересохранить квадратом 256×256 и записать учётке id.
+func savePhoto(w http.ResponseWriter, r *http.Request, id int64) {
 	var in struct {
 		Image string `json:"image"` // data:image/jpeg;base64,... или просто base64
 	}
@@ -94,13 +169,8 @@ func hSetMyPhoto(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	v := now().UnixNano() / 1e6
-	db.Exec(`UPDATE users SET photo=?, photo_v=? WHERE id=?`, out.Bytes(), v, u.ID)
+	db.Exec(`UPDATE users SET photo=?, photo_v=? WHERE id=?`, out.Bytes(), v, id)
 	writeJSON(w, map[string]any{"ok": true, "photo": v})
-}
-
-func hDeleteMyPhoto(w http.ResponseWriter, r *http.Request, u *User) {
-	db.Exec(`UPDATE users SET photo=NULL, photo_v=0 WHERE id=?`, u.ID)
-	writeJSON(w, map[string]any{"ok": true})
 }
 
 // hUserPhoto: фото сотрудника для аватарок; адрес меняется вместе с фото (?v=), поэтому его можно долго хранить.

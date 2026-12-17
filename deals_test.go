@@ -97,23 +97,23 @@ func TestDealFlow(t *testing.T) {
 	if _, ok := m["deals"]; ok {
 		t.Fatal("сотруднику отдали сделки")
 	}
-	if es := stu(m); num(es["price"]) != 0 || es["pay"] != nil || es["debt"] != nil {
+	if es := stu(m); num(es["price"]) != 0 || es["pay"] != nil || es["debt"] != nil || es["paid"] != nil {
 		t.Fatalf("сотруднику отдали деньги: %v", es)
 	}
 	for _, x := range emp["docs"].list("/api/students") {
-		if x.(map[string]any)["pay"] != nil {
-			t.Fatal("в списке сотрудника есть статус оплаты")
+		if r := x.(map[string]any); r["pay"] != nil || r["paid"] != nil || r["debt"] != nil {
+			t.Fatal("в списке сотрудника есть статус оплаты или суммы")
 		}
 	}
-	// у директора в списке есть долг
+	// у директора в списке есть долг и сколько оплачено («Оплачено» рядом с суммой договора в ветке студента)
 	found := false
 	for _, x := range dir.list("/api/students") {
 		if r := x.(map[string]any); num(r["id"]) == sid {
-			found = num(r["debt"]) == 1_500_000 && r["pay"] == PayPartial
+			found = num(r["debt"]) == 1_500_000 && num(r["paid"]) == 500_000 && r["pay"] == PayPartial
 		}
 	}
 	if !found {
-		t.Fatal("в списке директора нет долга по студенту")
+		t.Fatal("в списке директора нет долга и оплаты по студенту")
 	}
 	// 4+6 не в активных, а в архиве
 	if l := dir.ok("GET", "/api/deals", nil)["deals"].([]any); len(l) != 0 {
@@ -123,7 +123,7 @@ func TestDealFlow(t *testing.T) {
 		t.Fatalf("4+6 нет в архиве: %d", len(l))
 	}
 	// обычная программа, график, оплаты
-	dir.ok("PATCH", fmt.Sprintf("/api/deals/%d", id), map[string]any{"program": "1"})
+	dir.ok("PATCH", fmt.Sprintf("/api/deals/%d", id), map[string]any{"program": "1", "fix": true}) // программа после сохранения меняется только через «Исправить» (dealcard.go)
 	dir.ok("POST", fmt.Sprintf("/api/deals/%d/items", id), map[string]any{"kind": "plan", "date": "2026-01-10", "amount": 700_000})
 	dir.ok("POST", fmt.Sprintf("/api/deals/%d/items", id), map[string]any{"kind": "plan", "date": "2099-01-10", "amount": 800_000})
 	due := dir.list("/api/deals/due")

@@ -147,6 +147,7 @@ func netOfficeOnly(p string) bool {
 // документы студента одним архивом, договоры, выгрузки в Excel. Это остаётся в офисе.
 func netBlocked(p string) bool {
 	return strings.HasPrefix(p, "/api/docs/") || strings.HasSuffix(p, "/docs.zip") ||
+		(strings.HasPrefix(p, "/api/students/") && strings.HasSuffix(p, "/photo")) || // фото 3×4 студента — тоже документ (stphoto.go)
 		(strings.HasPrefix(p, "/api/contracts/") && strings.HasSuffix(p, "/docx")) ||
 		p == "/api/finance/excel" || p == "/api/teaching/export"
 }

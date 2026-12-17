@@ -15,14 +15,27 @@ function ctrState() {
 }
 
 // contractFromDeal: открыть «Договоры» с полями из сделки (kind: contract или receipt).
-async function contractFromDeal(dealId, kind) {
+async function contractFromDeal(dealId, kind, keep) {
   const p = await api('GET', '/api/contracts/prefill?deal=' + dealId);
   const F = ctrState();
   const rec = kind === 'receipt';
-  Object.assign(F, { tab: 'new', id: 0, deal_id: p.deal_id, deal: (rec ? p.receipt : p.contract).client_fio, lang: 'ru',
+  // keep: переключение «договор ↔ квитанция» по той же сделке — вписанное руками (ИИН, кандидат) не теряется
+  const typed = keep ? Object.fromEntries(Object.entries(F.fields).filter(([, v]) => v !== '' && v !== 0)) : {};
+  const pre = Object.fromEntries(Object.entries(rec ? p.receipt : p.contract).filter(([, v]) => v !== '' && v !== 0 && v != null));
+  Object.assign(F, { tab: 'new', id: 0, deal_id: p.deal_id, deal: (rec ? p.receipt : p.contract).client_fio, lang: 'ru', deal_paid: p.receipt.amount > 0,
     template: rec ? 'receipt' : (p.template || (F.template !== 'receipt' ? F.template : 'lang1')),
-    fields: Object.assign(CTR_EMPTY(), rec ? p.receipt : p.contract) });
+    fields: Object.assign(CTR_EMPTY(), typed, pre) });
   if (!rec && !p.template) toast('Программа сделки не подсказывает шаблон: выбери его сам');
+  S.view = 'contracts';
+  render();
+}
+
+// contractForStudent: «Договоры» с полями из карточки студента — когда сделки в «Продажах» у него нет.
+function contractForStudent(s) {
+  const F = ctrState();
+  Object.assign(F, { tab: 'new', id: 0, deal_id: null, deal: '', lang: 'ru', template: F.template !== 'receipt' ? F.template : 'lang1',
+    fields: Object.assign(CTR_EMPTY(), { client_fio: s.name || '', client_phone: s.phone || '', candidate_fio: s.name || '', candidate_phone: s.phone || '', amount: s.price || 0 }) });
+  toast('Сделки в «Продажах» у студента нет: договор не привяжется к сделке. Шаблон выбери сам');
   S.view = 'contracts';
   render();
 }
@@ -72,7 +85,8 @@ async function viewContracts() {
       ${t.needs_candidate ? `<b>Кандидат (студент)${t.id === 'bachelor' ? ' *' : ''}</b>${inp('candidate_fio', 'ФИО кандидата')}
         <div class="grid2">${inp('candidate_iin', 'ИИН кандидата', 'inputmode="numeric" maxlength="12" placeholder="12 цифр"')}${inp('candidate_phone', 'Телефон кандидата')}</div>` : ''}`;
   $('#main').innerHTML = head + `
-    ${F.deal_id ? `<div class="banner">Из сделки: <b>${esc(F.deal)}</b>. Договор сохранится в этой сделке. <a href="#" id="ctUnDeal">Не привязывать к сделке</a></div>` : ''}
+    ${F.deal_id ? `<div class="banner">Из сделки: <b>${esc(F.deal)}</b>. Договор сохранится в этой сделке. <a href="#" id="ctUnDeal">Не привязывать к сделке</a> · ${rec || F.deal_paid ? `<a href="#" id="ctDealAlt">${rec ? 'Договор по этой сделке' : 'Квитанция по последней оплате'}</a>` : '<span class="sub">оплат по сделке нет — квитанции нет</span>'}</div>`
+    : `<div class="panel" style="margin-top:12px"><div class="row"><b>Из сделки</b><input id="ctDealQ" placeholder="ФИО клиента, телефон или № договора из «Продаж»" aria-label="Найти сделку, чтобы взять из неё поля" autocomplete="off" style="flex:1;min-width:240px"><span class="sub">поля возьмутся из сделки</span></div><div id="ctDealRes" aria-live="polite"></div></div>`}
     ${(lang === 'kk' ? S.ctrMeta.req_missing_kk : S.ctrMeta.req_missing).length ? `<div class="banner bad">Не заполнены реквизиты ИП для договора: ${(lang === 'kk' ? S.ctrMeta.req_missing_kk : S.ctrMeta.req_missing).map(esc).join(', ')}. <a href="#" id="ctToReq">Заполнить</a></div>` : ''}
     ${F.id ? `<div class="banner warn">Исправляешь ${rec ? `сохранённую квитанцию №${esc(f.receipt_no)}` : `сохранённый договор №${esc(f.contract_no)}`}: при скачивании запись в истории обновится.</div>` : ''}
     <div class="ctcards">${cards}</div>
@@ -89,6 +103,33 @@ async function viewContracts() {
   $('#ctNew').onclick = () => { Object.assign(F, { tab: 'new', id: 0, deal_id: null, deal: '', fields: CTR_EMPTY() }); viewContracts(); };
   if ($('#ctToReq')) $('#ctToReq').onclick = e => { e.preventDefault(); F.tab = 'req'; viewContracts(); };
   if ($('#ctUnDeal')) $('#ctUnDeal').onclick = e => { e.preventDefault(); F.deal_id = null; F.deal = ''; viewContracts(); };
+  // договор и квитанция по сделке: раньше — кнопки в карточке сделки, теперь сделка выбирается здесь (Iliyar, 2026-12-18)
+  if ($('#ctDealAlt')) $('#ctDealAlt').onclick = run(async e => { e.preventDefault(); read(); await contractFromDeal(F.deal_id, rec ? 'contract' : 'receipt', true); });
+  const dealQ = $('#ctDealQ');
+  if (dealQ) {
+    let dTimer = 0, dSeq = 0;
+    dealQ.oninput = () => {
+      clearTimeout(dTimer);
+      const q = dealQ.value.trim(), my = ++dSeq;
+      if (q.length < 2) { $('#ctDealRes').innerHTML = ''; return; }
+      dTimer = setTimeout(async () => {
+        let html;
+        try {
+          const all = (await api('GET', '/api/deals?' + new URLSearchParams({ mode: 'all', q }))).deals || [], list = all.slice(0, 8);
+          html = list.length ? `<div class="tablewrap" style="margin-top:8px"><table>${list.map(x => `<tr><td>${esc(x.client || 'без клиента')}${x.contract_no ? ` <span class="sub">№${esc(x.contract_no)}</span>` : ''}<br><span class="sub">${fd(x.date) || 'без даты'}${x.program ? ' · ' + esc(x.program) : ''}</span></td>
+            <td class="n">${money(x.amount)}</td><td>${x.state === 'terminated' ? '<span class="tag bad">расторгнут</span>' : payTag(x.status)}</td>
+            <td class="n" style="white-space:nowrap"><button type="button" class="btn sm p" data-ctdeal="${x.id}">Договор</button> <button type="button" class="btn sm" data-ctrec="${x.id}" ${(x.payments || []).length ? '' : 'disabled title="В сделке нет оплат"'}>Квитанция по последней оплате</button></td></tr>`).join('')}</table></div>
+            ${all.length > list.length ? `<p class="sub" style="margin:6px 0 0">Показаны первые ${list.length} из ${all.length} — уточни запрос</p>` : ''}`
+            : '<p class="sub" style="margin:8px 0 0">Сделок не найдено</p>';
+        } catch (e) { html = `<p class="sub" style="margin:8px 0 0">${esc(e.message)}</p>`; }
+        const box = $('#ctDealRes');
+        if (my !== dSeq || !box) return; // пока искали, набрали другое или ушли со страницы
+        box.innerHTML = html;
+        $$('[data-ctdeal]', box).forEach(b => b.onclick = run(() => contractFromDeal(+b.dataset.ctdeal, 'contract')));
+        $$('[data-ctrec]', box).forEach(b => b.onclick = run(() => contractFromDeal(+b.dataset.ctrec, 'receipt')));
+      }, 300);
+    };
+  }
   $$('[data-ctpl]').forEach(b => b.onclick = () => {
     const nt = tpls.find(x => x.id === b.dataset.ctpl);
     if ((nt.kind === 'receipt') !== rec) F.id = 0; // договор и квитанция — разные записи
@@ -110,7 +151,7 @@ async function viewContracts() {
     }
     if ($('#ctBank')) $('#ctBank').hidden = f.payment_form !== 'installment';
   };
-  const body = () => ({ id: F.id || 0, template: t.id, lang, deal_id: F.deal_id, fields: f });
+  const body = () => ({ id: F.id || 0, template: t.id, lang, deal_id: F.deal_id, unlink: !F.deal_id, fields: f });
   let timer = 0, seq = 0;
   const preview = async () => {
     const my = ++seq;
@@ -194,7 +235,7 @@ async function ctrHistory(head) {
     ${rows.map(c => `<tr><td>${fdt(c.updated_at)}</td><td>${esc(c.number)}</td><td>${esc(c.client)}${c.deal_id ? '<br><span class="sub">из сделки</span>' : ''}</td><td>${esc(c.title || c.template)}</td>
       <td>${CTR_LANG[c.lang] || c.lang}</td><td class="n">${money(c.amount)}</td><td>${esc(c.by)}</td>
       <td class="n" style="white-space:nowrap"><a class="btn sm p" href="/api/contracts/${c.id}/docx" download>Скачать</a> <button class="btn sm" data-cte="${c.id}">Исправить</button> <button class="btn sm bad" data-ctd="${c.id}">✕</button></td></tr>`).join('')
-      || '<tr><td colspan="8" class="sub">Договоров пока нет. Их создают во вкладке «Составить» или кнопкой «Договор» в сделке.</td></tr>'}</table></div>`;
+      || '<tr><td colspan="8" class="sub">Договоров пока нет. Их создают во вкладке «Составить».</td></tr>'}</table></div>`;
   $$('[data-ctt]').forEach(b => b.onclick = () => { F.tab = b.dataset.ctt; viewContracts(); });
   $('#ctNew').onclick = () => { Object.assign(F, { tab: 'new', id: 0, deal_id: null, deal: '', fields: CTR_EMPTY() }); viewContracts(); };
   $('#ctQ').onsubmit = e => { e.preventDefault(); F.q = e.target.q.value.trim(); ctrHistory(head); };
@@ -212,7 +253,8 @@ async function ctrHistory(head) {
 }
 
 VIEWS.contracts = viewContracts;
-NAV_ICON.contracts = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5';
+// лист с подписью: пункт стоит в меню слева рядом с «Документами», значки должны различаться
+NAV_ICON.contracts = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h5M8 17c1.5-2 2.5 1 4 0s2-2 4 0';
 document.head.insertAdjacentHTML('beforeend', `<style>${CTR_DOC_CSS}
 .ctcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:12px 0}
 .ctcard{display:flex;flex-direction:column;gap:4px;text-align:left;border:1px solid var(--line);background:var(--win);border-radius:10px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}

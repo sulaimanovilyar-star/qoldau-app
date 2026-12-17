@@ -46,6 +46,8 @@ var auditNames = map[string]string{
 	"POST /api/me/profile":                      "Изменил почту или телефон в профиле",
 	"POST /api/me/photo":                        "Поставил фото в профиле",
 	"DELETE /api/me/photo":                      "Убрал фото из профиля",
+	"POST /api/users/{id}/photo":                "Поставил фото сотруднику",
+	"DELETE /api/users/{id}/photo":              "Убрал фото сотрудника",
 	"POST /api/ny/photo":                        "Поставил фото в новогоднее поздравление",
 	"DELETE /api/ny/photo":                      "Убрал фото из новогоднего поздравления",
 	"POST /api/me/gpt-chat":                     "Начал свой чат ChatGPT",
@@ -365,7 +367,7 @@ func auditWrap(f func(http.ResponseWriter, *http.Request, *User)) func(http.Resp
 				detail = "отклонил"
 			}
 		}
-		if r.Pattern == "PATCH /api/users/{id}" || r.Pattern == "DELETE /api/users/{id}" {
+		if r.Pattern == "PATCH /api/users/{id}" || r.Pattern == "DELETE /api/users/{id}" || strings.HasPrefix(r.Pattern, "POST /api/users/{id}/photo") || strings.HasPrefix(r.Pattern, "DELETE /api/users/{id}/photo") {
 			var name string
 			db.QueryRow(`SELECT name FROM users WHERE id=?`, pathID(r)).Scan(&name)
 			detail = name

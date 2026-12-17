@@ -61,7 +61,7 @@ func hContractRegister(w http.ResponseWriter, r *http.Request, u *User) {
 		rows.Close()
 	}
 	made := map[int64]bool{} // договор составлен в программе («Договоры»)
-	if rows, err := db.Query(`SELECT DISTINCT deal_id FROM contracts WHERE deal_id IS NOT NULL`); err == nil {
+	if rows, err := db.Query(`SELECT DISTINCT deal_id FROM contracts WHERE deal_id IS NOT NULL AND template<>'receipt'`); err == nil {
 		for rows.Next() {
 			var id int64
 			rows.Scan(&id)

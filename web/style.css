@@ -1,15 +1,15 @@
-/* Цвета. --acc: кнопки и ссылки, --acct: синий текст, --acch: наведение на кнопку, --inp: поля ввода, --sh: тень листа вместо рамки.
+/* Цвета. --acc: кнопки и ссылки, --acct: синий текст, --acch: наведение на кнопку, --inp: поля ввода, --sh: тень листа вместо рамки. --line: линии и рамки (заметные, 18.12.2026), --trk: мягкая заливка — дорожки полосок, наведение.
    Светлая тема: белые листы на светло-сером фоне. Тёмная: спокойный графит без синевы. */
-:root{color-scheme:light dark;--fld:light-dark(#aab2bd,#5b6470);--bg:light-dark(#f3f4f6,#15171b);--win:light-dark(#fff,#1d2025);--pan:light-dark(#f1f3f5,#262a30);--inp:light-dark(#fff,#23272d);--ink:light-dark(#1d2129,#eceef1);--mut:light-dark(#5f6672,#a1a8b3);--line:light-dark(#dde1e7,#2f343b);--acc:light-dark(#2563eb,#4d8dff);--acct:light-dark(#1d4fd8,#7eabff);--acch:light-dark(#1d4fd8,#6a9eff);--acc2:light-dark(#eaf1fe,#1f2a3d);--ok:light-dark(#15803d,#34c77b);--okb:light-dark(#e8f6ee,#17291f);--warn:light-dark(#b45309,#f0a83a);--warnb:light-dark(#fdf3e3,#2d2416);--bad:light-dark(#c62828,#f26464);--badb:light-dark(#fdecec,#2f1b1c);--okt:light-dark(#fff,#0c1a12);--r:12px;--sh:light-dark(0 1px 2px rgba(16,24,40,.05),0 0 0 1px #2c3138);--sh2:light-dark(0 4px 14px rgba(16,24,40,.10),0 0 0 1px #3a4049)}
+:root{color-scheme:light dark;--fld:light-dark(#97a0ad,#5b6470);--bg:light-dark(#f3f4f6,#15171b);--win:light-dark(#fff,#1d2025);--pan:light-dark(#f1f3f5,#262a30);--inp:light-dark(#fff,#23272d);--ink:light-dark(#1d2129,#eceef1);--mut:light-dark(#5f6672,#a1a8b3);--line:light-dark(#b0b8c4,#4a515b);--trk:light-dark(#dde1e7,#2f343b);--acc:light-dark(#2563eb,#4d8dff);--acct:light-dark(#1d4fd8,#7eabff);--acch:light-dark(#1d4fd8,#6a9eff);--acc2:light-dark(#eaf1fe,#1f2a3d);--ok:light-dark(#15803d,#34c77b);--okb:light-dark(#e8f6ee,#17291f);--warn:light-dark(#b45309,#f0a83a);--warnb:light-dark(#fdf3e3,#2d2416);--bad:light-dark(#c62828,#f26464);--badb:light-dark(#fdecec,#2f1b1c);--okt:light-dark(#fff,#0c1a12);--r:12px;--sh:light-dark(0 1px 2px rgba(16,24,40,.05),0 0 0 1px #2c3138);--sh2:light-dark(0 4px 14px rgba(16,24,40,.10),0 0 0 1px #3a4049)}
 /* оформление: без выбора — как в Windows; «День», «Ночь», «Защита глаз» — выбор сотрудника */
 /* светлые темы: у карточек, панелей и таблиц тонкий контур (как в тёмной) — иначе белое на светло-сером сливается */
-:root{--sh:0 0 0 1px #d5dae1,0 1px 3px rgba(16,24,40,.08);--sh2:0 6px 18px rgba(16,24,40,.10)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=day]):not([data-theme=eye]){--sh:0 0 0 1px #2c3138;--sh2:0 0 0 1px #3d434c,0 6px 18px rgba(0,0,0,.35)}}
-:root[data-theme=night]{--sh:0 0 0 1px #2c3138;--sh2:0 0 0 1px #3d434c,0 6px 18px rgba(0,0,0,.35)}
+:root{--sh:0 0 0 1px #b0b8c4,0 1px 3px rgba(16,24,40,.08);--sh2:0 0 0 1px #b0b8c4,0 6px 18px rgba(16,24,40,.10)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=day]):not([data-theme=eye]){--sh:0 0 0 1px #4a515b;--sh2:0 0 0 1px #5b6470,0 6px 18px rgba(0,0,0,.35)}}
+:root[data-theme=night]{--sh:0 0 0 1px #4a515b;--sh2:0 0 0 1px #5b6470,0 6px 18px rgba(0,0,0,.35)}
 :root[data-theme=day]{color-scheme:light}
 :root[data-theme=night]{color-scheme:dark}
 /* защита глаз: тёплые мягкие цвета, меньше синего; текст тёмный и чёткий (контраст подписей не ниже 8:1) */
-:root[data-theme=eye]{color-scheme:light;--sh:0 0 0 1px #d2c09c,0 1px 3px rgba(60,40,10,.08);--fld:#a99567;--bg:#efe6d2;--win:#f9f2e2;--pan:#f1e7d1;--inp:#fdf8ec;--ink:#1c150d;--mut:#463a2c;--line:#d2c09c;--acc:#8a4a0c;--acct:#7c4108;--acch:#6f3a07;--acc2:#f0dcb8;--ok:#36601a;--okb:#e2ebcb;--warn:#774a03;--warnb:#f4e0b6;--bad:#922b18;--badb:#f4dacd}
+:root[data-theme=eye]{color-scheme:light;--sh:0 0 0 1px #c0ab82,0 1px 3px rgba(60,40,10,.08);--sh2:0 0 0 1px #c0ab82,0 6px 18px rgba(60,40,10,.12);--fld:#a99567;--bg:#efe6d2;--win:#f9f2e2;--pan:#f1e7d1;--inp:#fdf8ec;--ink:#1c150d;--mut:#463a2c;--line:#c0ab82;--trk:#d2c09c;--acc:#8a4a0c;--acct:#7c4108;--acch:#6f3a07;--acc2:#f0dcb8;--ok:#36601a;--okb:#e2ebcb;--warn:#774a03;--warnb:#f4e0b6;--bad:#922b18;--badb:#f4dacd}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -135,7 +135,7 @@ label.f>input,label.f>select,label.f>textarea{color:var(--ink);font-size:15px}
 .tag.acc{background:var(--acc2);color:var(--acct)}
 .filters{display:flex;gap:4px;flex-wrap:wrap}
 .filters button{border:0;background:var(--pan);color:var(--ink);border-radius:16px;padding:6px 13px;cursor:pointer;font-size:13px}
-.filters button:hover{background:var(--line)}
+.filters button:hover{background:var(--trk)}
 .filters button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 
 /* доска */
@@ -160,8 +160,34 @@ label.f>input,label.f>select,label.f>textarea{color:var(--ink);font-size:15px}
 .card b{display:block}
 .card .u{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .m{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:5px;font-size:12px;color:var(--mut)}
-.meter{height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:5px}
+.meter{height:5px;background:var(--trk);border-radius:3px;overflow:hidden;margin-top:5px}
 .meter i{display:block;height:100%;background:var(--ok)}
+/* карточка сделки: запертые поля (дата, № договора, программа) и список изменений (dealcard.go) */
+input[data-lock]:read-only{background:var(--pan);color:var(--mut);cursor:not-allowed}
+.dl-ch{margin:4px 0 0;padding-left:18px}.dl-ch li{margin:2px 0}
+/* список студентов у директора: строки с чёткой границей и веточка, раскрывающаяся вниз */
+.slist{background:var(--win);border-radius:12px;overflow:hidden;box-shadow:var(--sh)}
+.srow{border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow-h{display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer}
+.srow-h:hover,.srow.open>.srow-h{background:var(--pan)}
+.srow-h:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.srow-av{width:38px;height:38px;border-radius:50%;background:var(--acc2);color:var(--acct);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex:0 0 auto;overflow:hidden}
+.srow-av img{width:100%;height:100%;object-fit:cover;display:block}
+.srow-main{flex:1;min-width:0}
+.srow-main b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow-u{display:block;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow-ph{color:var(--mut);font-size:13px;white-space:nowrap}
+.srow-chev{color:var(--mut);font-size:20px;line-height:1;transition:transform .15s}
+.srow.open .srow-chev{transform:rotate(90deg)}
+.srow-b{padding:4px 14px 16px 64px;background:var(--pan);border-top:1px solid var(--line)}
+.srow-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 18px;margin-top:8px}
+.srow-grid>div>.sub{font-size:12px}
+/* срок этапа, «забыт», «ждёт возврат» прямо в строке; цветная полоска слева — как у карточек на доске */
+.srow-hot{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.srow.bad>.srow-h{box-shadow:inset 3px 0 0 var(--bad)}.srow.warn>.srow-h{box-shadow:inset 3px 0 0 var(--warn)}
+@media (max-width:700px){.srow-b{padding-left:14px}.srow-ph{display:none}.srow-h{flex-wrap:wrap}.srow-main b{white-space:normal}.srow-hot{order:5;width:100%;justify-content:flex-start;padding-left:50px}}
+@media (prefers-reduced-motion:reduce){.srow-chev{transition:none}}
 
 /* таблицы */
 table{width:100%;border-collapse:collapse;background:var(--win)}
@@ -321,7 +347,7 @@ body.webv .toast{bottom:auto;top:8px}
 .exg:hover{background:var(--hov,rgba(127,127,127,.08))}
 .exg b{text-align:right;font-variant-numeric:tabular-nums}
 .exg .sub{text-align:right}
-.exbar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.exbar{height:8px;background:var(--trk);border-radius:4px;overflow:hidden}
 .exbar i{display:block;height:100%;background:var(--acc)}
 /* Поступление */
 .seg{display:inline-flex}
@@ -373,7 +399,7 @@ button.live{font-family:inherit;line-height:1.3;cursor:pointer}
 .wtab .fav{width:18px;height:18px;flex:none;border-radius:5px;background:var(--acc2);color:var(--acct);display:grid;place-items:center;font-size:11px;font-weight:700}
 .wtab .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wtab .x{flex:none;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--mut);font-size:16px;line-height:1;cursor:pointer}
-.wtab .x:hover{background:var(--line);color:var(--ink)}
+.wtab .x:hover{background:var(--trk);color:var(--ink)}
 .wtab.add{flex:none;min-width:0;width:34px;justify-content:center;padding:0;font-size:20px;border:0}
 .wtip{white-space:nowrap}
 @media (max-width:1100px){.wtip{display:none}}

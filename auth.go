@@ -639,6 +639,8 @@ type userIn struct {
 	Password   *string `json:"password"`
 	SeeAll     *bool   `json:"see_all"`     // «Видит всех студентов»: только смотреть
 	TeachWatch *bool   `json:"teach_watch"` // «Контроль учителей»: «Обучение» целиком, только смотреть
+	Email      *string `json:"email"`       // почта и телефон сотрудника — их меняют директор и администратор (profile.go)
+	Phone      *string `json:"phone"`
 }
 
 func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
@@ -768,6 +770,20 @@ func applyUser(id int64, in *userIn, me *User) string {
 			return "Сделать администратором может только директор"
 		}
 	}
+	// почта и телефон: проверка до первой записи, чтобы ошибка не оставила изменение наполовину
+	var email, phone string
+	db.QueryRow(`SELECT email,phone FROM users WHERE id=?`, id).Scan(&email, &phone)
+	if in.Email != nil {
+		email = strings.TrimSpace(*in.Email)
+	}
+	if in.Phone != nil {
+		phone = strings.TrimSpace(*in.Phone)
+	}
+	if in.Email != nil || in.Phone != nil {
+		if m := contactProblem(email, phone); m != "" {
+			return m
+		}
+	}
 	var oldName string
 	db.QueryRow(`SELECT name FROM users WHERE id=?`, id).Scan(&oldName)
 	newName := oldName
@@ -791,6 +807,9 @@ func applyUser(id int64, in *userIn, me *User) string {
 			assignOrphans(id, role, me.ID)
 		}
 	}()
+	if in.Email != nil || in.Phone != nil {
+		db.Exec(`UPDATE users SET email=?, phone=? WHERE id=?`, email, phone, id)
+	}
 	if newName != oldName {
 		db.Exec(`UPDATE users SET name=? WHERE id=?`, newName, id)
 		crmRenameManager(oldName, newName) // в CRM сделки привязаны к имени (crmrename.go)
