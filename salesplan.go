@@ -1,0 +1,350 @@
+package main
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+// План отдела продаж (Iliyar, 2026-12-18).
+//   - План — на каждый месяц: общий план отдела (₸) и личный план каждого продажника (₸).
+//   - Выполнение — деньги, которые клиенты реально заплатили в этом месяце (оплаты минус возвраты этого месяца),
+//     а не сумма договоров: договор на 3 700 000, оплачено 1 000 000 — в план идёт 1 000 000. Рядом — число продаж
+//     (сделок с первой оплатой в месяце, как для оклада, spMinSales). Месяц оплаты — как в зарплате продаж:
+//     неделя относится к месяцу своего воскресенья.
+//   - Ставят: директор и администратор — любые планы в любой день; руководитель отдела продаж (РОП) — план своего
+//     отдела и личные планы своих продажников, только на следующий месяц и только в последние 5 дней текущего;
+//     с 1 числа РОП ничего не меняет. Продажник план не меняет, видит свой и план отдела.
+//   - План — только цель: на оклад и проценты бонуса не влияет.
+
+const planEditDays = 5 // РОП ставит план на следующий месяц в последние столько дней месяца
+
+func init() {
+	schema = append(schema,
+		`CREATE TABLE IF NOT EXISTS sp_plans(
+			id INTEGER PRIMARY KEY,
+			month TEXT NOT NULL,
+			dept_id INTEGER NOT NULL DEFAULT 0,
+			staff_id INTEGER NOT NULL DEFAULT 0,
+			amount INTEGER NOT NULL,
+			set_by INTEGER NOT NULL DEFAULT 0,
+			set_name TEXT NOT NULL DEFAULT '',
+			set_at TEXT NOT NULL DEFAULT '')`,
+		// план отдела: dept_id, staff_id=0; личный: dept_id=0, staff_id
+		`CREATE UNIQUE INDEX IF NOT EXISTS sp_plans_key ON sp_plans(month, dept_id, staff_id)`)
+	auditNames["POST /api/salesplan"] = "Поставил план продаж"
+}
+
+// planWindow: когда РОП может поставить план на месяц month — последние planEditDays дней прошлого месяца.
+func planWindow(month string) (from, to string) {
+	m, err := time.ParseInLocation("2006-01", month, time.Local)
+	if err != nil {
+		return "", ""
+	}
+	last := m.AddDate(0, 0, -1) // последний день прошлого месяца
+	return last.AddDate(0, 0, -(planEditDays - 1)).Format(dayLayout), last.Format(dayLayout)
+}
+
+func planWindowOpen(month string) bool {
+	from, to := planWindow(month)
+	t := todayS()
+	return from != "" && t >= from && t <= to
+}
+
+type planFact struct {
+	Plan  int64  `json:"plan"`
+	Fact  int64  `json:"fact"`  // деньги, пришедшие за месяц
+	Sales int    `json:"sales"` // продаж: сделок с первой оплатой в месяце
+	By    string `json:"by,omitempty"`
+	At    string `json:"at,omitempty"`
+}
+
+type planMember struct {
+	planFact
+	StaffID int64  `json:"staff_id"`
+	Name    string `json:"name"`
+	Me      bool   `json:"me,omitempty"`
+}
+
+type planDept struct {
+	planFact
+	ID      int64        `json:"id"`
+	Name    string       `json:"name"`
+	Members []planMember `json:"members"`
+}
+
+// planMoney: деньги и продажи месяца по сделкам, которые выбирает keep.
+func (w *spWorld) planMoney(month string, keep func(d *spDeal) bool) (money int64, sales int) {
+	for _, d := range w.deals {
+		if !keep(d) {
+			continue
+		}
+		first := ""
+		for _, p := range d.Payments {
+			if p.Amount <= 0 || p.Date == "" {
+				continue
+			}
+			if first == "" || p.Date < first {
+				first = p.Date
+			}
+			if payMonthOfDay(p.Date, w.ov) == month {
+				money += p.Amount
+			}
+		}
+		for _, r := range d.Refunds {
+			if r.Date != "" && payMonthOfDay(r.Date, w.ov) == month {
+				money -= r.Amount
+			}
+		}
+		if first == "" && d.LegacyPaid > 0 {
+			first = d.Date
+		}
+		if first != "" && !d.Terminated() && payMonthOfDay(first, w.ov) == month {
+			sales++
+		}
+	}
+	return
+}
+
+type planRec struct {
+	amount int64
+	by, at string
+}
+
+func loadPlans(month string) map[[2]int64]planRec {
+	out := map[[2]int64]planRec{}
+	rows, err := db.Query(`SELECT dept_id,staff_id,amount,set_name,set_at FROM sp_plans WHERE month=?`, month)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d, s, a int64
+		var by, at string
+		if rows.Scan(&d, &s, &a, &by, &at) == nil {
+			out[[2]int64{d, s}] = planRec{a, by, at}
+		}
+	}
+	return out
+}
+
+// planScope: кого видит и кому может ставить план пользователь. depts == nil — все отделы продаж.
+type planScope struct {
+	full   bool       // директор или администратор
+	me     *SpStaff   // карточка продажника или РОП
+	rop    bool       // руководитель отдела продаж
+	team   []*SpStaff // РОП: его продажники
+	deptID *int64     // РОП: его отдел (nil — все отделы продаж)
+}
+
+func planScopeOf(w http.ResponseWriter, sw *spWorld, u *User) *planScope {
+	if u.IsDirector() {
+		return &planScope{full: true}
+	}
+	if !salesRole(u.Role) {
+		fail(w, 403, "План продаж видят директор, администратор и отдел продаж")
+		return nil
+	}
+	me := sw.staffOfUser(u.ID)
+	if me == nil {
+		fail(w, 404, "Карточка продажника не найдена: попросите директора проверить «Зарплата продаж → Сотрудники»")
+		return nil
+	}
+	sc := &planScope{me: me, rop: u.Role == "rop", deptID: me.DeptID}
+	if sc.rop {
+		sc.team = append([]*SpStaff{me}, teamOf(sw, me)...)
+	}
+	return sc
+}
+
+func salesDept(dp *SpDept) bool { return dp != nil && (dp.Kind == "sales" || dp.Kind == "center") }
+
+// GET /api/salesplan?month=ГГГГ-ММ
+func hSalesPlan(w http.ResponseWriter, r *http.Request, u *User) {
+	sw := spWorldOr500(w)
+	if sw == nil {
+		return
+	}
+	sc := planScopeOf(w, sw, u)
+	if sc == nil {
+		return
+	}
+	month := r.URL.Query().Get("month")
+	if !spMonthOK(month) {
+		month = now().Format("2006-01")
+	}
+	plans := loadPlans(month)
+	staff := sw.staffFor(month)
+	visible := map[int64]bool{}
+	switch {
+	case sc.full:
+		for _, s := range staff {
+			visible[s.ID] = true
+		}
+	case sc.rop:
+		for _, s := range sc.team {
+			visible[s.ID] = true
+		}
+	default:
+		visible[sc.me.ID] = true
+	}
+	member := func(s *SpStaff) planMember {
+		m := planMember{StaffID: s.ID, Name: s.Name, Me: sc.me != nil && s.ID == sc.me.ID}
+		p := plans[[2]int64{0, s.ID}]
+		m.Plan, m.By, m.At = p.amount, p.by, p.at
+		m.Fact, m.Sales = sw.planMoney(month, func(d *spDeal) bool { return d.Seller == s.ID })
+		return m
+	}
+	byDept := map[int64]*planDept{}
+	order := []int64{}
+	for _, s := range staff {
+		if !visible[s.ID] || s.Kind == "teacher" || s.Kind == "other" {
+			continue
+		}
+		var did int64
+		if s.DeptID != nil {
+			did = *s.DeptID
+		}
+		dp := sw.depts[did]
+		if did != 0 && !salesDept(dp) {
+			continue
+		}
+		pd := byDept[did]
+		if pd == nil {
+			pd = &planDept{ID: did, Name: "Без отдела", Members: []planMember{}}
+			if dp != nil {
+				pd.Name = dp.Name
+				p := plans[[2]int64{did, 0}]
+				pd.Plan, pd.By, pd.At = p.amount, p.by, p.at
+				pd.Fact, pd.Sales = sw.planMoney(month, func(d *spDeal) bool { return d.DeptID == did })
+			}
+			byDept[did] = pd
+			order = append(order, did)
+		}
+		pd.Members = append(pd.Members, member(s))
+	}
+	// РОП с отделом видит план своего отдела, даже если в отделе пока только он
+	if !sc.full && sc.deptID != nil && byDept[*sc.deptID] == nil {
+		if dp := sw.depts[*sc.deptID]; salesDept(dp) {
+			p := plans[[2]int64{dp.ID, 0}]
+			pd := &planDept{ID: dp.ID, Name: dp.Name, Members: []planMember{}}
+			pd.Plan, pd.By, pd.At = p.amount, p.by, p.at
+			pd.Fact, pd.Sales = sw.planMoney(month, func(d *spDeal) bool { return d.DeptID == dp.ID })
+			byDept[dp.ID] = pd
+			order = append(order, dp.ID)
+		}
+	}
+	depts := []*planDept{}
+	for _, id := range order {
+		pd := byDept[id]
+		sort.SliceStable(pd.Members, func(i, j int) bool { return pd.Members[i].Name < pd.Members[j].Name })
+		depts = append(depts, pd)
+	}
+	sort.SliceStable(depts, func(i, j int) bool { return depts[i].ID != 0 && (depts[j].ID == 0 || depts[i].Name < depts[j].Name) })
+	from, to := planWindow(month)
+	canEdit := sc.full || (sc.rop && planWindowOpen(month))
+	writeJSON(w, map[string]any{"month": month, "depts": depts, "can_edit": canEdit, "full": sc.full, "rop": sc.rop,
+		"window": map[string]string{"from": from, "to": to}, "next": nextMonth(now().Format("2006-01"))})
+}
+
+func nextMonth(m string) string {
+	t, err := time.ParseInLocation("2006-01", m, time.Local)
+	if err != nil {
+		return m
+	}
+	return t.AddDate(0, 1, 0).Format("2006-01")
+}
+
+// POST /api/salesplan {month, dept_id | staff_id, amount}: поставить план (0 — убрать).
+func hSetSalesPlan(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct {
+		Month   string `json:"month"`
+		DeptID  int64  `json:"dept_id"`
+		StaffID int64  `json:"staff_id"`
+		Amount  int64  `json:"amount"`
+	}
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	if !spMonthOK(in.Month) {
+		fail(w, 400, "Неверный месяц")
+		return
+	}
+	if (in.DeptID == 0) == (in.StaffID == 0) {
+		fail(w, 400, "Укажи отдел или продажника")
+		return
+	}
+	if in.Amount < 0 || in.Amount > 1e12 {
+		fail(w, 400, "План не может быть меньше нуля")
+		return
+	}
+	sw := spWorldOr500(w)
+	if sw == nil {
+		return
+	}
+	sc := planScopeOf(w, sw, u)
+	if sc == nil {
+		return
+	}
+	if in.DeptID != 0 && !salesDept(sw.depts[in.DeptID]) {
+		fail(w, 404, "Отдел продаж не найден")
+		return
+	}
+	if in.StaffID != 0 && sw.byID[in.StaffID] == nil {
+		fail(w, 404, "Продажник не найден")
+		return
+	}
+	if !sc.full {
+		if !sc.rop {
+			fail(w, 403, "План ставят руководитель отдела продаж, директор и администратор")
+			return
+		}
+		if !planWindowOpen(in.Month) {
+			from, to := planWindow(in.Month)
+			fail(w, 403, "План на "+monthNameRu(in.Month)+" руководитель ставит только с "+dmy(from)+" по "+dmy(to)+". Исправить сейчас могут директор или администратор")
+			return
+		}
+		if in.DeptID != 0 && (sc.deptID == nil || *sc.deptID != in.DeptID) {
+			fail(w, 403, "Это не твой отдел")
+			return
+		}
+		if in.StaffID != 0 {
+			mine := false
+			for _, s := range sc.team {
+				mine = mine || s.ID == in.StaffID
+			}
+			if !mine {
+				fail(w, 403, "Это продажник не твоего отдела")
+				return
+			}
+		}
+	}
+	if in.Amount == 0 {
+		db.Exec(`DELETE FROM sp_plans WHERE month=? AND dept_id=? AND staff_id=?`, in.Month, in.DeptID, in.StaffID)
+	} else if _, err := db.Exec(`INSERT INTO sp_plans(month,dept_id,staff_id,amount,set_by,set_name,set_at) VALUES(?,?,?,?,?,?,?)
+		ON CONFLICT(month,dept_id,staff_id) DO UPDATE SET amount=excluded.amount, set_by=excluded.set_by, set_name=excluded.set_name, set_at=excluded.set_at`,
+		in.Month, in.DeptID, in.StaffID, in.Amount, u.ID, u.Name, nowS()); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	who := ""
+	if in.DeptID != 0 {
+		who = "отдел «" + sw.depts[in.DeptID].Name + "»"
+	} else {
+		who = sw.byID[in.StaffID].Name
+	}
+	auditDetail(r, strings.TrimSpace(who+", "+monthNameRu(in.Month)+": "+fmtMoney(in.Amount)))
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// monthNameRu: «январь 2027».
+func monthNameRu(m string) string {
+	t, err := time.ParseInLocation("2006-01", m, time.Local)
+	if err != nil {
+		return m
+	}
+	names := []string{"январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"}
+	return names[t.Month()-1] + " " + t.Format("2006")
+}

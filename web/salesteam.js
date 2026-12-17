@@ -65,6 +65,8 @@ async function viewSalesTeam() {
   $$('[data-tmd]').forEach(r => r.onclick = () => teamDealDialog(d.deals.find(x => x.id === +r.dataset.tmd)));
   if (ns && ns.total) nsBind(ns, viewSalesTeam);
   if (F.open) { const x = d.deals.find(y => y.id === F.open); F.open = 0; if (x) teamDealDialog(x); } // из поиска вверху
+  // план отдела и личные планы (salesplan.js): в последние 5 дней месяца сразу следующий месяц — план на него ставится сейчас
+  const box = document.createElement('div'); $('#main .bar').after(box); salesPlanBlock(box, spPlanDefaultMonth());
 }
 
 // openTeamDeal: договор из поиска вверху (search.js) — открыть в «Отделе продаж» за все месяцы
