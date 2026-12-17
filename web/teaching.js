@@ -150,7 +150,7 @@ function tDraw() {
   const tile = (cls, name, v, sub, flt) => `<div class="tile ${cls}" ${flt ? `data-tflt="${flt}" style="cursor:pointer" title="Показать этих учеников"` : ''}><span class="sub">${name}</span><b>${v}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
   const myCred = d.credits[String(S.me.id)] || 0;
   $('#main').innerHTML = `<div class="bar"><div><h1>Обучение</h1>${d.watch ? '<p class="sub">Контроль учителей: всё видно, менять нельзя</p>' : ''}</div>
-    <div class="row">${isDir && !d.watch ? `<a class="btn" href="/api/teaching/export?period=${tPeriod(F)}" download>Скачать для Excel</a>` : ''}
+    <div class="row">${isDir && !d.watch ? `<button class="btn" id="tImp">Перенести из Бугмашины</button><a class="btn" href="/api/teaching/export?period=${tPeriod(F)}" download>Скачать для Excel</a>` : ''}
       <button class="btn" id="tNewG">+ Группа</button><button class="btn p" id="tNew">+ Ученик</button></div></div>
     <div class="row" style="margin:0 0 12px;align-items:flex-end;gap:14px">
       <label class="f" style="width:180px">Месяц показателей<input type="month" id="tMonth" value="${F.month}" ${F.all ? 'disabled' : ''}></label>
@@ -751,23 +751,45 @@ function tImportDialog() {
   let files = [];
   modal(`<h2>Перенос обучения из Бугмашины</h2>
     <p>Выберите сразу все файлы из папки с выгрузкой обучения (в окне выбора нажмите Ctrl+A): ученики, отметки уроков, отчёты, смены учителей и списки сотрудников. Лишние файлы программа пропустит.</p>
-    <p class="sub">Сначала программа покажет, что будет перенесено, и ничего не запишет. Учитель узнаётся по его входу в Бугмашине, даже если ФИО там написано иначе. Нынешним учителям без учётки в Qoldau программа заведёт её сама и покажет логин и пароль. Повторный перенос ничего не удваивает.</p>
+    <p class="sub">Сначала программа покажет, что будет перенесено, и ничего не запишет. Учитель узнаётся по его входу в Бугмашине, даже если ФИО там написано иначе. Нынешним учителям без учётки в Qoldau программа заведёт её сама и покажет логин и пароль. Решение по каждому учителю можно поправить в таблице: завести учётку, выбрать существующую или не заводить. Повторный перенос ничего не удваивает. Перед переносом программа сама сделает резервную копию базы.</p>
     <div class="row"><label class="btn p upl">Выбрать файлы<input type="file" id="tbFile" accept=".csv" multiple></label><span class="sub" id="tbName"></span></div>
     <div id="tbRes" style="margin-top:12px"></div>
     <div class="row" style="margin-top:12px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
     el.classList.add('twide');
+    // поправки администратора к решению программы (teachimport.go: choices, as_teacher)
+    const choices = {}, defs = {}, asT = new Set();
     const send = async commit => {
       const fdata = new FormData(); files.forEach(f => fdata.append('file', f)); if (commit) fdata.append('commit', '1');
+      if (Object.keys(choices).length) fdata.append('choices', JSON.stringify(choices));
+      if (asT.size) fdata.append('as_teacher', JSON.stringify([...asT]));
       const r = await fetch('/api/teaching/import', { method: 'POST', headers: { 'X-Qoldau': '1' }, body: fdata, credentials: 'same-origin' });
       const res = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(res.error || 'Не получилось прочитать файлы');
       return res;
     };
-    const HOW = { found: ['ok', 'учётка есть'], create: ['acc', 'заведём учётку'], left: ['', 'ушёл — учётка не нужна'], ambiguous: ['warn', 'похожих учёток несколько — назначьте вручную'] };
-    const how = (x, done) => done && x.how === 'create' ? ['ok', 'учётка заведена'] : HOW[x.how];
+    const HOW = { found: ['ok', 'учётка есть'], create: ['acc', 'заведём учётку'], left: ['', 'ушёл — учётка не нужна'], ambiguous: ['warn', 'похожих учёток несколько — выберите'], none: ['', 'учётка не нужна'] };
+    const how = (x, done) => done && x.how === 'create' ? ['ok', 'учётка заведена'] : HOW[x.how] || ['', x.how];
+    // что программа решила сама — от этого считаются поправки
+    const defVal = x => x.how === 'create' ? 'new' : x.how === 'found' ? String(x.user_id) : 'none';
+    const accLabel = a => `${a.name} — ${(S.meta.roles && S.meta.roles[a.role]) || a.role}`;
+    const pick = (r, x) => {
+      const v = choices[x.uid] || defVal(x);
+      const opt = (val, label) => `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(label)}</option>`;
+      const sim = x.similar.map(id => r.accounts.find(a => a.id === id)).filter(Boolean);
+      return `<select data-tch="${esc(x.uid)}" style="max-width:260px">${x.linked ? '' : opt('new', 'Завести новую учётку')}${opt('none', 'Учётка не нужна')}
+        ${sim.length ? `<optgroup label="Похожие по ФИО">${sim.map(a => opt(String(a.id), accLabel(a))).join('')}</optgroup>` : ''}
+        <optgroup label="Все учётки">${r.accounts.filter(a => !sim.includes(a)).map(a => opt(String(a.id), accLabel(a))).join('')}</optgroup></select>`;
+    };
     const teachers = (r, done) => r.teachers.length ? `<h3 style="margin:14px 0 6px">Учителя</h3>
-      <div class="tablewrap"><table><tr><th>В Бугмашине</th><th class="n">Учеников сейчас</th><th class="n">Уроков</th><th>В Qoldau</th></tr>
-      ${r.teachers.map(x => `<tr><td>${esc(x.name)}</td><td class="n">${x.students}</td><td class="n">${x.marks}</td><td><span class="tag ${how(x, done)[0]}">${how(x, done)[1]}</span>${x.how === 'found' && x.user !== x.name ? ' ' + esc(x.user) : ''}${x.login ? ` <span class="sub">логин ${esc(x.login)}</span>` : ''}</td></tr>`).join('')}</table></div>` : '';
+      <div class="tablewrap"><table><tr><th>В Бугмашине</th><th class="n">Учеников сейчас</th><th class="n">Уроков</th><th>В Qoldau</th>${done ? '' : '<th>Учётка</th>'}</tr>
+      ${r.teachers.map(x => `<tr><td>${esc(x.name)}${x.manual ? ' <span class="sub">(отмечен как учитель)</span>' : ''}</td><td class="n">${x.students}</td><td class="n">${x.marks}</td><td><span class="tag ${how(x, done)[0]}">${how(x, done)[1]}</span>${x.how === 'found' && x.user !== x.name ? ' ' + esc(x.user) : ''}${x.login ? ` <span class="sub">логин ${esc(x.login)}</span>` : ''}</td>${done ? '' : `<td>${pick(r, x)}</td>`}</tr>`).join('')}</table></div>` : '';
+    // ставили отметки, но в Бугмашине не учителя: их уроки засчитаны учителю ученика
+    const ROLE_BM = { owner: 'владелец', admin: 'администратор', department_head: 'руководитель отдела', sales_manager: 'менеджер продаж', language_admin: 'администратор обучения', language_teacher: 'учитель', accountant: 'бухгалтер' };
+    const authors = r => r.authors && r.authors.length ? `<h3 style="margin:14px 0 6px">Ставили отметки, но не учителя</h3>
+      <p class="sub">Их уроки засчитаны учителю, у которого ученик был в тот день. Если кто-то из них правда вёл уроки, отметьте «Это учитель» — он появится среди учителей.</p>
+      <div class="tablewrap"><table><tr><th>В Бугмашине</th><th>Роль там</th><th class="n">Отметок</th><th></th></tr>
+      ${r.authors.map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.roles.map(x => ROLE_BM[x] || x).join(', ') || '—')}</td><td class="n">${a.marks}</td>
+        <td><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-tat="${esc(a.uid)}" ${a.as_teacher ? 'checked' : ''}>Это учитель</label></td></tr>`).join('')}</table></div>` : '';
     const credits = r => r.marks ? `<p class="sub">Кому засчитаны уроки: учителю, который поставил отметку, — ${r.marks_by_author}; учителю, у которого ученик был в тот день (отметку ставил директор или администратор), — ${r.marks_by_student}${r.marks_no_teacher ? `; без учителя — ${r.marks_no_teacher}` : ''}.</p>` : '';
     const printList = html => {
       const f = document.createElement('iframe');
@@ -778,7 +800,7 @@ function tImportDialog() {
     };
     const finished = r => {
       const acc = r.created;
-      $('#tbRes', el).innerHTML = `<div class="banner ok">Готово. Перенесено: учеников ${r.students_new + r.students_joined}, уроков ${r.marks_new}, отчётов ${r.reports_new}${r.students_fixed + r.marks_fixed ? `; учитель назначен ещё ${r.students_fixed} ученикам и ${r.marks_fixed} урокам, перенесённым раньше` : ''}.</div>
+      $('#tbRes', el).innerHTML = `<div class="banner ok">Готово. Перенесено: учеников ${r.students_new + r.students_joined}, уроков ${r.marks_new}, отчётов ${r.reports_new}${r.students_fixed + r.marks_fixed ? `; учитель назначен ещё ${r.students_fixed} ученикам и ${r.marks_fixed} урокам, перенесённым раньше` : ''}.${r.backup ? ' Перед переносом сделана резервная копия базы.' : ''}</div>
         ${acc.length ? `<h3 style="margin:14px 0 6px">Новые учётки учителей</h3>
           <p class="sub">Запишите или отправьте учителям: пароли видны только сейчас. Потом пароль меняется кнопкой «Новый пароль» в профиле сотрудника.</p>
           <div class="tablewrap"><table><tr><th>Учитель</th><th>Логин</th><th>Пароль</th></tr>${acc.map(a => `<tr><td>${esc(a.name)}</td><td><code>${esc(a.login)}</code></td><td><code>${esc(a.password)}</code></td></tr>`).join('')}</table></div>
@@ -789,27 +811,40 @@ function tImportDialog() {
       if ($('#tbPrint', el)) $('#tbPrint', el).onclick = () => printList(`<!doctype html><meta charset="utf-8"><title>Учётки учителей</title><style>body{font:14px system-ui,sans-serif;margin:24px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:8px 12px;text-align:left}code{font-size:15px}</style>
         <h2>Qoldau: учётки учителей</h2><table><tr><th>Учитель</th><th>Логин</th><th>Пароль</th></tr>${acc.map(a => `<tr><td>${esc(a.name)}</td><td><code>${esc(a.login)}</code></td><td><code>${esc(a.password)}</code></td></tr>`).join('')}</table>`);
     };
-    $('#tbFile', el).onchange = run(async ev => {
-      files = [...ev.target.files]; ev.target.value = ''; if (!files.length) return;
-      $('#tbName', el).textContent = `${files.length} ${plural(files.length, 'файл', 'файла', 'файлов')} · читаю…`;
-      const r = await send(false).finally(() => { $('#tbName', el).textContent = files.map(f => f.name).join(', '); });
-      const n = r.students_new + r.marks_new + r.reports_new + r.log_new + r.students_joined + r.students_fixed + r.marks_fixed + r.created.length;
+    // предпросмотр: таблицы, выбор учёток, «Это учитель»; любая поправка — снова предпросмотр с ней
+    const show = r => {
+      r.teachers.forEach(x => { if (!(x.uid in defs) && !(x.uid in choices)) defs[x.uid] = defVal(x); });
+      const n = r.students_new + r.marks_new + r.reports_new + r.log_new + r.students_joined + r.students_fixed + r.marks_fixed + r.created.length + Object.keys(choices).length;
       $('#tbRes', el).innerHTML = `<div class="tiles">
           <div class="tile ok"><span class="sub">Учеников</span><b>${r.students_new}</b><span class="sub">новых из ${r.students}${r.students_joined ? `, ещё ${r.students_joined} совпали с учениками из сделок` : ''}${r.students_fixed ? `; ещё ${r.students_fixed} получат учителя` : ''}</span></div>
           <div class="tile ok"><span class="sub">Уроков</span><b>${r.marks_new}</b><span class="sub">новых из ${r.marks}${r.marks_fixed ? `; ещё ${r.marks_fixed} перенесённым раньше будет засчитан учитель` : ''}</span></div>
           <div class="tile"><span class="sub">Отчётов</span><b>${r.reports_new}</b><span class="sub">новых из ${r.reports}</span></div>
           <div class="tile"><span class="sub">Смен учителя</span><b>${r.log_new}</b><span class="sub">новых из ${r.log}</span></div></div>
-        ${teachers(r)}${credits(r)}
+        ${teachers(r)}${authors(r)}${credits(r)}
         <p class="sub">Узнаны файлы: ${r.files.map(esc).join('; ') || '—'}${r.students_deal ? `. Связано со сделками в «Продажах»: ${r.students_deal}` : ''}</p>
         ${r.unknown.length ? `<p class="sub">Пропущены (не про обучение): ${r.unknown.map(esc).join(', ')}</p>` : ''}
         ${r.marks_orphan ? `<div class="banner warn">Уроков без ученика: ${r.marks_orphan}. Добавьте в загрузку файл language_students.</div>` : ''}
         ${r.marks_kept ? `<div class="banner">В ${r.marks_kept} ${plural(r.marks_kept, 'дне', 'днях', 'днях')} у ученика уже есть отметка, поставленная в Qoldau, — она останется как есть.</div>` : ''}
         <button class="btn p" id="tbGo" ${n ? '' : 'disabled'}>Перенести${r.created.length ? ` и завести учётки (${r.created.length})` : ''}</button>${n ? '' : ' <span class="sub">Всё уже перенесено</span>'}`;
+      const again = run(async () => { $('#tbGo', el).disabled = true; show(await send(false)); });
+      $$('[data-tch]', el).forEach(s => s.onchange = () => {
+        const uid = s.dataset.tch;
+        if (s.value === defs[uid]) delete choices[uid]; else choices[uid] = s.value;
+        again();
+      });
+      $$('[data-tat]', el).forEach(c => c.onchange = () => { if (c.checked) asT.add(c.dataset.tat); else { asT.delete(c.dataset.tat); delete choices[c.dataset.tat]; delete defs[c.dataset.tat]; } again(); });
       $('#tbGo', el).onclick = run(async () => {
         $('#tbGo', el).disabled = true;
         const res = await send(true).catch(err => { $('#tbGo', el).disabled = false; throw err; });
         finished(res); tReload();
       });
+    };
+    $('#tbFile', el).onchange = run(async ev => {
+      files = [...ev.target.files]; ev.target.value = ''; if (!files.length) return;
+      Object.keys(choices).forEach(k => delete choices[k]); Object.keys(defs).forEach(k => delete defs[k]); asT.clear(); // другие файлы — заново
+      $('#tbName', el).textContent = `${files.length} ${plural(files.length, 'файл', 'файла', 'файлов')} · читаю…`;
+      const r = await send(false).finally(() => { $('#tbName', el).textContent = files.map(f => f.name).join(', '); });
+      show(r);
     });
   });
 }

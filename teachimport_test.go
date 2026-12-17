@@ -1,10 +1,220 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"mime/multipart"
+	"net/http"
+	"sort"
 	"strings"
 	"testing"
 )
+
+// importFields — как importMany, но с полями выбора администратора (choices, as_teacher).
+func (c *client) importFields(path string, files map[string]string, fields map[string]string) (int, map[string]any) {
+	c.t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		w.WriteField(k, v)
+	}
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		fw, _ := w.CreateFormFile("file", n)
+		fw.Write([]byte(files[n]))
+	}
+	w.Close()
+	req, _ := http.NewRequest("POST", c.srv.URL+path, &buf)
+	req.Header.Set("X-Qoldau", "1")
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	res, err := c.h.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var m map[string]any
+	json.NewDecoder(res.Body).Decode(&m)
+	return res.StatusCode, m
+}
+
+// TestTeachingImportChoices: 6 учителей, у двоих нет учеников, которые сейчас учатся (у одного свежие уроки,
+// у другого — старые). Администратор в предпросмотре поправляет решение программы: выбирает учётку
+// неоднозначному учителю, «учётка не нужна» одному, «завести» ушедшему, «Это учитель» продажнику, который
+// ставил отметки. Владелец, ставивший отметки, учителем не становится. Перед записью — резервная копия.
+// Повторный перенос ничего не удваивает.
+func TestTeachingImportChoices(t *testing.T) {
+	dir, _ := setupTeam(t)
+	mk := func(login, name string) int64 {
+		r := dir.ok("POST", "/api/users", map[string]any{"login": login, "name": name, "role": "teacher", "password": "pass-" + login + "-77"})
+		return int64(r["id"].(float64))
+	}
+	two := mk("two", "Учитель Два")
+	mk("saule1", "Сауле Аман")
+	saule2 := mk("saule2", "Сауле Аманова")
+	files := map[string]string{
+		"user_profiles.csv": "id,full_name\nt-1,Учитель Один\nt-2,Учитель Два\nt-3,Сауле Аман\nt-4,Учитель Четыре\nt-5,Учитель Пять\nt-6,Учитель Шесть\n" +
+			"u-own,Владелец Бугмашины\nu-sm,Продажник Бугмашины\n",
+		"user_roles.csv": "user_id,role\nt-1,language_teacher\nt-2,language_teacher\nt-3,language_teacher\nt-4,language_teacher\nt-5,language_teacher\nt-6,language_teacher\n" +
+			"u-own,owner\nu-sm,sales_manager\n",
+		"language_students.csv": "id,full_name,program,start_date,teacher_user_id,archived,created_at,monthly_lesson_plan\n" +
+			"s-1,Ученик Один,1+4,2026-09-01,t-1,false,2026-09-01 10:00:00+00,12\n" +
+			"s-2,Ученик Два,1+4,2026-09-01,t-2,false,2026-09-01 10:00:00+00,12\n" +
+			"s-3,Ученик Три,1+4,2026-09-01,t-3,false,2026-09-01 10:00:00+00,12\n" +
+			"s-4,Ученик Четыре,1+4,2026-09-01,t-4,false,2026-09-01 10:00:00+00,12\n" +
+			"s-5,Ученик Пять,1+4,2026-03-01,t-5,true,2026-03-01 10:00:00+00,12\n" + // ученик в архиве, но уроки свежие
+			"s-6,Ученик Шесть,1+4,2026-01-01,t-6,true,2026-01-01 10:00:00+00,12\n", // ученик в архиве, уроки старые
+		"language_attendance.csv": "id,student_id,lesson_date,status,created_by\n" +
+			"m-1,s-1,2026-12-10,present,u-own\n" + // владелец отметил: урок учителю ученика
+			"m-2,s-2,2026-12-09,present,t-2\n" +
+			"m-3,s-3,2026-12-08,present,t-3\n" +
+			"m-4,s-4,2026-12-07,present,u-sm\n" + // продажник отметил — по умолчанию урок учителю ученика
+			"m-5,s-5,2026-11-20,present,t-5\n" +
+			"m-6,s-6,2026-05-01,present,t-6\n",
+	}
+	send := func(fields map[string]string) map[string]any {
+		t.Helper()
+		code, m := dir.importFields("/api/teaching/import", files, fields)
+		if code != 200 {
+			t.Fatalf("перенос: %d %v", code, m)
+		}
+		return m
+	}
+	count := func(q string, args ...any) int {
+		var n int
+		db.QueryRow(q, args...).Scan(&n)
+		return n
+	}
+	type tch struct {
+		how     string
+		user    int64
+		similar int
+		manual  bool
+		linked  bool
+	}
+	teachersOf := func(m map[string]any) map[string]tch {
+		out := map[string]tch{}
+		for _, x := range m["teachers"].([]any) {
+			v := x.(map[string]any)
+			out[v["uid"].(string)] = tch{v["how"].(string), int64(v["user_id"].(float64)), len(v["similar"].([]any)), v["manual"].(bool), v["linked"].(bool)}
+		}
+		return out
+	}
+	authorsOf := func(m map[string]any) map[string]bool {
+		out := map[string]bool{}
+		for _, x := range m["authors"].([]any) {
+			v := x.(map[string]any)
+			out[v["uid"].(string)] = v["as_teacher"].(bool)
+		}
+		return out
+	}
+
+	users0 := count(`SELECT COUNT(*) FROM users`)
+	p := send(nil)
+	got := teachersOf(p)
+	want := map[string]string{"t-1": "create", "t-2": "found", "t-3": "ambiguous", "t-4": "create", "t-5": "create", "t-6": "left"}
+	for uid, h := range want {
+		if got[uid].how != h {
+			t.Errorf("%s: %q, ждали %q (%v)", uid, got[uid].how, h, got)
+		}
+	}
+	if len(got) != 6 || got["t-2"].user != two || got["t-3"].similar != 2 {
+		t.Fatalf("учителя в предпросмотре: %v", got)
+	}
+	if a := authorsOf(p); len(a) != 2 || a["u-own"] || a["u-sm"] {
+		t.Fatalf("ставили отметки, но не учителя: %v", a)
+	}
+	if accs := p["accounts"].([]any); len(accs) < 3 || accs[0].(map[string]any)["role"] != "teacher" {
+		t.Fatalf("учётки для выбора — сначала учителя: %v", accs)
+	}
+	if count(`SELECT COUNT(*) FROM users`) != users0 || count(`SELECT COUNT(*) FROM lang_students`) != 0 {
+		t.Fatal("предпросмотр что-то записал")
+	}
+
+	// «Это учитель» у продажника: он среди учителей, урок, который он отметил, — ему
+	asT, _ := json.Marshal([]string{"u-sm", "u-чужой"})
+	p = send(map[string]string{"as_teacher": string(asT)})
+	got = teachersOf(p)
+	if g := got["u-sm"]; g.how != "create" || !g.manual || len(got) != 7 {
+		t.Fatalf("«Это учитель» не сработал: %v", got)
+	}
+	if a := authorsOf(p); !a["u-sm"] || a["u-own"] {
+		t.Fatalf("отметка «Это учитель» не видна в списке: %v", a)
+	}
+	if code, m := dir.importFields("/api/teaching/import", files, map[string]string{"choices": `{"t-1":"999999"}`}); code != 400 || !strings.Contains(fmt.Sprint(m["error"]), "не найдена") {
+		t.Fatalf("выбор несуществующей учётки: %d %v", code, m)
+	}
+
+	// настоящий перенос с поправками администратора
+	choices, _ := json.Marshal(map[string]string{"t-3": fmt.Sprint(saule2), "t-4": "none", "t-6": "new"})
+	fields := map[string]string{"commit": "1", "choices": string(choices), "as_teacher": string(asT)}
+	setSetting("last_backup", "")
+	c := send(fields)
+	if !c["done"].(bool) || c["backup"] != true || setting("last_backup") == "" {
+		t.Fatalf("перенос не записан или без резервной копии: done=%v backup=%v", c["done"], c["backup"])
+	}
+	var created []string
+	for _, x := range c["created"].([]any) {
+		created = append(created, x.(map[string]any)["name"].(string))
+	}
+	sort.Strings(created)
+	if fmt.Sprint(created) != "[Продажник Бугмашины Учитель Один Учитель Пять Учитель Шесть]" {
+		t.Fatalf("новые учётки: %v", created)
+	}
+	acc := func(bm string) int64 {
+		var id int64
+		db.QueryRow(`SELECT id FROM users WHERE bm_uid=?`, bm).Scan(&id)
+		return id
+	}
+	if acc("t-3") != saule2 || acc("t-2") != two || acc("t-4") != 0 || acc("u-own") != 0 {
+		t.Fatalf("связи с Бугмашиной: t-3=%d (ждали %d), t-2=%d, t-4=%d, владелец=%d", acc("t-3"), saule2, acc("t-2"), acc("t-4"), acc("u-own"))
+	}
+	studTeacher := func(name string) (int64, string) {
+		var tid int64
+		var ext string
+		db.QueryRow(`SELECT COALESCE(teacher_id,0),ext_teacher FROM lang_students WHERE name=?`, name).Scan(&tid, &ext)
+		return tid, ext
+	}
+	if tid, _ := studTeacher("Ученик Три"); tid != saule2 {
+		t.Errorf("ученик неоднозначного учителя не у выбранной учётки: %d", tid)
+	}
+	if tid, ext := studTeacher("Ученик Четыре"); tid != 0 || ext != "Учитель Четыре" {
+		t.Errorf("«учётка не нужна»: ученик должен остаться с ФИО из Бугмашины: %d %q", tid, ext)
+	}
+	markTeacher := func(ext string) int64 {
+		var id int64
+		db.QueryRow(`SELECT COALESCE(teacher_id,0) FROM lang_marks WHERE ext_id=?`, ext).Scan(&id)
+		return id
+	}
+	if markTeacher("m-1") != acc("t-1") || markTeacher("m-4") != acc("u-sm") || markTeacher("m-6") != acc("t-6") || acc("t-6") == 0 {
+		t.Errorf("кому засчитаны уроки: m-1=%d (учитель %d), m-4=%d (продажник %d), m-6=%d (ушедший %d)",
+			markTeacher("m-1"), acc("t-1"), markTeacher("m-4"), acc("u-sm"), markTeacher("m-6"), acc("t-6"))
+	}
+
+	// повтор с теми же поправками: ничего нового и без дублей
+	again := send(fields)
+	for _, k := range []string{"students_new", "marks_new", "students_fixed", "marks_fixed", "reports_new"} {
+		if again[k].(float64) != 0 {
+			t.Errorf("повторный перенос: %s = %v", k, again[k])
+		}
+	}
+	if len(again["created"].([]any)) != 0 || count(`SELECT COUNT(*) FROM lang_students`) != 6 || count(`SELECT COUNT(*) FROM lang_marks`) != 6 {
+		t.Fatalf("повторный перенос удвоил: учёток %v, учеников %d, уроков %d", again["created"], count(`SELECT COUNT(*) FROM lang_students`), count(`SELECT COUNT(*) FROM lang_marks`))
+	}
+	got = teachersOf(again)
+	for _, uid := range []string{"t-1", "t-3", "t-5", "t-6", "u-sm"} {
+		if got[uid].how != "found" || !got[uid].linked {
+			t.Errorf("повтор не узнал %s по номеру входа: %v", uid, got[uid])
+		}
+	}
+	if got["t-4"].how != "none" || count(`SELECT COUNT(*) FROM users WHERE bm_uid='t-6'`) != 1 {
+		t.Errorf("повтор с «Завести учётку» у связанного учителя завёл вторую: t-4=%v, учёток t-6: %d", got["t-4"], count(`SELECT COUNT(*) FROM users WHERE bm_uid='t-6'`))
+	}
+}
 
 // TestTeachingImportTeachers: перенос обучения из Бугмашины узнаёт учителя по номеру входа, а не только по ФИО;
 // нынешнему учителю без учётки заводит её сам; ушедшему — нет; урок засчитывает тому, кто его провёл;

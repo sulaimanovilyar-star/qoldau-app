@@ -22,11 +22,18 @@ package main
 // Урок засчитывается учителю, который его провёл: тому, кто поставил отметку, если это учитель.
 // Если отметку ставил директор или администратор — учителю, у которого ученик был в тот день
 // (по журналу смен учителя), иначе нынешнему учителю ученика.
+//
+// В предпросмотре администратор поправляет решение программы (поля формы choices и as_teacher):
+//   - у каждого учителя: «Завести учётку» (new), «Учётка не нужна» (none) или номер учётки Qoldau;
+//   - «Это учитель» у того, кто ставил отметки, но учителем в Бугмашине не записан (владелец,
+//     администратор, продажник): по умолчанию такие не учителя — их уроки засчитываются учителю ученика.
+// Перед настоящим переносом программа делает резервную копию базы.
 
 import (
 	"bytes"
 	"database/sql"
 	"encoding/csv"
+	"encoding/json"
 	"io"
 	"net/http"
 	"sort"
@@ -116,14 +123,17 @@ func bmBool(s string) (int, bool) {
 type bmPerson struct {
 	uid, name, emp string // emp — id в employees (= ext_id его карточки «Зарплаты продаж»)
 	variants       []string
-	teacher        bool   // учитель языка: роль language_teacher, ведёт учеников, есть в журнале смен учителя
-	students       int    // учеников, которые сейчас учатся
-	marks          int    // уроков, засчитанных ему в переносе
-	lastMark       string // его последний урок
-	user           int64  // учётка в Qoldau (0 — нет)
-	login          string // логин новой учётки
-	how            string // found | create | left | ambiguous
-	ambiguous      bool   // похожих учёток несколько — назначить вручную
+	teacher        bool    // учитель языка: роль language_teacher, ведёт учеников, есть в журнале смен учителя
+	students       int     // учеников, которые сейчас учатся
+	marks          int     // уроков, засчитанных ему в переносе
+	lastMark       string  // его последний урок
+	user           int64   // учётка в Qoldau (0 — нет)
+	login          string  // логин новой учётки
+	how            string  // found | create | left | ambiguous | none
+	ambiguous      bool    // похожих учёток несколько — назначить вручную
+	similar        []int64 // похожие учётки Qoldau (по ФИО)
+	manual         bool    // учителем его отметил администратор («Это учитель»)
+	linked         bool    // учётка уже связана с ним прошлым переносом (users.bm_uid): вторую не заводим
 	done           bool
 }
 
@@ -142,12 +152,33 @@ func (p *bmPerson) addName(n string) {
 
 // teachImpTeacher — учитель Бугмашины в отчёте переноса.
 type teachImpTeacher struct {
-	Name     string `json:"name"`     // ФИО в Бугмашине
-	User     string `json:"user"`     // его учётка в Qoldau
-	Login    string `json:"login"`    // логин новой учётки
-	How      string `json:"how"`      // found — нашли; create — заводим учётку; left — ушёл; ambiguous — похожих несколько
-	Students int    `json:"students"` // учеников, которые сейчас учатся
-	Marks    int    `json:"marks"`    // уроков ему в переносе
+	UID      string  `json:"uid"`      // номер его входа в Бугмашине: по нему администратор выбирает учётку
+	Name     string  `json:"name"`     // ФИО в Бугмашине
+	User     string  `json:"user"`     // его учётка в Qoldau
+	UserID   int64   `json:"user_id"`  // её номер (у «заведём учётку» в предпросмотре — 0)
+	Login    string  `json:"login"`    // логин новой учётки
+	How      string  `json:"how"`      // found — нашли; create — заводим учётку; left — ушёл; ambiguous — похожих несколько; none — администратор: учётка не нужна
+	Students int     `json:"students"` // учеников, которые сейчас учатся
+	Marks    int     `json:"marks"`    // уроков ему в переносе
+	Similar  []int64 `json:"similar"`  // похожие по ФИО учётки Qoldau — для выбора
+	Manual   bool    `json:"manual"`   // учителем отметил администратор
+	Linked   bool    `json:"linked"`   // учётку связал прошлый перенос: «Завести новую» не предлагаем
+}
+
+// teachImpAuthor — ставил отметки, но учителем в Бугмашине не записан (владелец, администратор, продажник).
+type teachImpAuthor struct {
+	UID       string   `json:"uid"`
+	Name      string   `json:"name"`
+	Roles     []string `json:"roles"`      // роли в Бугмашине: owner, admin, sales_manager…
+	Marks     int      `json:"marks"`      // сколько отметок поставил
+	AsTeacher bool     `json:"as_teacher"` // администратор отметил «Это учитель»
+}
+
+// teachImpAccount — учётка Qoldau для выбора в предпросмотре.
+type teachImpAccount struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 type teachImpRep struct {
@@ -171,7 +202,10 @@ type teachImpRep struct {
 	Log        int               `json:"log"`
 	LogNew     int               `json:"log_new"`
 	Teachers   []teachImpTeacher `json:"teachers"`
-	Created    []bmCreated       `json:"created"` // новые учётки учителей; пароль — только в ответе настоящего переноса
+	Authors    []teachImpAuthor  `json:"authors"`  // ставили отметки, но не учителя
+	Accounts   []teachImpAccount `json:"accounts"` // учётки Qoldau для выбора
+	Backup     bool              `json:"backup"`   // перед переносом сделана резервная копия
+	Created    []bmCreated       `json:"created"`  // новые учётки учителей; пароль — только в ответе настоящего переноса
 	Matched    []string          `json:"teachers_matched"`
 	Unmatched  []string          `json:"teachers_unmatched"`
 	Done       bool              `json:"done"`
@@ -188,7 +222,20 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Выбери CSV-файлы таблиц обучения из Бугмашины")
 		return
 	}
-	out := teachImpRep{Files: []string{}, Unknown: []string{}, Teachers: []teachImpTeacher{}, Created: []bmCreated{}, Matched: []string{}, Unmatched: []string{}}
+	out := teachImpRep{Files: []string{}, Unknown: []string{}, Teachers: []teachImpTeacher{}, Authors: []teachImpAuthor{}, Accounts: []teachImpAccount{},
+		Created: []bmCreated{}, Matched: []string{}, Unmatched: []string{}}
+	// выбор администратора в предпросмотре (см. начало файла)
+	choice := map[string]string{} // номер входа в Бугмашине → new | none | номер учётки Qoldau
+	var asTeacher []string        // «Это учитель»: номера входов тех, кто ставил отметки
+	if s := r.FormValue("choices"); s != "" && json.Unmarshal([]byte(s), &choice) != nil {
+		fail(w, 400, "Неверный выбор учёток учителей")
+		return
+	}
+	if s := r.FormValue("as_teacher"); s != "" && json.Unmarshal([]byte(s), &asTeacher) != nil {
+		fail(w, 400, "Неверный список «Это учитель»")
+		return
+	}
+	bmRoles := map[string][]string{} // номер входа → роли в Бугмашине (для списка «ставили отметки»)
 	var students, marks, reports, logs []*bmTable
 	people := map[string]*bmPerson{} // id входа в Бугмашине → человек
 	person := func(uid string) *bmPerson {
@@ -248,8 +295,12 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 		case t.has("user_id", "role"):
 			label = "роли пользователей"
 			for _, row := range t.rows {
-				if t.get(row, "role") == "language_teacher" {
-					if p := person(t.get(row, "user_id")); p != nil {
+				uid, role := t.get(row, "user_id"), t.get(row, "role")
+				if uid != "" && role != "" {
+					bmRoles[uid] = append(bmRoles[uid], role)
+				}
+				if role == "language_teacher" {
+					if p := person(uid); p != nil {
 						p.teacher = true
 					}
 				}
@@ -293,6 +344,24 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 				if arch, _ := bmBool(t.get(row, "archived")); arch == 0 {
 					p.students++
 				}
+			}
+		}
+	}
+	// «Это учитель»: администратор отметил того, кто ставил отметки, но учителем в Бугмашине не записан.
+	// Только среди тех, кто правда ставил отметки в этих файлах.
+	if len(asTeacher) > 0 {
+		authorSet := map[string]bool{}
+		for _, t := range marks {
+			for _, row := range t.rows {
+				authorSet[t.get(row, "created_by")] = true
+			}
+		}
+		for _, uid := range asTeacher {
+			if uid == "" || !authorSet[uid] {
+				continue
+			}
+			if p := person(uid); !p.teacher {
+				p.teacher, p.manual = true, true
 			}
 		}
 	}
@@ -341,6 +410,7 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	var mrows []markRow
 	maxDay := ""
+	authored := map[string]int{} // кто сколько отметок поставил
 	for _, t := range marks {
 		for _, row := range t.rows {
 			m := markRow{t: t, row: row, ext: t.get(row, "id"), stud: t.get(row, "student_id"), day: bmDay(t.get(row, "lesson_date")), author: t.get(row, "created_by")}
@@ -348,6 +418,9 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 				continue
 			}
 			out.Marks++
+			if m.author != "" {
+				authored[m.author]++
+			}
 			if p := people[m.author]; p != nil && p.teacher {
 				m.teacher, m.byAuthor = m.author, true
 			} else {
@@ -388,25 +461,40 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 	type qUser struct {
 		id               int64
 		name, role, bmID string
+		active           bool
 	}
 	var qus []qUser
 	qName := map[int64]string{}
 	byBM, staffUser := map[string]int64{}, map[string]int64{}
-	ur, err := db.Query(`SELECT id,name,role,bm_uid FROM users WHERE deleted=0 AND role<>'pending'`)
+	activeAcc := map[int64]bool{} // учётки, которые администратор может выбрать учителю
+	ur, err := db.Query(`SELECT id,name,role,bm_uid,active FROM users WHERE deleted=0 AND role<>'pending'`)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
 	for ur.Next() {
 		var q qUser
-		ur.Scan(&q.id, &q.name, &q.role, &q.bmID)
+		var active int
+		ur.Scan(&q.id, &q.name, &q.role, &q.bmID, &active)
+		q.active = active == 1
 		qus = append(qus, q)
 		qName[q.id] = q.name
 		if q.bmID != "" {
 			byBM[q.bmID] = q.id
 		}
+		if q.active {
+			activeAcc[q.id] = true
+			out.Accounts = append(out.Accounts, teachImpAccount{ID: q.id, Name: q.name, Role: q.role})
+		}
 	}
 	ur.Close()
+	sort.SliceStable(out.Accounts, func(i, j int) bool { // сначала учителя, потом остальные — по ФИО
+		a, b := out.Accounts[i], out.Accounts[j]
+		if (a.Role == "teacher") != (b.Role == "teacher") {
+			return a.Role == "teacher"
+		}
+		return a.Name < b.Name
+	})
 	if sr, err := db.Query(`SELECT s.ext_id,s.user_id FROM sp_staff s JOIN users u ON u.id=s.user_id WHERE s.ext_id<>'' AND u.deleted=0`); err == nil {
 		for sr.Next() {
 			var ext string
@@ -422,7 +510,7 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		p.done = true
 		if id := byBM[p.uid]; id != 0 {
-			p.user = id
+			p.user, p.linked = id, true
 			return
 		}
 		if id := staffUser[p.emp]; p.emp != "" && id != 0 {
@@ -437,6 +525,7 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 			for _, v := range p.variants {
 				if sameName(v, q.name) {
 					hit = append(hit, q)
+					p.similar = append(p.similar, q.id)
 					if q.role == "teacher" {
 						hitT = append(hitT, q)
 					}
@@ -455,6 +544,14 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 
 	commit := r.FormValue("commit") == "1"
+	if commit {
+		// перед записью — резервная копия базы: если перенос окажется не тем, всё можно вернуть
+		if err := doBackup(); err != nil {
+			fail(w, 500, "Резервная копия перед переносом не получилась, ничего не записано: "+err.Error())
+			return
+		}
+		out.Backup = true
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		fail(w, 500, err.Error())
@@ -477,16 +574,45 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 	taken := takenLogins()
 	for _, p := range teachers {
 		resolve(p)
+		ch := strings.TrimSpace(choice[p.uid])
+		if ch == "new" && p.linked {
+			ch = "" // уже связан прошлым переносом: вторую учётку тому же учителю не заводим (повтор с тем же выбором)
+		}
+		if ch != "" && ch != "new" && ch != "none" {
+			// администратор выбрал учётку: она и есть этот учитель (прежняя связь с Бугмашиной снимается)
+			id, _ := strconv.ParseInt(ch, 10, 64)
+			if !activeAcc[id] {
+				fail(w, 400, "Учётка для «"+p.name+"» не найдена: выберите другую")
+				return
+			}
+			if _, err := tx.Exec(`UPDATE users SET bm_uid='' WHERE bm_uid=? AND id<>?`, p.uid, id); err != nil {
+				bad(err)
+				return
+			}
+			if _, err := tx.Exec(`UPDATE users SET bm_uid=? WHERE id=?`, p.uid, id); err != nil {
+				bad(err)
+				return
+			}
+			p.user, p.ambiguous = id, false
+		}
 		switch {
-		case p.user != 0:
+		case ch == "none": // администратор: учётка не нужна — ученики и уроки остаются с ФИО из Бугмашины
+			p.user, p.how = 0, "none"
+		case p.user != 0 && ch != "new":
 			p.how = "found"
 			if _, err := tx.Exec(`UPDATE users SET bm_uid=? WHERE id=? AND bm_uid=''`, p.uid, p.user); err != nil {
 				bad(err)
 				return
 			}
-		case p.ambiguous:
+		case p.ambiguous && ch != "new":
 			p.how = "ambiguous"
-		case p.students > 0 || (p.lastMark != "" && p.lastMark >= recent):
+		case ch == "new" || p.students > 0 || (p.lastMark != "" && p.lastMark >= recent):
+			if ch == "new" { // новая учётка вместо прежней связи с Бугмашиной
+				if _, err := tx.Exec(`UPDATE users SET bm_uid='' WHERE bm_uid=?`, p.uid); err != nil {
+					bad(err)
+					return
+				}
+			}
 			p.how = "create"
 			p.login = suggestLogin(p.name, taken)
 			taken[p.login] = true
@@ -766,18 +892,51 @@ func hTeachImport(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 	}
 	for _, p := range teachers {
-		it := teachImpTeacher{Name: p.name, How: p.how, Students: p.students, Marks: p.marks}
+		it := teachImpTeacher{UID: p.uid, Name: p.name, How: p.how, Students: p.students, Marks: p.marks, Similar: p.similar, Manual: p.manual, Linked: p.linked && p.how == "found"}
+		if it.Similar == nil {
+			it.Similar = []int64{}
+		}
 		switch p.how {
 		case "found":
-			it.User = qName[p.user]
+			it.User, it.UserID = qName[p.user], p.user
 			out.Matched = append(out.Matched, p.name)
 		case "create":
 			it.User, it.Login = p.name, p.login
+			if commit {
+				it.UserID = p.user
+			}
 		default:
 			out.Unmatched = append(out.Unmatched, p.name)
 		}
 		out.Teachers = append(out.Teachers, it)
 	}
+	// ставили отметки, но учителями в Бугмашине не записаны (или учителем их отметил администратор)
+	for uid, n := range authored {
+		p := people[uid]
+		if p != nil && p.teacher && !p.manual {
+			continue
+		}
+		name := ""
+		if p != nil {
+			name = p.name
+		}
+		for _, v := range []string{profName[uid], empName[uid], "пользователь Бугмашины " + trunc(uid, 8)} {
+			if name == "" {
+				name = v
+			}
+		}
+		roles := bmRoles[uid]
+		if roles == nil {
+			roles = []string{}
+		}
+		out.Authors = append(out.Authors, teachImpAuthor{UID: uid, Name: name, Roles: roles, Marks: n, AsTeacher: p != nil && p.manual})
+	}
+	sort.Slice(out.Authors, func(i, j int) bool {
+		if out.Authors[i].Marks != out.Authors[j].Marks {
+			return out.Authors[i].Marks > out.Authors[j].Marks
+		}
+		return out.Authors[i].Name < out.Authors[j].Name
+	})
 	if commit {
 		if err := tx.Commit(); err != nil {
 			bad(err)
