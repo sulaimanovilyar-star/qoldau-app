@@ -437,6 +437,37 @@ function paintAvatars(root) {
     el.dataset.h = 1; el.classList.add('hue'); el.style.setProperty('--ah', AVA_HUES[h % AVA_HUES.length]);
   }
 }
+// «Посмотреть фото» (Iliyar, 2026-12-18): нажал на любое фото — сотрудника (аватарки в карточках, списках, Ленте,
+// сообщениях, «Мой профиль») или студента (фото 3×4 в списке «Студенты») — выходит меню «Посмотреть фото», фото
+// открывается крупно. Если нажатие на это место раньше что-то открывало (профиль, ветку, строку) — в меню есть «Открыть».
+let photoPass = false; // «Открыть» повторяет нажатие уже без меню
+function photoView(url, title) {
+  modal(`<div style="text-align:center"><img src="${esc(url)}" alt="${esc(title ? 'Фото: ' + title : 'Фото')}" style="width:min(360px,86vw);height:auto;max-height:72vh;object-fit:contain;border-radius:12px;display:block;margin:0 auto">
+    ${title ? `<p style="margin:10px 0 0"><b>${esc(title)}</b></p>` : ''}<div class="row" style="justify-content:center;margin-top:12px"><button class="btn" data-close>Закрыть</button></div></div>`);
+}
+document.addEventListener('click', e => {
+  if (photoPass || !S.me) return;
+  const a = e.target.closest('.av.pic, .ava.pic, .fe-ava.pic, .prof-ava.pic, .srow-av');
+  if (!a || a.closest('#meBtn, .top, .menu')) return;
+  let url = '', title = '';
+  if (a.classList.contains('srow-av')) { // студент: фото 3×4 целиком, крупнее (stphoto.go size=big)
+    const img = a.querySelector('img'), row = a.closest('.srow[data-sid]');
+    if (!img || !row) return;
+    url = `/api/students/${row.dataset.sid}/photo?size=big&v=${encodeURIComponent((img.src.split('v=')[1] || ''))}`;
+    title = ($('.srow-main b', row) || {}).textContent || '';
+  } else {
+    url = a.dataset.ph || photoOf(a.dataset.uid || a.dataset.prof);
+    const u = (S.meta.users || []).find(x => x.id === +(a.dataset.uid || a.dataset.prof));
+    title = u ? (u.name || u.label || '') : '';
+  }
+  if (!url) return;
+  e.preventDefault(); e.stopPropagation();
+  const items = [['Посмотреть фото', () => photoView(url, title)]];
+  if (a.matches('[data-prof], [data-open], [role=button], button, a') || a.closest('button, a, .click, [data-prof], [data-open], [data-exp], [role=button], [data-pk], .urow, .card, .ms-it, .tkr'))
+    items.push(['Открыть', () => { photoPass = true; try { a.click(); } finally { photoPass = false; } }]);
+  menu(a, items, { at: { x: e.clientX, y: e.clientY + 6 }, cls: 'phmenu' });
+}, true);
+
 // крупные цифры (суммы в плитках и «Сводке») сами уменьшаются, если не влезают в рамку: 65 000 000 ₸ на планшете и телефоне тоже
 const FIT_SEL = '.tile b, .rp-big';
 function fitNums(root) {

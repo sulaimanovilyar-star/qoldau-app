@@ -74,11 +74,14 @@ func fillPhotos(idx map[int64]*Student, in string) {
 // hStudentPhoto: аватарка студента. Видит её тот, кому виден сам студент.
 func hStudentPhoto(w http.ResponseWriter, r *http.Request, u *User) {
 	s, err := loadStudent(pathID(r))
-	if err != nil || !canView(u, s) || s.photoPath == "" {
+	// size=big — «Посмотреть фото»: фото 3×4 целиком, крупнее (до 720 точек). Только директору и администратору:
+	// сотрудники открывают сам документ — с водяным знаком и записью в журнал (files.go hDownload)
+	big := r.URL.Query().Get("size") == "big"
+	if err != nil || !canView(u, s) || s.photoPath == "" || big && !u.IsDirector() {
 		fail(w, 404, "Фото нет")
 		return
 	}
-	data := stPhoto(s.photoPath)
+	data := stPhoto(s.photoPath, big)
 	if len(data) == 0 {
 		fail(w, 404, "Фото нет")
 		return
@@ -90,9 +93,13 @@ func hStudentPhoto(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 // stPhoto: готовая аватарка по пути файла документа; nil — аватарки нет.
-func stPhoto(rel string) []byte {
+func stPhoto(rel string, big bool) []byte {
+	key := rel
+	if big {
+		key += "#big"
+	}
 	stPhotos.Lock()
-	data, ok := stPhotos.m[rel]
+	data, ok := stPhotos.m[key]
 	stPhotos.Unlock()
 	if ok {
 		return data
@@ -110,7 +117,7 @@ func stPhoto(rel string) []byte {
 		return nil
 	}
 	if raw != nil {
-		if data, err = stPhotoMake(raw); err != nil {
+		if data, err = stPhotoMake(raw, big); err != nil {
 			data = nil
 		}
 	}
@@ -119,14 +126,14 @@ func stPhoto(rel string) []byte {
 	if len(stPhotos.m) >= stPhotoKeep {
 		stPhotos.m = map[string][]byte{}
 	}
-	stPhotos.m[rel] = data
+	stPhotos.m[key] = data
 	stPhotos.Unlock()
 	return data
 }
 
 // stPhotoMake: из файла фото — квадратная аватарка (JPEG). На фото 3×4 лицо в верхней части, поэтому
 // квадрат берётся ближе к верху: срезаются плечи, а не макушка.
-func stPhotoMake(raw []byte) ([]byte, error) {
+func stPhotoMake(raw []byte, big bool) ([]byte, error) {
 	// «бомба»: маленький файл, который при открытии занимает гигабайты памяти (как в watermark.go)
 	c, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
@@ -143,12 +150,16 @@ func stPhotoMake(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// сначала уменьшаем (до 480 точек по длинной стороне), потом поворачиваем: поворот большого фото с телефона
-	// попиксельно — секунды, маленького — мгновенно
-	if b := img.Bounds(); b.Dx() > 480 || b.Dy() > 480 {
-		w, h := 480, b.Dy()*480/b.Dx()
+	// сначала уменьшаем (до 480 точек по длинной стороне, «Посмотреть фото» — до 720), потом поворачиваем:
+	// поворот большого фото с телефона попиксельно — секунды, маленького — мгновенно
+	side := 480
+	if big {
+		side = 720
+	}
+	if b := img.Bounds(); b.Dx() > side || b.Dy() > side {
+		w, h := side, b.Dy()*side/b.Dx()
 		if b.Dy() > b.Dx() {
-			w, h = b.Dx()*480/b.Dy(), 480
+			w, h = b.Dx()*side/b.Dy(), side
 		}
 		small := image.NewRGBA(image.Rect(0, 0, max(w, 1), max(h, 1)))
 		draw.Draw(small, small.Bounds(), image.White, image.Point{}, draw.Src)
@@ -156,6 +167,16 @@ func stPhotoMake(raw []byte) ([]byte, error) {
 		img = small
 	}
 	img = applyOrientation(img, exifOrientation(raw)) // фото с телефона часто «лежит на боку»
+	if big {                                          // целиком, без обрезки; прозрачный PNG — на белом
+		full := image.NewRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))
+		draw.Draw(full, full.Bounds(), image.White, image.Point{}, draw.Src)
+		draw.Draw(full, full.Bounds(), img, img.Bounds().Min, draw.Over)
+		var out bytes.Buffer
+		if err := jpeg.Encode(&out, full, &jpeg.Options{Quality: 88}); err != nil {
+			return nil, err
+		}
+		return out.Bytes(), nil
+	}
 	b := img.Bounds()
 	n := b.Dx()
 	if b.Dy() < n {

@@ -195,6 +195,10 @@ input[data-lock]:read-only{background:var(--pan);color:var(--mut);cursor:not-all
 .pay-btn{min-width:96px;display:flex;justify-content:flex-end}
 @media (max-width:700px){.pay-n{min-width:0}.pay-btn{order:6;width:100%;justify-content:flex-start;padding-left:50px}}
 
+/* «Посмотреть фото»: на фото можно нажать; меню поверх окон */
+.av.pic,.ava.pic,.fe-ava.pic,.prof-ava.pic,.srow-av img{cursor:zoom-in}
+.menu.phmenu{z-index:80;min-width:180px}
+
 /* таблицы */
 table{width:100%;border-collapse:collapse;background:var(--win)}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}

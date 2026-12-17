@@ -104,6 +104,15 @@ func TestStudentPhotoAvatar(t *testing.T) {
 		t.Fatalf("повторный запрос аватарки → %d, совпала=%v", code, bytes.Equal(again, body))
 	}
 
+	// «Посмотреть фото»: директору — фото 3×4 целиком (без обрезки), сотруднику крупно — нет (у него документ с водяным знаком)
+	if code, raw, _ := dir.get(url+"?size=big", nil); code != 200 {
+		t.Fatalf("большое фото директору: %d", code)
+	} else if bimg, err := jpeg.Decode(bytes.NewReader(raw)); err != nil || bimg.Bounds().Dx() != 300 || bimg.Bounds().Dy() != 400 {
+		t.Fatalf("большое фото должно быть целиком 300×400: %v %v", bimg.Bounds(), err)
+	}
+	if code, _ := emp["docs"].raw(url+"?size=big", ""); code != 404 {
+		t.Fatalf("сотрудник получил большое фото без водяного знака: %d", code)
+	}
 	// видит её тот, кому виден студент
 	if code, _ := emp["docs"].raw(url, ""); code != 200 {
 		t.Fatalf("сбор документов не видит аватарку своего студента: %d", code)
