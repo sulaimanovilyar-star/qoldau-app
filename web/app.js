@@ -2744,7 +2744,22 @@ function updatePanel(u) {
     ${u.error ? `<div class="banner bad" style="margin-top:10px">${esc(u.error)}</div>` : ''}
     ${u.check_error ? `<div class="banner warn" style="margin-top:10px">Не получилось проверить: ${esc(u.check_error)}</div>` : ''}
     <label class="chk upd-auto"><input type="checkbox" id="updAuto" ${u.auto ? 'checked' : ''}> Обновлять само каждую ночь в 00:00</label>
-    ${u.done ? `<p class="sub" style="margin:6px 0 0">Последнее: ${esc(u.done)}</p>` : ''}<div id="pcList"></div></div>`;
+    ${u.done ? `<p class="sub" style="margin:6px 0 0">Последнее: ${esc(u.done)}</p>` : ''}${updKeyBlock(u)}<div id="pcList"></div></div>`;
+}
+
+// ключ доступа к GitHub: нужен серверу, когда репозиторий программы закрытый (updater.go, update_token).
+// Сотрудникам он не нужен: программу и обновления они берут с этого сервера. Видит только администратор.
+function updKeyBlock(u) {
+  if (!S.meta.pass_edit) return '';
+  const days = u.token_set && u.token_exp ? Math.ceil((new Date(u.token_exp + 'T23:59:59') - new Date()) / 864e5) : null;
+  const soon = days !== null && days <= 14;
+  const open = soon || /ключ|не пускает/.test(u.check_error || '');
+  return `${soon ? `<div class="banner ${days < 1 ? 'bad' : 'warn'}" style="margin-top:10px">${days < 1 ? `Срок ключа доступа к GitHub кончился ${fd(u.token_exp)}: сервер не видит новые версии.` : `Ключ доступа к GitHub кончится ${fd(u.token_exp)} (через ${days} дн.).`} Сделай новый ключ на GitHub и вставь его ниже.</div>` : ''}
+    <details class="setmore" style="margin-top:10px" ${open ? 'open' : ''}><summary>Ключ доступа к GitHub: ${u.token_set ? 'вставлен' : 'не вставлен'}</summary>
+      <p class="sub">Нужен, только если репозиторий программы${u.repo ? ` <b>${esc(u.repo)}</b>` : ''} закрытый: без ключа сервер не увидит новые версии. Сотрудникам ключ не нужен — программу и обновления они берут с этого сервера.${u.token_set && u.token_exp ? ` Ключ действует до ${fd(u.token_exp)}.` : ''}</p>
+      <p class="sub">Как сделать ключ: на GitHub — Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. В «Repository access» выбери «Only select repositories» и этот репозиторий, в «Permissions» у «Contents» поставь «Read-only». Больше прав не давай. Срок поставь самый долгий: когда он будет кончаться, здесь появится предупреждение.</p>
+      <form id="updTokF" class="row"><input type="password" name="token" autocomplete="off" spellcheck="false" placeholder="${u.token_set ? 'вставлен — вставьте новый, чтобы заменить' : 'вставьте ключ из GitHub'}" style="flex:1;min-width:220px">
+        <button class="btn p">Сохранить и проверить</button>${u.token_set ? '<button type="button" class="btn" id="updTokDel">Убрать ключ</button>' : ''}</form></details>`;
 }
 
 // ---------- «Мой профиль»: фото, почта, телефон (profile.go) ----------
@@ -2882,6 +2897,21 @@ async function viewSettings() {
   $('#updAuto').onchange = run(async e => { await api('POST', '/api/update/settings', { auto: e.target.checked }); toast(e.target.checked ? 'Будет обновляться само в 00:00' : 'Автообновление выключено'); });
   if ($('#updCheck')) $('#updCheck').onclick = run(async e => { e.target.disabled = true; e.target.textContent = 'Проверяю…'; try { await api('POST', '/api/update/check'); } finally { viewSettings(); } });
   if ($('#updGo')) $('#updGo').onclick = () => updateNow(upd.available);
+  if ($('#updTokF')) $('#updTokF').onsubmit = run(async e => {
+    e.preventDefault();
+    const t = e.target.token.value.trim();
+    if (!t) { toast('Вставьте ключ из GitHub', true); return; }
+    await api('POST', '/api/update/settings', { token: t });
+    let ok = true;
+    try { await api('POST', '/api/update/check'); } catch (er) { ok = false; }
+    toast(ok ? 'Ключ сохранён, GitHub его принял' : 'Ключ сохранён, но проверка не прошла: причина — в рамке выше', !ok);
+    viewSettings();
+  });
+  if ($('#updTokDel')) $('#updTokDel').onclick = run(async () => {
+    if (!confirm('Убрать ключ доступа к GitHub? Если репозиторий закрытый, сервер перестанет видеть новые версии.')) return;
+    await api('POST', '/api/update/settings', { token: '' });
+    toast('Ключ убран'); viewSettings();
+  });
   $('#keyShow').onclick = run(async () => {
     const r = await api('POST', '/api/security/key', { password: $('#keyPass').value });
     $('#keyBox').innerHTML = `<p style="font:600 20px monospace;letter-spacing:1px;background:#fff8e1;color:#3a2a00;padding:12px;border-radius:8px">${esc(r.key)}</p>

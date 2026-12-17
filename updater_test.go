@@ -172,6 +172,104 @@ func TestUpdateAPI(t *testing.T) {
 	e.ok("POST", "/api/login", map[string]string{"login": "e1", "password": "Secret-pass-1"})
 	e.no("GET", "/api/update", nil)
 	e.no("POST", "/api/update/apply", nil)
+	e.no("POST", "/api/update/settings", map[string]any{"token": "x"})
+
+	// ключ доступа к GitHub — одна строка без пробелов
+	dir.no("POST", "/api/update/settings", map[string]any{"token": "two words"})
+	dir.no("POST", "/api/update/settings", map[string]any{"token": "a\nb"})
+	// пока администратора нет, ключ ставит директор; когда он есть — только администратор
+	dir.ok("POST", "/api/users", map[string]any{"login": "adm", "name": "Админ Проверка", "role": "admin", "password": "Adm-test-2026x"})
+	adm := newClient(t, srv)
+	adm.ok("POST", "/api/login", map[string]string{"login": "adm", "password": "Adm-test-2026x"})
+	if m := dir.no("POST", "/api/update/settings", map[string]any{"token": "other"}); !strings.Contains(m, "администратор") {
+		t.Fatalf("при администраторе директор не меняет ключ GitHub: %q", m)
+	}
+	if setting("update_token") != "secret-token" {
+		t.Fatal("отказ не должен менять ключ")
+	}
+	dir.ok("POST", "/api/update/settings", map[string]any{"auto": false}) // ночное обновление директор переключает сам
+	if autoUpdateOn() {
+		t.Fatal("директор должен выключать ночное обновление")
+	}
+	setSetting("update_token_exp", "2027-03-01")
+	adm.ok("POST", "/api/update/settings", map[string]any{"token": " test_pat_SECRET2 "})
+	if setting("update_token") != "test_pat_SECRET2" || setting("update_token_exp") != "" {
+		t.Fatalf("новый ключ: %q, срок прежнего должен забыться: %q", setting("update_token"), setting("update_token_exp"))
+	}
+	// ключ не уходит в браузер и не пишется в журнал
+	for _, c := range []*client{dir, adm} {
+		for _, path := range []string{"/api/update", "/api/settings", "/api/meta"} {
+			if b, _ := json.Marshal(c.ok("GET", path, nil)); strings.Contains(string(b), "SECRET2") || strings.Contains(string(b), "secret-token") {
+				t.Fatalf("ключ GitHub ушёл в браузер через %s", path)
+			}
+		}
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM audit WHERE detail LIKE '%SECRET2%' OR detail LIKE '%secret-token%' OR action LIKE '%SECRET2%'`).Scan(&n)
+	if n > 0 {
+		t.Fatal("ключ GitHub попал в журнал")
+	}
+	adm.ok("POST", "/api/update/settings", map[string]any{"token": ""})
+	if setting("update_token") != "" || adm.ok("GET", "/api/update", nil)["token_set"] != false {
+		t.Fatal("«Убрать ключ» должно убирать ключ")
+	}
+}
+
+// Закрытый репозиторий: без ключа — понятная подсказка, с ключом — запоминаем, до какого дня он действует.
+func TestUpdateTokenExpiry(t *testing.T) {
+	setupServer(t)
+	t.Cleanup(func() { githubAPI = "https://api.github.com" })
+	exp := "2027-03-01 12:00:00 UTC"
+	otherAuth := ""
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/cloudflare/cloudflared/releases/latest" { // чужой открытый репозиторий
+			otherAuth = r.Header.Get("Authorization")
+			w.Write([]byte("{}"))
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(404) // так GitHub отвечает про закрытый репозиторий без ключа
+			return
+		}
+		if exp != "" {
+			w.Header().Set("GitHub-Authentication-Token-Expiration", exp)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"version": "0.0.1"})
+	}))
+	t.Cleanup(gh.Close)
+	githubAPI = gh.URL
+	setSetting("update_repo", "me/qoldau")
+	setSetting("update_token", "")
+	if err := checkUpdate(); err == nil || !strings.Contains(err.Error(), "закрытый") || !strings.Contains(err.Error(), "Ключ доступа к GitHub") {
+		t.Fatalf("без ключа к закрытому репозиторию нужна подсказка, куда вставить ключ: %v", err)
+	}
+	setSetting("update_token", "other")
+	if err := checkUpdate(); err == nil || !strings.Contains(err.Error(), "Read-only") {
+		t.Fatalf("ключ без доступа к репозиторию: нужна подсказка про права: %v", err)
+	}
+	setSetting("update_token", "tok")
+	if err := checkUpdate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := updateInfo()["token_exp"]; got != "2027-03-01" {
+		t.Fatalf("срок ключа: %v", got)
+	}
+	// ключ уходит только в репозиторий обновлений, не в чужие (программа туннеля и прочее)
+	if res, err := ghGet(githubAPI+"/repos/cloudflare/cloudflared/releases/latest", "application/vnd.github+json"); err != nil {
+		t.Fatal(err)
+	} else {
+		res.Body.Close()
+	}
+	if otherAuth != "" {
+		t.Fatal("ключ доступа к GitHub не должен уходить в чужой репозиторий")
+	}
+	exp = "" // бессрочный ключ: срока нет
+	if err := checkUpdate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := updateInfo()["token_exp"]; got != "" {
+		t.Fatalf("у бессрочного ключа срока быть не должно: %v", got)
+	}
 }
 
 func contains(s, sub string) bool {

@@ -615,7 +615,7 @@
     }
     return { ok: true };
   }, dir);
-  route('GET', '/api/update', () => ({ current: VERSION, repo: 'sulaimanovilyar-star/qoldau-app', token_set: true, available: '', notes: '', checked: lastBackup, check_error: '', error: '', done: '', service: true, auto: true }), dir);
+  route('GET', '/api/update', () => ({ current: VERSION, repo: 'sulaimanovilyar-star/qoldau-app', token_set: true, token_exp: '', available: '', notes: '', checked: lastBackup, check_error: '', error: '', done: '', service: true, auto: true }), dir);
   route('POST', '/api/update/check', () => fail(400, 'В демо обновления не проверяются'), dir);
   route('POST', '/api/update/settings', () => fail(400, 'В демо настройки обновлений не меняются'), dir);
   route('POST', '/api/update/apply', () => fail(400, 'В демо обновления не ставятся'), dir);

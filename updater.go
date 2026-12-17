@@ -91,8 +91,13 @@ func ghGet(url, accept string) (*http.Response, error) {
 	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", "qoldau-updater")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if t := strings.TrimSpace(setting("update_token")); t != "" {
-		req.Header.Set("Authorization", "Bearer "+t)
+	// ключ доступа — только для репозитория обновлений: программе туннеля (teachnet.go) и прочему он не нужен
+	upd, tok := false, ""
+	if repo, _, err := updateRepo(); err == nil && strings.HasPrefix(url, githubAPI+"/repos/"+repo+"/") {
+		upd, tok = true, strings.TrimSpace(setting("update_token"))
+	}
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	res, err := httpClient.Do(req)
 	if err != nil {
@@ -100,15 +105,36 @@ func ghGet(url, accept string) (*http.Response, error) {
 	}
 	if res.StatusCode != 200 {
 		res.Body.Close()
-		switch res.StatusCode {
-		case 401:
-			return nil, errors.New("GitHub не принял ключ доступа: проверь его в настройках")
-		case 404:
-			return nil, errors.New("репозиторий не найден или у ключа нет к нему доступа")
+		switch {
+		case upd && res.StatusCode == 401:
+			return nil, errors.New("GitHub не принял ключ доступа: он неверный или у него кончился срок. Вставь новый ниже, в «Ключ доступа к GitHub»")
+		case upd && res.StatusCode == 404 && tok == "": // закрытый репозиторий без ключа GitHub отвечает «не найден»
+			return nil, errors.New("GitHub не пускает к репозиторию обновлений. Если репозиторий закрытый, нужен ключ доступа: вставь его ниже, в «Ключ доступа к GitHub»")
+		case upd && res.StatusCode == 404:
+			return nil, errors.New("репозиторий не найден или у ключа нет к нему доступа: ключ должен быть выдан на этот репозиторий с правом Contents: Read-only")
 		}
 		return nil, fmt.Errorf("GitHub ответил ошибкой %d", res.StatusCode)
 	}
+	if tok != "" {
+		noteTokenExpiry(res.Header.Get("GitHub-Authentication-Token-Expiration"))
+	}
 	return res, nil
+}
+
+// noteTokenExpiry запоминает, до какого дня действует ключ доступа к GitHub: GitHub пишет срок
+// в каждом ответе на запрос с ключом. Пусто — ключ бессрочный (или GitHub срок не сообщил).
+func noteTokenExpiry(h string) {
+	day := ""
+	h = strings.TrimSpace(h)
+	for _, layout := range []string{"2006-01-02 15:04:05 MST", "2006-01-02 15:04:05 -0700", time.RFC3339} {
+		if t, err := time.Parse(layout, h); err == nil {
+			day = t.UTC().Format("2006-01-02")
+			break
+		}
+	}
+	if day != setting("update_token_exp") {
+		setSetting("update_token_exp", day)
+	}
 }
 
 func updateRepo() (string, string, error) {
@@ -175,7 +201,7 @@ func checkUpdate() error {
 	return nil
 }
 
-// maybeCheckUpdate: раз в 2 часа спрашивает GitHub, нет ли новой версии (репозиторий открытый, ключ не нужен),
+// maybeCheckUpdate: раз в 2 часа спрашивает GitHub, нет ли новой версии (к закрытому репозиторию — с ключом update_token),
 // чтобы кнопка «Обновить» появилась у директора вскоре после выхода версии.
 func maybeCheckUpdate() {
 	if strings.TrimSpace(setting("update_repo")) == "" {
@@ -448,7 +474,7 @@ func confirmUpdateHealthy() {
 
 func updateInfo() map[string]any {
 	return map[string]any{
-		"current": Version, "repo": setting("update_repo"), "token_set": strings.TrimSpace(setting("update_token")) != "",
+		"current": Version, "repo": setting("update_repo"), "token_set": strings.TrimSpace(setting("update_token")) != "", "token_exp": setting("update_token_exp"),
 		"available": setting("update_available"), "notes": setting("update_notes"), "checked": setting("update_checked"),
 		"check_error": setting("update_check_error"), "error": setting("update_error"), "done": setting("update_done"),
 		"service": isService,
@@ -498,18 +524,35 @@ func hUpdateSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неверные данные")
 		return
 	}
+	// откуда брать обновления и ключ к GitHub — как адрес сервера и строка установки: только администратору
+	// (а если его нет — директору). Ночное обновление включает и выключает и директор.
+	if (in.Repo != nil || in.Token != nil) && !passEditor(u) {
+		fail(w, 403, "Репозиторий и ключ доступа к GitHub настраивает администратор")
+		return
+	}
+	repo, tok := "", ""
 	if in.Repo != nil {
-		repo := strings.Trim(strings.TrimSpace(*in.Repo), "/")
+		repo = strings.Trim(strings.TrimSpace(*in.Repo), "/")
 		repo = strings.TrimPrefix(strings.TrimPrefix(repo, "https://github.com/"), "github.com/")
 		if repo != "" && strings.Count(repo, "/") != 1 {
 			fail(w, 400, "Репозиторий пишется так: владелец/название, например iliyar/qoldau")
 			return
 		}
+	}
+	if in.Token != nil {
+		tok = strings.TrimSpace(*in.Token)
+		if len(tok) > 500 || strings.ContainsAny(tok, " \t\r\n\"'") {
+			fail(w, 400, "Ключ доступа к GitHub — одна строка без пробелов, как его выдал GitHub")
+			return
+		}
+	}
+	if in.Repo != nil {
 		setSetting("update_repo", repo)
 		setSetting("update_checked", "")
 	}
 	if in.Token != nil {
-		setSetting("update_token", strings.TrimSpace(*in.Token))
+		setSetting("update_token", tok)
+		setSetting("update_token_exp", "") // срок нового ключа GitHub сообщит при первой проверке
 		setSetting("update_checked", "")
 	}
 	if in.Auto != nil {
