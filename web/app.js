@@ -3745,7 +3745,7 @@ function dealDialog(id, after) {
           <label class="row sub" style="gap:6px"><input type="checkbox" name="nc" ${d.no_commission ? 'checked' : ''}> Без комиссии</label>
           <label class="f">Заметка<textarea name="note" rows="2">${esc(d.note)}</textarea></label>
           <datalist id="progL2">${PROGRAMS.map(p => `<option value="${p}">`).join('')}</datalist>
-          <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn bad sm" id="dlDel" style="margin-left:auto">Удалить сделку</button></div></form></details>
+          <div class="row"><button class="btn p">Сохранить</button></div></form></details>
         <div class="panel"><b>Оплата по договору</b>
           <p style="margin:8px 0 4px">Сумма договора: <b>${money(d.amount)}</b>${amountCh ? ` <span class="sub">· изменена ${fd(amountCh.at.slice(0, 10))}, было ${money(+amountCh.old)}</span>` : ''}</p>
           <h4 style="margin:12px 0 0">График оплаты</h4>
@@ -3765,7 +3765,7 @@ function dealDialog(id, after) {
           <div id="dlRefBox" hidden><form id="dlRef" class="row"><input type="date" name="date" value="${today()}" required style="width:160px"><input type="number" name="amount" min="1" step="1" placeholder="Сумма" required style="width:140px"><input name="note" placeholder="Причина" style="width:200px">
           ${d.student_id && !d.student_archived ? '<label class="row sub" style="gap:4px"><input type="checkbox" name="arch" checked> убрать студента в архив</label>' : ''}<button class="btn bad">Записать возврат</button></form>
           <p class="sub" style="margin:6px 0 0">Возврат расторгает договор: сделка уходит в возвраты («Сделки» → «Показать: Возвраты»), долга больше нет. Если договор продолжается — после возврата выбери «Частичный возврат, договор действует».</p></div></div>
-        <div class="row"><button class="btn" data-close>Закрыть</button></div>`;
+        <div class="row"><button class="btn" data-close>Закрыть</button><button type="button" class="btn bad" id="dlDel">Удалить сделку</button></div>`;
       $('#dlF', el).onsubmit = run(async e => {
         e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
         const body = { client: f.client, phone: f.phone, contract_no: f.contract_no, program: f.program, amount: +f.amount || 0, note: f.note, no_commission: !!f.nc };
@@ -3797,8 +3797,12 @@ function dealDialog(id, after) {
         const r = await api('POST', `/api/deals/${id}/seller`, { staff_id: v });
         toast(r.same ? 'Продажник уже этот' : 'Продажник сохранён. ' + sellerEffect(r.effect, r.month)); refresh();
       });
+      // «Удалить сделку» — внизу, рядом с «Закрыть» (Iliyar, 2026-12-18: «добавь функцию удалить»; раньше кнопка пряталась
+      // в свёрнутых «Данных сделки»). Удаляют директор и администратор; что пропадёт вместе со сделкой — в вопросе.
       $('#dlDel', el).onclick = run(async () => {
-        if (!confirm('Удалить сделку вместе с оплатами, возвратами и графиком? Вернуть будет нельзя.')) return;
+        const what = `«${d.client || 'без имени'}»${d.contract_no ? ' №' + d.contract_no : ''}`;
+        const paidWarn = d.paid ? `\n\nВ сделке оплаты на ${money(d.paid)} — они удалятся вместе со сделкой и пропадут из «Продаж», «Отчётов» и бонуса продажника.` : '';
+        if (!confirm(`Удалить сделку ${what} вместе с оплатами, возвратами и графиком? Вернуть будет нельзя.${paidWarn}${d.student_id ? '\n\nКарточка студента останется.' : ''}`)) return;
         await api('DELETE', '/api/deals/' + id); close(); toast('Сделка удалена'); after && after();
       });
       // договор и квитанция по сделке — в разделе «Договоры» слева: там сделка выбирается поиском (contracts.js), из карточки убраны.
