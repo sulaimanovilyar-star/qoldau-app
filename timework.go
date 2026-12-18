@@ -455,6 +455,7 @@ type Pay struct {
 	Left        int            `json:"left"`     // осталось выплатить
 	Payments    []SalaryPay    `json:"payments"` // выплаты за месяц
 	Tracked     bool           `json:"tracked"`  // выплаты по месяцу учитываются в программе
+	Gone        bool           `json:"gone"`     // уволен или удалён в «Сотрудниках» (в списке «Зарплаты» — внизу, только если ему должны)
 	Counts      map[string]int `json:"counts"`
 	Warnings    int            `json:"warnings"`
 	DaysWorked  int            `json:"days_worked"`
@@ -523,6 +524,13 @@ func payCarry(uid int64, month string, depth int) int {
 		paid += x.Amount
 	}
 	return p.ToPay - paid + payCarry(uid, prev, depth+1)
+}
+
+// hasSalaryPay: за этот месяц ему записана хотя бы одна выплата зарплаты.
+func hasSalaryPay(uid int64, month string) bool {
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM salary_payments WHERE user_id=? AND month=?`, uid, month).Scan(&n)
+	return n > 0
 }
 
 func salaryPayments(uid int64, month string) []SalaryPay {
@@ -594,6 +602,13 @@ func computePayMonth(uid int64, month string) *Pay {
 			}
 		}
 	}
+	// уволен или удалён (Iliyar 2026-12-18: «здесь лишние сотрудники»): за месяц, где он не отработал ни дня, ему ничего
+	// не выплачивали и аванса не было, оклад и премию не начисляем — раньше премия начислялась каждый месяц и копилась
+	// ложным долгом. Месяцы, за которые ему платили (даже без отметок прихода), считаются как раньше.
+	p.Gone = !u.Active
+	if p.Gone && len(days) == 0 && advancesPaid(uid, ym) == 0 && !hasSalaryPay(uid, ym) {
+		p.Salary, p.Bonus = 0, 0
+	}
 	p.DaysMonth = workdaysInMonth(mt)
 	p.SalaryDue = p.Salary
 	if tracked && setting("salary_by_days") == "1" && p.DaysMonth > 0 {
@@ -645,7 +660,12 @@ func hPayroll(w http.ResponseWriter, r *http.Request, u *User) {
 	out := []*Pay{}
 	tot := map[string]int{}
 	for _, id := range ids {
-		if p := computePay(id, m); p != nil {
+		p := computePay(id, m)
+		// уволенный или удалённый — только если ему ещё должны, переплатили или в этом месяце были выплаты
+		if p != nil && p.Gone && p.Left == 0 && p.Paid == 0 && p.Advance == 0 {
+			continue
+		}
+		if p != nil {
 			out = append(out, p)
 			tot["total"] += p.Total
 			tot["advance"] += p.Advance

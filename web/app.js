@@ -2510,8 +2510,10 @@ async function viewPayAll() {
   // в списке — люди из «Сотрудников» (Iliyar: «очень много сотрудников», «кто добавляется в Сотрудники — сюда»).
   // Карточки зарплаты продаж без учётки в программе (перенесены из Бугмашины, ушедшие) — внизу, свёрнуто;
   // там же те, кому в этом месяце ничего не начислено, не выплачено и не должно
-  const staffIds = new Set((S.meta.users || []).filter(u => !u.deleted).map(u => u.id));
-  const noAcc = sl.filter(x => !x.uid || !staffIds.has(x.uid));
+  /* «здесь лишние сотрудники» (Iliyar, 1.19.20): в основном списке — только работающие из «Сотрудников». Уволенные и
+     удалённые отдела исполнения приходят с сервера, только если им должны или были выплаты (timework.go hPayroll) */
+  const staffIds = new Set((S.meta.users || []).filter(u => u.active && !u.deleted).map(u => u.id));
+  const noAcc = [...ex.filter(x => x.p.gone), ...sl.filter(x => !x.uid || !staffIds.has(x.uid))];
   const idle = all.filter(x => !noAcc.includes(x) && !x.total && !x.paid && !x.left);
   for (const x of all) { if (idle.includes(x) || noAcc.includes(x)) continue; let g = groups.find(([t]) => t === x.group); if (!g) groups.push(g = [x.group, []]); g[1].push(x); }
   const opened = S.payOpen || (S.payOpen = new Set());
@@ -2534,8 +2536,8 @@ async function viewPayAll() {
       <div class="smonth"><button class="btn" id="paPrev" aria-label="Прошлый месяц">‹</button><b>${esc(monthLabel(M))}</b><button class="btn" id="paNext" aria-label="Следующий месяц">›</button></div></div></div>
     ${groups.map(([t, l]) => `<div class="pay-grp"><h3>${esc(t)}</h3><span class="sub">${l.length} · осталось ${money(sum(l, 'left'))}</span>${t === 'Продажники' ? '<a href="#" data-go="spay">Ведомость по неделям</a>' : ''}</div>
       <div class="slist">${l.map(row).join('')}</div>`).join('')}
-    ${noAcc.length ? `<details class="pay-idle" data-pi="acc" ${S.payNoAccOpen ? 'open' : ''}><summary>Нет в «Сотрудниках» (${noAcc.length})${noAcc.some(x => x.left > 0) ? ` · <span style="color:var(--bad)">кому-то из них должны ${money(sum(noAcc.filter(x => x.left > 0), 'left'))}</span>` : ''}</summary>
-      <p class="sub" style="margin:6px 0">Карточки зарплаты продаж без учётки в программе — перенесены из Бугмашины или человек ушёл. Убрать насовсем: «Подробно» → «Удалить». Если человек работает — заведи его в «Сотрудниках».</p>
+    ${noAcc.length ? `<details class="pay-idle" data-pi="acc" ${S.payNoAccOpen ? 'open' : ''}><summary>Уволены и нет в «Сотрудниках» (${noAcc.length})${noAcc.some(x => x.left > 0) ? ` · <span style="color:var(--bad)">кому-то из них должны ${money(sum(noAcc.filter(x => x.left > 0), 'left'))}</span>` : ''}</summary>
+      <p class="sub" style="margin:6px 0">Уволенные (отключены или удалены в «Сотрудниках») — здесь, только пока им должны или в этом месяце им платили; за месяцы, когда они не работали, ничего не начисляется. Карточки продаж без учётки — перенесены из Бугмашины: убрать насовсем — «Подробно» → «Удалить». Если человек работает — заведи или включи его в «Сотрудниках».</p>
       <div class="slist">${noAcc.map(row).join('')}</div></details>` : ''}
     ${idle.length ? `<details class="pay-idle" data-pi="idle" ${S.payIdleOpen ? 'open' : ''}><summary>Без начислений в этом месяце (${idle.length})</summary>
       <p class="sub" style="margin:6px 0">Им ничего не начислено и не выплачено. Ушедших продажников можно убрать: «Подробно» → «Удалить».</p>
@@ -2613,7 +2615,7 @@ async function viewPay() {
       <div class="tile ${W.late && T.left > 0 ? 'bad' : ''}"><span class="sub">Срок выплаты</span><b>${fd(W.from).slice(0, 5)}–${fd(W.to)}</b><span class="sub">${W.late && T.left > 0 ? 'срок прошёл' : 'с 1 по ' + (+String(W.to).slice(8)) + ' число'}</span></div></div>
     ${!tracked ? `<div class="banner">Выплаты в программе ведутся с ${esc(monthLabel(R.track_from).toLowerCase())}. Этот месяц посчитан по прежним правилам.</div>` : ''}
     <div class="tablewrap"><table><tr><th>Сотрудник</th><th class="n">Дни</th><th class="n">Оклад</th><th class="n">Премия</th><th class="n">Штрафы</th><th class="n">Переработка</th><th class="n">Итого</th><th class="n">Аванс</th>${tracked ? '<th class="n">Долг прошлых месяцев</th><th class="n">К выплате</th><th class="n">Выплачено</th><th class="n">Осталось</th><th></th>' : '<th class="n">К выплате</th>'}</tr>
-    ${d.rows.map((p, i) => `<tr class="click" data-pi="${i}"><td>${ulabel(p)}</td>
+    ${d.rows.map((p, i) => `<tr class="click" data-pi="${i}"><td>${ulabel(p)}${p.gone ? ' <span class="tag">уволен</span>' : ''}</td>
       <td class="n">${p.days_paid}<span class="sub"> из ${p.days_month}</span></td>
       <td class="n">${money(p.salary_due)}${p.by_days && p.salary_due !== p.salary ? `<br><span class="sub">из ${money(p.salary)}</span>` : ''}</td>
       <td class="n">${money(p.bonus_after)}<br><span class="sub">из ${money(p.bonus)}</span></td>
