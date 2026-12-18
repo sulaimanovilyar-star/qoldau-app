@@ -677,6 +677,7 @@ var addColumns = [][3]string{
 	{"users", "photo_v", "INTEGER NOT NULL DEFAULT 0"},
 	{"users", "pass_view", "TEXT NOT NULL DEFAULT ''"},      // пароль сотрудника от администратора — зашифрованным, для «Показать пароль» (passview.go)
 	{"users", "see_all", "INTEGER NOT NULL DEFAULT 0"},      // директор разрешил смотреть всех студентов (только смотреть)      // когда поставлено: адрес фото меняется вместе с ним
+	{"students", "school", "INTEGER NOT NULL DEFAULT 0"},    // ещё учится в школе: нужна справка из школы и табель (пакет документов)
 	{"users", "stud_edit", "INTEGER NOT NULL DEFAULT 0"},    // доступ к «Студентам»: «Смотреть и менять всех» (вместе с see_all)
 	{"users", "stud_money", "INTEGER NOT NULL DEFAULT 0"},   // «Видит сумму договора и оплаты» студентов
 	{"users", "teach_watch", "INTEGER NOT NULL DEFAULT 0"},  // «Контроль учителей»: видит раздел «Обучение» целиком, только смотреть (teaching.go)

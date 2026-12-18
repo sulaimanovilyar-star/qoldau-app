@@ -1423,13 +1423,15 @@ function studentFields(s = {}, withFlags = true) {
     ${f('manager', 'Продажник')}</div>
     <label class="f" style="margin-top:10px">Пожелание студента (необязательно)<input type="text" name="wish" value="${esc(s.wish || '')}" placeholder="Например: общежитие на 2 человека"></label>
     ${withFlags ? `<label class="chk"><input type="checkbox" name="kandas" ${s.kandas ? 'checked' : ''}> Студент кандас (нужна прописка в Китае)</label>
-    <label class="chk"><input type="checkbox" name="minor" ${s.minor ? 'checked' : ''}> Студенту нет 18 лет (нужно свидетельство о рождении)</label>` : ''}`;
+    <label class="chk"><input type="checkbox" name="minor" ${s.minor ? 'checked' : ''}> Студенту нет 18 лет (нужны удостоверения мамы и папы)</label>
+    <label class="chk"><input type="checkbox" name="school" ${s.school ? 'checked' : ''}> Студент ещё учится в школе (нужны справка из школы и табель за 11 класс)</label>` : ''}`;
 }
 function readStudentForm(form) {
   const f = new FormData(form), o = {};
   ['name', 'phone', 'mother_name', 'mother_phone', 'father_name', 'father_phone', 'university', 'city', 'program', 'intake', 'manager', 'wish'].forEach(k => { if (f.has(k)) o[k] = f.get(k); });
   if (form.kandas) o.kandas = form.kandas.checked;
   if (form.minor) o.minor = form.minor.checked;
+  if (form.school) o.school = form.school.checked;
   return o;
 }
 
@@ -1602,7 +1604,8 @@ function drawCard() {
       const req = d.required, have = req.filter(k => s.slots.includes(k)).length;
       work = `<h2>Пакет документов · ${have} из ${req.length}</h2>
         <label class="chk"><input type="checkbox" data-flag="kandas" ${s.kandas ? 'checked' : ''}> Кандас (+ прописка в Китае)</label>
-        <label class="chk"><input type="checkbox" data-flag="minor" ${s.minor ? 'checked' : ''}> Нет 18 лет (+ свидетельство о рождении)</label>
+        <label class="chk"><input type="checkbox" data-flag="minor" ${s.minor ? 'checked' : ''}> Нет 18 лет (+ удостоверения мамы и папы)</label>
+        <label class="chk"><input type="checkbox" data-flag="school" ${s.school ? 'checked' : ''}> Ещё учится в школе (+ справка из школы и табель за 11 класс)</label>
         ${docBlock(d, bKeys, true, { markNeed: true })}`;
     } else if (stage === 1) {
       const cols = S.meta.cols[1];

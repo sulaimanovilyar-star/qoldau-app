@@ -200,8 +200,9 @@ func TestFullChain(t *testing.T) {
 	r := docs.ok("POST", "/api/students", map[string]any{"name": "Айдана Сериккызы", "phone": "+77000000013", "university": "Пекинский ун-т", "kandas": true})
 	sid := int64(r["id"].(float64))
 	s := student(docs, sid)
-	if req := s["required"].([]any); len(req) != 15 {
-		t.Fatalf("для кандаса ожидали 15 обязательных документов, получили %d", len(req))
+	// пакет по списку отдела сбора (18.12.2026): 10 обязательных; прописка кандаса — необязательная
+	if req := s["required"].([]any); len(req) != 10 {
+		t.Fatalf("ожидали 10 обязательных документов, получили %d", len(req))
 	}
 	docs.no("POST", fmt.Sprintf("/api/students/%d/done", sid), nil)
 	for i := 0; i <= 13; i++ {
@@ -209,10 +210,15 @@ func TestFullChain(t *testing.T) {
 	}
 	msg := docs.no("POST", fmt.Sprintf("/api/students/%d/done", sid), nil)
 	if !strings.Contains(msg, "1") {
-		t.Fatalf("ожидали «не хватает 1», получили %q", msg)
+		t.Fatalf("ожидали «не хватает 1» (анкета CV), получили %q", msg)
 	}
-	// снимаем кандас → документов хватает
-	docs.ok("PATCH", fmt.Sprintf("/api/students/%d", sid), map[string]any{"kandas": false})
+	// «ещё учится в школе» → нужна ещё справка из школы и табель
+	docs.ok("PATCH", fmt.Sprintf("/api/students/%d", sid), map[string]any{"school": true})
+	docs.mustUpload(sid, "b17")
+	if msg := docs.no("POST", fmt.Sprintf("/api/students/%d/done", sid), nil); !strings.Contains(msg, "1") {
+		t.Fatalf("школьнику ожидали «не хватает 1» (справка из школы), получили %q", msg)
+	}
+	docs.ok("PATCH", fmt.Sprintf("/api/students/%d", sid), map[string]any{"school": false, "kandas": false})
 	// загрузка чужого слота запрещена, пустой файл запрещён
 	if code, _ := docs.upload(sid, "jw", "jw.pdf", []byte("x")); code == 200 {
 		t.Fatal("сбор документов не должен загружать JW202")

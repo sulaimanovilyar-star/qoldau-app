@@ -28,6 +28,7 @@ type Student struct {
 	Manager      string          `json:"manager"`
 	Kandas       bool            `json:"kandas"`
 	Minor        bool            `json:"minor"`
+	School       bool            `json:"school"` // ещё учится в школе: справка из школы и табель за 11 класс
 	Stage        int             `json:"stage"`
 	Sub          int             `json:"sub"`
 	OwnerID      *int64          `json:"owner_id"`
@@ -67,23 +68,23 @@ type Student struct {
 	photoPath  string   // файл этого фото; наружу не отдаётся
 }
 
-const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at,price,dir_note,city,program,intake`
+const studentCols = `id,name,phone,mother_name,mother_phone,father_name,father_phone,university,wish,manager,kandas,minor,stage,sub,owner_id,collector_id,stage_since,deadline,checks,inv_univ,inv_no,inv_reg,inv_pay,inv_arr,flight,group_id,graduated,archived,created_at,updated_at,price,dir_note,city,program,intake,school`
 
 type scanner interface{ Scan(...any) error }
 
 func scanStudent(r scanner) (*Student, error) {
 	s := &Student{}
-	var kandas, minor, archived int
+	var kandas, minor, archived, school int
 	var checks string
 	var owner, collector, group sql.NullInt64
 	var grad sql.NullInt64
 	err := r.Scan(&s.ID, &s.Name, &s.Phone, &s.MotherName, &s.MotherPhone, &s.FatherName, &s.FatherPhone, &s.University, &s.Wish, &s.Manager,
 		&kandas, &minor, &s.Stage, &s.Sub, &owner, &collector, &s.StageSince, &s.Deadline, &checks, &s.InvUniv, &s.InvNo, &s.InvReg, &s.InvPay, &s.InvArr,
-		&s.Flight, &group, &grad, &archived, &s.CreatedAt, &s.UpdatedAt, &s.Price, &s.DirNote, &s.City, &s.Program, &s.Intake)
+		&s.Flight, &group, &grad, &archived, &s.CreatedAt, &s.UpdatedAt, &s.Price, &s.DirNote, &s.City, &s.Program, &s.Intake, &school)
 	if err != nil {
 		return nil, err
 	}
-	s.Kandas, s.Minor, s.Archived = kandas == 1, minor == 1, archived == 1
+	s.Kandas, s.Minor, s.Archived, s.School = kandas == 1, minor == 1, archived == 1, school == 1
 	if owner.Valid {
 		s.OwnerID = &owner.Int64
 	}
@@ -291,6 +292,8 @@ func slotNeeded(s *Student, sl *Slot) bool {
 		return s.Kandas
 	case "minor":
 		return s.Minor
+	case "school":
+		return s.School
 	}
 	return true
 }
@@ -529,7 +532,7 @@ func hStudents(w http.ResponseWriter, r *http.Request, u *User) {
 	if scope == "collected" && !u.IsDirector() {
 		out := make([]map[string]any, 0, len(list))
 		for _, s := range list {
-			out = append(out, map[string]any{"id": s.ID, "name": s.Name, "university": s.University, "updated_at": s.UpdatedAt, "slots": s.Slots, "kandas": s.Kandas, "minor": s.Minor})
+			out = append(out, map[string]any{"id": s.ID, "name": s.Name, "university": s.University, "updated_at": s.UpdatedAt, "slots": s.Slots, "kandas": s.Kandas, "minor": s.Minor, "school": s.School})
 		}
 		writeJSON(w, out)
 		return
@@ -680,6 +683,7 @@ type studentIn struct {
 	Manager     *string `json:"manager"`
 	Kandas      *bool   `json:"kandas"`
 	Minor       *bool   `json:"minor"`
+	School      *bool   `json:"school"`
 	InvUniv     *string `json:"inv_univ"`
 	InvNo       *string `json:"inv_no"`
 	InvReg      *string `json:"inv_reg"`
@@ -773,6 +777,9 @@ func applyStudent(id int64, in *studentIn, u *User, isNew bool) string {
 	}
 	if in.Minor != nil && info {
 		db.Exec(`UPDATE students SET minor=? WHERE id=?`, b2i(*in.Minor), id)
+	}
+	if in.School != nil && info {
+		db.Exec(`UPDATE students SET school=? WHERE id=?`, b2i(*in.School), id)
 	}
 	set("inv_univ", in.InvUniv, inv)
 	set("inv_no", in.InvNo, inv)

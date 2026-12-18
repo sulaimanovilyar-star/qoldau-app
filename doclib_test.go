@@ -156,7 +156,7 @@ func TestDocLibAccess(t *testing.T) {
 		t.Fatalf("архив директора: %d %s", code, body)
 	}
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
-	if err != nil || len(zr.File) != 1 || !strings.Contains(zr.File[0].Name, "Паспорт") {
+	if err != nil || len(zr.File) != 1 || !strings.Contains(zr.File[0].Name, "паспорт") {
 		t.Fatalf("архив: %v %v", err, zr)
 	}
 	rc, _ := zr.File[0].Open()

@@ -41,6 +41,7 @@ type clientForm struct {
 	Wish        string `json:"wish"`
 	Kandas      bool   `json:"kandas"`
 	Minor       bool   `json:"minor"`
+	School      bool   `json:"school"` // ещё учится в школе
 }
 
 func (f *clientForm) clean() {
@@ -537,7 +538,7 @@ func hMyClientSend(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	sid, _ := res.LastInsertId()
 	in := studentIn{Name: &f.Name, Phone: &f.Phone, MotherName: &f.MotherName, MotherPhone: &f.MotherPhone, FatherName: &f.FatherName, FatherPhone: &f.FatherPhone,
-		University: &f.University, City: &f.City, Program: &f.Program, Intake: &f.Intake, Wish: &f.Wish, Manager: &mgr, Kandas: &f.Kandas, Minor: &f.Minor}
+		University: &f.University, City: &f.City, Program: &f.Program, Intake: &f.Intake, Wish: &f.Wish, Manager: &mgr, Kandas: &f.Kandas, Minor: &f.Minor, School: &f.School}
 	applyStudent(sid, &in, u, true)
 	s, err := loadStudent(sid)
 	if err != nil {
