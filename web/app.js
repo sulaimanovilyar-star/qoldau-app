@@ -1994,9 +1994,49 @@ function bindStudentList() {
   $$('.slist [data-full]').forEach(b => b.onclick = e => { e.stopPropagation(); S.sScroll = window.scrollY; openStudent(+b.dataset.full); });
   $$('.slist [data-ctr]').forEach(b => b.onclick = run(async e => { e.stopPropagation(); await studentContract(+b.dataset.ctr); }));
 }
-// «Договор» в ветке студента: сразу составление договора. Поля берутся из его сделки в «Продажах» (как выбор сделки
-// в разделе «Договоры»). Сделок несколько — спрашиваем, по какой; сделки нет — поля из карточки студента.
+// «Договор» в ветке студента (Iliyar, 2026-12-18: «чтобы выходил договор с клиентом — файл, который был прикреплён»):
+// открывается файл договора из документов студента. У студента файла нет, а продажник прикрепил договор в карточке
+// клиента — сервер переносит его к студенту (contractfile.go). Файлов несколько — список, новые сверху. Нет совсем —
+// «Прикрепить файл» (директор) или «Составить по сделке» (как кнопка работала раньше: studentContractMake).
 async function studentContract(id) {
+  const isDir = fullRole(S.me.role);
+  let d = await api('GET', '/api/students/' + id);
+  const files = () => (d.docs || []).filter(x => x.slot === 'contract').sort((a, b) => (b.at || '').localeCompare(a.at || '') || b.id - a.id);
+  if (!files().length && isDir) {
+    const r = await api('POST', `/api/students/${id}/contract-pull`, {}).catch(() => null);
+    if (r && r.copied) d = await api('GET', '/api/students/' + id);
+  }
+  const s = d.student, list = files();
+  /* viewDoc ищет документ в S.card — подставляем карточку этого студента только на время открытия (как studentDocsWindow) */
+  const open = doc => { const keep = S.card; S.card = d; try { viewDoc(doc.id); } finally { S.card = keep; } };
+  if (list.length === 1) return open(list[0]);
+  modal(`<h2>Договор — ${esc(s.name)}</h2>
+    ${list.length ? `<p class="sub">Прикреплено файлов договора: ${list.length}. Нажми на файл — он откроется.</p>
+      <table><tr><th>Файл</th><th>Загружен</th></tr>${list.map(x => `<tr data-ctf="${x.id}" style="cursor:pointer" tabindex="0" role="button"><td>${esc(x.name)}</td>
+        <td>${esc(fdt(x.at))}${x.by ? ` <span class="sub">${esc(x.by)}</span>` : ''}</td></tr>`).join('')}</table>`
+      : '<p class="sub">Файл договора с клиентом не прикреплён — ни в документах студента, ни в карточке клиента у продажника.</p>'}
+    <div class="row" style="margin-top:12px">${isDir ? '<label class="btn p">Прикрепить файл<input type="file" id="ctfUp" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden></label>' : ''}
+      <button class="btn" id="ctfMake">Составить по сделке</button><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
+    el.style.width = 'min(600px,95vw)';
+    $$('[data-ctf]', el).forEach(r => {
+      r.onclick = () => open(list.find(x => x.id === +r.dataset.ctf));
+      r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); r.click(); } };
+    });
+    $('#ctfMake', el).onclick = run(async () => { close(); await studentContractMake(id); });
+    const up = $('#ctfUp', el);
+    if (up) up.onchange = run(async () => {
+      const f = up.files[0]; if (!f) return;
+      await upload(id, 'contract', f);
+      toast('Договор прикреплён');
+      close();
+      await studentContract(id);
+    });
+    const first = $('[data-ctf]', el); if (first) first.focus();
+  });
+}
+// «Составить по сделке»: поля берутся из сделки студента в «Продажах» (как выбор сделки в разделе «Договоры»).
+// Сделок несколько — спрашиваем, по какой; сделки нет — поля из карточки студента.
+async function studentContractMake(id) {
   const d = await api('GET', '/api/students/' + id);
   const s = d.student, deals = d.deals || [];
   const live = deals.filter(x => x.state !== 'terminated'); // расторгнутый возвратом договор заново не составляют

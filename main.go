@@ -379,6 +379,7 @@ func routes() http.Handler {
 	a("POST /api/students/{id}/graduate", hGraduate)
 	a("POST /api/students/{id}/comments", noRepeat(hComment))
 	a("POST /api/students/{id}/docs", hUpload)
+	d("POST /api/students/{id}/contract-pull", hContractPull) // contractfile.go: повтор безопасен — копирует, только пока договора нет
 	// заявки в вузы и закрытая заметка подачи (apps.go)
 	a("POST /api/students/{id}/apps", noRepeat(hAppCreate))
 	a("PATCH /api/students/{id}/apps/{app}", hAppUpdate)
