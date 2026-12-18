@@ -289,8 +289,18 @@ func diskDeleteTree(id int64) {
 	db.Exec(`DELETE FROM disk_nodes WHERE id=?`, id)
 }
 
+// diskUploadOpen: загрузка файла с компьютера в «Диск». Закрыта с 18.12.2026 (Iliyar: «здесь надо убрать функцию
+// загрузить файл») — кнопка открывала окно Windows с папками компьютера, а доступа к папкам у сотрудников быть не
+// должно. Файлы в «Мои загрузки» будут попадать из «Скачать» во встроенном браузере и WhatsApp (следующий шаг
+// «Диска»). true — только в тестах «Диска», чтобы положить туда файл.
+var diskUploadOpen = false
+
 // POST /api/disk/upload  (multipart: folder, file) — загрузить файл в «Мои загрузки»
 func hDiskUpload(w http.ResponseWriter, r *http.Request, u *User) {
+	if !diskUploadOpen {
+		fail(w, 403, "Загружать файлы с компьютера в «Диск» нельзя")
+		return
+	}
 	if !roomFor(w, r.ContentLength) {
 		return
 	}

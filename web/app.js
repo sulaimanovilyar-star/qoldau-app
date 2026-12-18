@@ -4253,12 +4253,12 @@ async function diskDown() {
     return `${head}<div class="disk-row" draggable="true" data-id="${n.id}" data-kind="${n.kind}">
       <span class="disk-n">${icon} ${esc(n.name)}</span><span class="disk-c">${fd(n.at)} ${ft(n.at)}</span><span class="disk-c">${esc(diskTypeH(n))}</span><span class="disk-c">${diskSizeH(n.size)}</span>
       <button class="disk-more" data-more="${n.id}" title="Действия">⋯</button></div>`;
-  }).join('') || '<p class="sub" style="padding:14px">Пусто. Создай папку или загрузи файл.</p>';
+  }).join('') || '<p class="sub" style="padding:14px">Пусто. Файлы с компьютера сюда не загружаются.</p>';
   $('#diskR').innerHTML = `<div class="disk-bar">
       <div class="disk-crumbs">${crumbs.map((c, i) => `${i ? ' / ' : ''}<a href="#" data-crumb="${c.id}">${esc(c.name)}</a>`).join('')}</div>
-      <div class="row"><button class="btn sm" id="diskNew">Создать папку</button><button class="btn sm p" id="diskUp">Загрузить файл</button></div></div>
+      <div class="row"><button class="btn sm" id="diskNew">Создать папку</button></div></div>
     <div class="disk-head"><span class="disk-n">Имя</span><span class="disk-c">Дата</span><span class="disk-c">Тип</span><span class="disk-c">Размер</span><span></span></div>
-    <div class="disk-list">${rows}</div><input type="file" id="diskFile" hidden>`;
+    <div class="disk-list">${rows}</div>`;
   $$('[data-crumb]').forEach(a => a.onclick = e => { e.preventDefault(); const id = +a.dataset.crumb; D.stack = D.stack.slice(0, D.stack.findIndex(x => x === id) + 1); D.folder = id; D.stack = id ? D.stack : []; viewDisk(); });
   $$('.disk-row').forEach(rowEl => {
     const id = +rowEl.dataset.id, kind = rowEl.dataset.kind;
@@ -4272,8 +4272,6 @@ async function diskDown() {
   });
   $$('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = +b.dataset.more, node = d.nodes.find(n => n.id === id); menu(b, [['Переименовать', () => diskRename(node)], ['Удалить', () => diskDelete(node)]], { at: { x: e.clientX, y: e.clientY } }); });
   $('#diskNew').onclick = () => diskNewFolder();
-  $('#diskUp').onclick = () => $('#diskFile').click();
-  $('#diskFile').onchange = run(async e => { const f = e.target.files[0]; if (f) await diskUpload(f); });
 }
 
 function diskNewFolder() {
@@ -4296,18 +4294,9 @@ function diskDelete(node) {
     $('#yes', el).onclick = run(async () => { await api('DELETE', '/api/disk/' + node.id); close(); viewDisk(); });
   });
 }
-function diskUpload(file) {
-  return new Promise((res, rej) => {
-    const D = DISK(), fdata = new FormData();
-    fdata.append('folder', D.folder); fdata.append('file', file);
-    const x = new XMLHttpRequest();
-    x.open('POST', '/api/disk/upload'); x.setRequestHeader('X-Qoldau', '1');
-    uploading++; x.onloadend = () => { uploading--; };
-    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (e) { } if (x.status < 300) { toast('Файл загружен'); viewDisk(); res(d); } else { toast(d.error || 'Ошибка загрузки', true); rej(new Error(d.error || 'Ошибка')); } };
-    x.onerror = () => { toast('Нет связи с сервером', true); rej(new Error('Нет связи')); };
-    x.send(fdata);
-  });
-}
+// «Загрузить файл» в «Диске» убран (Iliyar, 2026-12-18): кнопка открывала окно Windows с папками компьютера, а у
+// сотрудников доступа к папкам быть не должно. Файлы в «Мои загрузки» будут попадать из «Скачать» во встроенном
+// браузере и WhatsApp (следующий шаг «Диска»), не с компьютера. Сервер загрузку тоже не принимает (disk.go).
 
 async function diskStud() {
   const list = await api('GET', '/api/students');

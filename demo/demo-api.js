@@ -384,7 +384,6 @@
   route('PATCH', '/api/disk/{id}', (q, b, p) => { const n = D.disk.find(x => x.id === +p.id); if (!n) fail(404, 'Не найдено'); n.name = String(b.name || n.name).slice(0, 120); return { ok: true }; });
   route('POST', '/api/disk/{id}/move', (q, b, p) => { const n = D.disk.find(x => x.id === +p.id); if (!n) fail(404, 'Не найдено'); n.parent_id = +(b.parent || 0); return { ok: true }; });
   route('DELETE', '/api/disk/{id}', (q, b, p) => { const rm = new Set([+p.id]); let grew = true; while (grew) { grew = false; for (const n of D.disk) if (rm.has(n.parent_id) && !rm.has(n.id)) { rm.add(n.id); grew = true; } } D.disk = D.disk.filter(n => !rm.has(n.id)); return { ok: true }; });
-  route('POST', '/api/disk/upload', () => { const id = ++D.diskSeq; D.disk.push({ id, parent_id: 0, kind: 'file', name: 'Загруженный файл.pdf', size: 120000, mime: 'application/pdf', at: tstr(new Date()) }); return { ok: true, id }; });
 
   route('POST', '/api/students', (q, b) => {
     if (!isDir(me) && me.role !== 'docs') fail(403, 'Студентов добавляет сбор документов или директор');

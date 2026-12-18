@@ -40,6 +40,8 @@ func (c *client) diskUpload(folder int64, name string, data []byte) (int, map[st
 
 // «Диск»: личные «Мои загрузки» — папки, файлы, права, журнал.
 func TestDisk(t *testing.T) {
+	diskUploadOpen = true // кладём файлы в «Диск» для проверки; кнопки «Загрузить файл» у сотрудников нет с 18.12.2026
+	t.Cleanup(func() { diskUploadOpen = false })
 	srv := setupServer(t)
 	dir := newClient(t, srv)
 	dir.ok("POST", "/api/setup", map[string]string{"name": "Ерлан", "password": "Dir-test-2026x"})
@@ -119,4 +121,22 @@ func TestDisk(t *testing.T) {
 	if n < 4 {
 		t.Fatalf("журнал «Диска» пуст или неполон: %d записей", n)
 	}
+}
+
+// «Загрузить файл» в «Диске» убран (Iliyar, 2026-12-18): файл с компьютера не принимается ни у сотрудника, ни у директора.
+func TestDiskUploadClosed(t *testing.T) {
+	srv := setupServer(t)
+	dir := newClient(t, srv)
+	dir.ok("POST", "/api/setup", map[string]string{"name": "Ерлан", "password": "Dir-test-2026x"})
+	c1, _ := diskStaff(t, dir, "bota", "docs")
+	for _, c := range []*client{c1, dir} {
+		if code, m := c.diskUpload(0, "scan.pdf", []byte("%PDF-1.4 hello disk")); code != 403 {
+			t.Fatalf("загрузка с компьютера принята: %d %v", code, m)
+		}
+		if d := c.ok("GET", "/api/disk", nil); len(d["nodes"].([]any)) != 0 {
+			t.Fatalf("в «Диске» появился файл: %v", d["nodes"])
+		}
+	}
+	// папки создавать можно
+	c1.ok("POST", "/api/disk/folder", map[string]any{"parent": 0, "name": "Паспорта"})
 }
