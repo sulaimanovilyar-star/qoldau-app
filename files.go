@@ -20,6 +20,10 @@ func canUpload(u *User, s *Student, sl *Slot) bool {
 	if u.IsDirector() {
 		return true
 	}
+	// «Смотреть и менять всех» (studaccess.go): любой документ любого студента; договор и чеки — если видит деньги
+	if studEditOK(u, s) && (sl.Stage != StLib || (sl.Key != "contract" && sl.Key != "receipt") || u.StudMoney) {
+		return true
+	}
 	if s.Archived {
 		return false
 	}
@@ -39,7 +43,7 @@ func safeExt(name string) string {
 }
 
 func hUpload(w http.ResponseWriter, r *http.Request, u *User) {
-	s := studentFor(w, r, u)
+	s := studentForEdit(w, r, u) // чужой студент — у «Смотреть и менять всех»; дальше решает canUpload
 	if s == nil {
 		return
 	}

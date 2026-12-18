@@ -12,45 +12,47 @@ import (
 )
 
 type Student struct {
-	ID          int64           `json:"id"`
-	Refund      string          `json:"refund,omitempty"` // открытый возврат: new — ждёт юриста, work — у юриста (refunds.go)
-	Name        string          `json:"name"`
-	Phone       string          `json:"phone"`
-	MotherName  string          `json:"mother_name"`
-	MotherPhone string          `json:"mother_phone"`
-	FatherName  string          `json:"father_name"`
-	FatherPhone string          `json:"father_phone"`
-	University  string          `json:"university"`
-	City        string          `json:"city"`    // город вуза
-	Program     string          `json:"program"` // программа обучения: языковой, бакалавриат …
-	Intake      string          `json:"intake"`  // набор: «сентябрь 2027»
-	Wish        string          `json:"wish"`
-	Manager     string          `json:"manager"`
-	Kandas      bool            `json:"kandas"`
-	Minor       bool            `json:"minor"`
-	Stage       int             `json:"stage"`
-	Sub         int             `json:"sub"`
-	OwnerID     *int64          `json:"owner_id"`
-	CollectorID *int64          `json:"collector_id"`
-	StageSince  string          `json:"stage_since"`
-	Deadline    string          `json:"deadline"`
-	Checks      map[string]bool `json:"checks"`
-	InvUniv     string          `json:"inv_univ"`
-	InvNo       string          `json:"inv_no"`
-	InvReg      string          `json:"inv_reg"`
-	InvPay      string          `json:"inv_pay"`
-	InvArr      string          `json:"inv_arr"`
-	Flight      string          `json:"flight"`
-	GroupID     *int64          `json:"group_id"`
-	Graduated   *int            `json:"graduated"`
-	Archived    bool            `json:"archived"`
-	CreatedAt   string          `json:"created_at"`
-	UpdatedAt   string          `json:"updated_at"`
-	Price       int             `json:"price"`          // сумма договора, видит только директор
-	DirNote     string          `json:"dir_note"`       // заметка директора
-	Pay         string          `json:"pay,omitempty"`  // статус оплаты по договору — только директору
-	Debt        int64           `json:"debt,omitempty"` // долг по договору — только директору
-	Paid        int64           `json:"paid,omitempty"` // оплачено по сделкам — только директору
+	ID           int64           `json:"id"`
+	Refund       string          `json:"refund,omitempty"` // открытый возврат: new — ждёт юриста, work — у юриста (refunds.go)
+	Name         string          `json:"name"`
+	Phone        string          `json:"phone"`
+	MotherName   string          `json:"mother_name"`
+	MotherPhone  string          `json:"mother_phone"`
+	FatherName   string          `json:"father_name"`
+	FatherPhone  string          `json:"father_phone"`
+	University   string          `json:"university"`
+	City         string          `json:"city"`    // город вуза
+	Program      string          `json:"program"` // программа обучения: языковой, бакалавриат …
+	Intake       string          `json:"intake"`  // набор: «сентябрь 2027»
+	Wish         string          `json:"wish"`
+	Manager      string          `json:"manager"`
+	Kandas       bool            `json:"kandas"`
+	Minor        bool            `json:"minor"`
+	Stage        int             `json:"stage"`
+	Sub          int             `json:"sub"`
+	OwnerID      *int64          `json:"owner_id"`
+	CollectorID  *int64          `json:"collector_id"`
+	StageSince   string          `json:"stage_since"`
+	Deadline     string          `json:"deadline"`
+	Checks       map[string]bool `json:"checks"`
+	InvUniv      string          `json:"inv_univ"`
+	InvNo        string          `json:"inv_no"`
+	InvReg       string          `json:"inv_reg"`
+	InvPay       string          `json:"inv_pay"`
+	InvArr       string          `json:"inv_arr"`
+	Flight       string          `json:"flight"`
+	GroupID      *int64          `json:"group_id"`
+	Graduated    *int            `json:"graduated"`
+	Archived     bool            `json:"archived"`
+	CreatedAt    string          `json:"created_at"`
+	UpdatedAt    string          `json:"updated_at"`
+	Price        int             `json:"price"`                   // сумма договора, видит только директор
+	DirNote      string          `json:"dir_note"`                // заметка директора
+	Pay          string          `json:"pay,omitempty"`           // статус оплаты по договору — только директору
+	Debt         int64           `json:"debt,omitempty"`          // долг по договору — только директору
+	ContractNo   string          `json:"contract_no,omitempty"`   // № договора последней сделки (studsync.go fillContracts)
+	ContractDate string          `json:"contract_date,omitempty"` // её дата — список «Студенты» сверху новые договоры
+	Paid         int64           `json:"paid,omitempty"`          // оплачено по сделкам — только директору
 
 	// вычисляемые
 	Days       int      `json:"days"`
@@ -145,6 +147,9 @@ func visibleFields(u *User) []string {
 	if f == nil {
 		return []string{}
 	}
+	if u.StudMoney {
+		f = append(append([]string{}, f...), "price") // «Видит сумму договора и оплаты» (studaccess.go)
+	}
 	return f
 }
 
@@ -178,7 +183,10 @@ func redact(u *User, s *Student) {
 	clr("inv_pay", &s.InvPay)
 	clr("inv_arr", &s.InvArr)
 	clr("flight", &s.Flight)
-	s.Price, s.DirNote, s.Pay, s.Debt, s.Paid = 0, "", "", 0, 0
+	s.DirNote = ""
+	if !u.StudMoney { // «Видит сумму договора и оплаты» (studaccess.go)
+		s.Price, s.Pay, s.Debt, s.Paid = 0, "", 0, 0
+	}
 }
 
 func loadStudent(id int64) (*Student, error) {
@@ -465,6 +473,17 @@ func studentFor(w http.ResponseWriter, r *http.Request, u *User) *Student {
 	return s
 }
 
+// studentForEdit — для правки данных, комментария и загрузки документа: ещё и чужой студент у сотрудника с доступом
+// «Смотреть и менять всех» (studaccess.go). Этапы, «Готово», возврат и удаление идут через studentFor.
+func studentForEdit(w http.ResponseWriter, r *http.Request, u *User) *Student {
+	s, err := loadStudent(pathID(r))
+	if err != nil || !(canSee(u, s) || studEditOK(u, s)) {
+		fail(w, 404, "Студент не найден")
+		return nil
+	}
+	return s
+}
+
 func hStudents(w http.ResponseWriter, r *http.Request, u *User) {
 	scope := r.URL.Query().Get("scope")
 	var rows *sql.Rows
@@ -494,7 +513,8 @@ func hStudents(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	rows.Close()
 	fillSlots(list)
-	if u.IsDirector() {
+	fillContracts(list) // № договора последней сделки — в строке списка справа от имени
+	if seesMoney(u) {
 		fillPay(list)
 	}
 	if rf := refundOpenMap(); len(rf) > 0 { // «у юриста» на карточках доски
@@ -535,7 +555,7 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 404, "Студент не найден")
 		return
 	}
-	viewOnly := !canSee(u, s)
+	viewOnly := !canSee(u, s) && !studEditOK(u, s)
 	lb := labels()
 	seeApps := canSeeApps(u, s)
 	chosen := chosenAppID(s.ID)
@@ -618,9 +638,13 @@ func hStudent(w http.ResponseWriter, r *http.Request, u *User) {
 		out["note_ok"] = true
 		out["note_set"] = applyNoteSet(s.ID)
 	}
-	if u.IsDirector() {
+	if seesMoney(u) {
 		out["deals"] = studentDeals(s.ID)
 	}
+	out["stud_edit"] = studEditOK(u, s)              // данные и документы чужого студента (studaccess.go)
+	out["up_all"] = adminFull(u) || studEditOK(u, s) // во вкладке «Документы» можно прикрепить любой документ
+	out["doc_del"] = adminFull(u)                    // удалить документ — только учётка «Администратор»
+	fillContracts([]*Student{s})
 	out["refund"] = refundInfo(u, s) // возврат у юриста и кнопки «Отправить юристу», «Взять», «Закрыть» (refunds.go)
 	redact(u, s)
 	// у сотрудников не показываем этапы и историю
@@ -720,9 +744,10 @@ func applyStudent(id int64, in *studentIn, u *User, isNew bool) string {
 	if err != nil {
 		return "Студент не найден"
 	}
-	info := isNew || u.IsDirector() || (u.Role == "docs" && (eqID(s.OwnerID, u.ID) || eqID(s.CollectorID, u.ID)))
-	inv := u.IsDirector() || (u.Role == "apply" && eqID(s.OwnerID, u.ID))
-	flight := u.IsDirector() || ((u.Role == "travel" || u.Role == "visa") && eqID(s.OwnerID, u.ID))
+	ed := studEditOK(u, s) // доступ «Смотреть и менять всех» (studaccess.go)
+	info := isNew || u.IsDirector() || (u.Role == "docs" && (eqID(s.OwnerID, u.ID) || eqID(s.CollectorID, u.ID))) || ed
+	inv := u.IsDirector() || (u.Role == "apply" && eqID(s.OwnerID, u.ID)) || ed
+	flight := u.IsDirector() || ((u.Role == "travel" || u.Role == "visa") && eqID(s.OwnerID, u.ID)) || ed
 	set := func(col string, v *string, ok bool) {
 		if v != nil && ok {
 			db.Exec(`UPDATE students SET `+col+`=? WHERE id=?`, strings.TrimSpace(*v), id)
@@ -775,15 +800,20 @@ func applyStudent(id int64, in *studentIn, u *User, isNew bool) string {
 		db.Exec(`UPDATE students SET price=? WHERE id=?`, *in.Price, id)
 	}
 	db.Exec(`UPDATE students SET updated_at=? WHERE id=?`, nowS(), id)
+	if !isNew {
+		if now, err := loadStudent(id); err == nil {
+			syncFromStudent(s, now, u) // те же ФИО, телефон, программа — в сделках и карточке клиента (studsync.go)
+		}
+	}
 	return ""
 }
 
 func hUpdateStudent(w http.ResponseWriter, r *http.Request, u *User) {
-	s := studentFor(w, r, u)
+	s := studentForEdit(w, r, u)
 	if s == nil {
 		return
 	}
-	if !canAct(u, s) && !(u.Role == "docs" && eqID(s.CollectorID, u.ID)) {
+	if !canAct(u, s) && !(u.Role == "docs" && eqID(s.CollectorID, u.ID)) && !studEditOK(u, s) {
 		fail(w, 403, "Нет прав менять этого студента")
 		return
 	}
@@ -1023,7 +1053,7 @@ func hGraduate(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func hComment(w http.ResponseWriter, r *http.Request, u *User) {
-	s := studentFor(w, r, u)
+	s := studentForEdit(w, r, u)
 	if s == nil {
 		return
 	}

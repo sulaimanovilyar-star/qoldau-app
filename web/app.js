@@ -1498,7 +1498,7 @@ function docBlock(d, keys, canUp, opts = {}) {
     const needed = sl.required && (!sl.cond || st[sl.cond]);
     const ext = last ? (last.name.split('.').pop() || '').slice(0, 4).toUpperCase() : '';
     return `<div class="doc"><span class="fi ${last ? '' : needed && opts.markNeed ? 'need' : 'no'}">${last ? esc(ext || 'ФАЙЛ') : '—'}</span>
-      <span><b>${esc(sl.title)}</b>${needed ? '' : ' <span class="tag">необязательно</span>'}<br><span class="sub">${last ? `<a href="#" data-view="${last.id}">${esc(last.name)}</a> · версия ${last.version} · ${esc(last.by)}, ${fdt(last.at)}` : esc(sl.desc)}</span></span>
+      <span><b>${esc(sl.title)}</b>${needed ? '' : ' <span class="tag">необязательно</span>'}<br><span class="sub">${last ? `<a href="#" data-view="${last.id}">${esc(last.name)}</a>${opts.del ? ` · <a href="#" data-docdel="${last.id}" style="color:var(--bad)">Удалить</a>` : ''} · версия ${last.version} · ${esc(last.by)}, ${fdt(last.at)}` : esc(sl.desc)}</span></span>
       ${canUp ? `<label class="btn sm upl">${last ? 'Новая версия' : 'Загрузить'}<input type="file" data-up="${k}" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm"></label>` : '<span></span>'}
       ${vs.length > 1 ? `<div class="vers">Старые версии: ${vs.slice(1).map(v => `<a href="#" data-view="${v.id}">v${v.version} (${fd(v.at)})</a>`).join('')}</div>` : ''}
       <div class="vers prog" data-prog="${k}"></div></div>`;
@@ -1593,7 +1593,7 @@ function drawCard() {
   const d = S.card, s = d.student, me = S.me, isDir = fullRole(me.role);
   const act = d.can_act, stage = s.stage, myStages = (S.meta.roleStages || {})[me.role] || [S.meta.stageRole.indexOf(me.role)];
   const asOwner = act && (isDir || myStages.includes(stage));
-  const canInfo = isDir || (me.role === 'docs' && (s.owner_id === me.id || s.collector_id === me.id));
+  const canInfo = isDir || d.stud_edit || (me.role === 'docs' && (s.owner_id === me.id || s.collector_id === me.id));
   const bKeys = S.meta.slots.filter(x => x.stage === 0).map(x => x.key).filter(k => { const sl = slot(k); return !sl.cond || s[sl.cond]; });
   let work = '';
 
@@ -1666,7 +1666,7 @@ function drawCard() {
       <div class="row" style="margin-top:8px"><button class="btn" id="mvBtn">Применить</button><button class="btn" id="dSave">Сохранить сумму и заметку</button><button class="btn bad sm" id="delBtn" style="margin-left:auto">Удалить студента</button></div>
       <p class="sub" style="margin:6px 0 0">Сейчас: ${esc(S.meta.stages[stage])} · ${esc(d.owner_name)} · на этапе ${since(s.days)}${s.deadline ? ' · срок ' + fd(s.deadline) : ''}</p></div>` : '';
 
-  const allKeys = S.meta.slots.map(x => x.key).filter(k => d.docs.some(x => x.slot === k && stDoc(d, x)) || (slot(k).stage === 0 && (!slot(k).cond || s[slot(k).cond])));
+  const allKeys =S.meta.slots.map(x => x.key).filter(k => d.docs.some(x => x.slot === k && stDoc(d, x)) || (slot(k).stage === 0 && (!slot(k).cond || s[slot(k).cond])) || (d.up_all && !((d.apps || []).length && ['adm', 'jw'].includes(k))));
   const hasInv = !!(s.inv_no || s.inv_univ || s.inv_arr);
 
   // вкладки: содержимое всех вкладок в окне сразу, видна одна (формы не теряют введённое при переключении)
@@ -1677,19 +1677,20 @@ function drawCard() {
   const appsInWork = asOwner && !s.archived && stage === 1; // заявки уже в работе этапа подачи
   if (d.apps && !appsInWork) tabs.push(['apps', `Заявки в вузы${d.apps.length ? ` <span class="tn">${d.apps.length}</span>` : ''}`, `${appsBlock(d)}${noteBlock(d)}`]);
   if (hasInv && !appsInWork) tabs.push(['inv', 'Приглашение', invView(s) + (d.apps ? '<p class="sub">Это данные выбранного вуза. Меняются они в «Заявках в вузы».</p>' : '')]);
-  tabs.push(['docs', 'Документы', `<div class="panel">${docBlock(d, allKeys, false) || '<p class="sub">Документов пока нет</p>'}</div>`]);
+  tabs.push(['docs', 'Документы', `<div class="panel">${d.up_all ? '<p class="sub" style="margin:0 0 8px">Можно прикрепить любой документ или новую версию.</p>' : ''}${docBlock(d, allKeys, !!d.up_all, { del: d.doc_del }) || '<p class="sub">Документов пока нет</p>'}</div>`]);
   tabs.push(['notes', `Комментарии${d.comments.length ? ` <span class="tn">${d.comments.length}</span>` : ''}`, `${d.view_only ? '' : `<form id="cmF" style="margin:6px 0 12px"><textarea name="t" placeholder="Что сделано по студенту, что дальше: увидят коллеги"></textarea><button class="btn" style="margin-top:6px">Отправить</button></form>`}
     ${d.comments.map(c => `<div class="cm"><span class="sub">${esc(c.who)} · ${fdt(c.at)}</span><p>${esc(c.text)}</p></div>`).join('') || '<p class="sub">Пока нет комментариев</p>'}`]);
-  if (isDir && d.deals) tabs.push(['money', `Договор и оплаты${d.deals.length ? ` <span class="tn">${d.deals.length}</span>` : ''}`, `<div class="panel"><div class="row"><b>Сделки клиента</b><button class="btn sm" id="dNew" style="margin-left:auto">+ Сделка</button></div>
+  if (d.deals) tabs.push(['money', `Договор и оплаты${d.deals.length ? ` <span class="tn">${d.deals.length}</span>` : ''}`, `<div class="panel"><div class="row"><b>Сделки клиента</b>${isDir ? '<button class="btn sm" id="dNew" style="margin-left:auto">+ Сделка</button>' : ''}</div>
     ${d.deals.length ? `<table style="margin-top:8px"><tr><th>Дата</th><th>Программа</th><th class="n">Сумма</th><th class="n">Оплачено</th><th class="n">Долг</th><th>Статус</th></tr>
-    ${d.deals.map(x => `<tr data-deal="${x.id}" style="cursor:pointer"><td>${fd(x.date) || '—'}${x.contract_no ? ` <span class="sub">№${esc(x.contract_no)}</span>` : ''}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
+    ${d.deals.map(x => `<tr ${isDir ? `data-deal="${x.id}" style="cursor:pointer"` : ''}><td>${fd(x.date) || '—'}${x.contract_no ? ` <span class="sub">№${esc(x.contract_no)}</span>` : ''}</td><td>${esc(x.program || '—')}</td><td class="n">${money(x.amount)}</td><td class="n">${money(x.paid)}</td>
       <td class="n">${x.left ? money(x.left) : '—'}${x.overdue ? ` <span class="tag bad">просрочка ${days(x.overdue)}</span>` : x.next_due ? `<br><span class="sub">следующая до ${fd(x.next_due)}</span>` : ''}</td><td>${payTag(x.status)}</td></tr>`).join('')}</table>`
     : '<p class="sub">Сделка не связана. Создай её здесь или свяжи в «Продажах».</p>'}</div>`]);
   if (isDir && d.history) tabs.push(['hist', 'История', d.history.map(h => `<div class="cm"><span class="sub">${fdt(h.at)} · ${esc(h.who)}</span><p>${esc(h.text)}</p></div>`).join('') || '<p class="sub">Пусто</p>']);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = tabs[0][0];
 
   // слева: главное о студенте и, у директора, путь по этапам
-  const info = [['Телефон', s.phone], ['Вуз', [s.inv_univ || s.university, s.city].filter(Boolean).join(' · ')], ['Программа', [s.program, s.intake].filter(Boolean).join(' · ')], ['Продажник', s.manager],
+  const info = [['Телефон', s.phone], ['Вуз', [s.inv_univ || s.university, s.city].filter(Boolean).join(' · ')], ['Программа', [s.program, s.intake].filter(Boolean).join(' · ')], ['Продажник', s.manager], ['Договор', s.contract_no ? `№ ${s.contract_no}${s.contract_date ? ' от ' + fd(s.contract_date) : ''}` : ''],
+    ...(!isDir && moneyOK() ? [['Сумма договора', s.price ? money(s.price) : ''], ['Долг по договору', debtText(d.deals || [])]] : []),
     ...(isDir ? [['Сейчас ведёт', d.owner_name], ['Сумма договора', s.price ? money(s.price) : ''], ['Долг по договору', debtText(d.deals)], ['Заезд', fd(s.inv_arr)], ['Группа вылета', d.group]] : [])].filter(([, v]) => v);
   const path = isDir && !s.archived ? `<b>Путь студента</b><div class="path">${S.meta.stages.map((t, i) => `<div class="${i < stage ? 'd' : i === stage ? 'c' : 'f'}"><span>${i < stage ? '✓ ' : ''}${esc(t)}</span><span>${i === stage ? since(s.days) : ''}</span></div>`).join('')}</div>` : '';
   const html = `<div class="ctb" id="ctb"><div class="t"><span class="ico"></span>Карточка студента — ${esc(s.name)}</div><button id="closeCard" title="Закрыть (Esc)" aria-label="Закрыть">✕</button></div>
@@ -1819,6 +1820,14 @@ function bindCard(dr) {
     await reload('Файл загружен');
   }));
   $$('[data-flag]', dr).forEach(c => c.onchange = run(async () => { await api('PATCH', '/api/students/' + id, { [c.dataset.flag]: c.checked }); await reload(); }));
+  // удалить документ — только учётка «Администратор» (то же удаление, что в разделе «Документы»: запись в журнале документа и истории)
+  $$('[data-docdel]', dr).forEach(a => a.onclick = run(async e => {
+    e.preventDefault();
+    const doc = d.docs.find(x => x.id === +a.dataset.docdel);
+    if (!confirm(`Удалить документ «${doc ? doc.name : ''}»? Файл удалится насовсем, в истории студента останется запись.`)) return;
+    await api('DELETE', '/api/doclib/' + a.dataset.docdel);
+    await reload('Документ удалён');
+  }));
   $$('[data-ck]', dr).forEach(c => c.onchange = run(async () => { await api('POST', `/api/students/${id}/check`, { key: c.dataset.ck, value: c.checked }); await reload(); }));
   $$('[data-sub]', dr).forEach(b => b.onclick = run(async () => { await api('POST', `/api/students/${id}/sub`, { sub: +b.dataset.sub }); await reload('Готово'); }));
   // заявки в вузы (apps.go)
@@ -1927,6 +1936,8 @@ function bindCard(dr) {
 // Доску по этапам у директора/администратора заменил простой список. Карточка студента
 // раскрывается веточкой прямо под строкой, большое окно не открывается. «Документы» — отдельное окно.
 function sInitials(name) { return (name || '').trim().split(/\s+/).slice(0, 2).map(w => (w[0] || '').toUpperCase()).join('') || '—'; }
+// деньги студентов (сумма договора, оплаты) видны директору, администратору и тем, кому разрешено «Видит сумму договора и оплаты»
+const moneyOK = () => fullRole(S.me.role) || !!S.me.stud_money;
 function studentRow(s) {
   const uni = s.inv_univ || s.university || '—';
   const stage = S.meta.stages[s.stage] || '';
@@ -1940,13 +1951,13 @@ function studentRow(s) {
     : s.pay ? `${money(s.paid || 0)}${s.debt ? ` <span style="color:var(--bad);white-space:nowrap">· остаток ${money(s.debt)}</span>` : ''}` : '<span class="sub">сделки в «Продажах» нет</span>';
   // аватарка — фото 3×4 из документов студента (stphoto.go); фото нет или оно не открылось — инициалы
   const av = s.photo ? `<img src="/api/students/${s.id}/photo?v=${s.photo}" alt="" loading="lazy" data-ini="${esc(sInitials(s.name))}">` : esc(sInitials(s.name));
-  // в строке сразу видно срочное: срок этапа (по нему список и отсортирован), «забыт», «ждёт возврат»; цветная полоска слева — как у карточек на доске
+  // в строке сразу видно срочное: срок этапа (список — сверху новые договоры), «забыт», «ждёт возврат»; цветная полоска слева — как у карточек на доске
   const hot = [s.pay === 'refund' ? '<span class="tag bad">договор расторгнут</span>' : '', dlTag(s), s.forgotten ? '<span class="tag bad">забыт</span>' : '', s.ret_pending ? '<span class="tag warn">ждёт возврат</span>' : ''].filter(Boolean).join('');
   const open = (S.sOpen || new Set()).has(s.id); // раскрытые ветки остаются раскрытыми после «Полной карточки»
   return `<div class="srow ${lvl(s)}${open ? ' open' : ''}" data-sid="${s.id}">
     <div class="srow-h" data-exp="${s.id}" role="button" tabindex="0" aria-expanded="${open}" title="${esc(s.name)}">
       <span class="srow-av" aria-hidden="true">${av}</span>
-      <span class="srow-main"><b>${esc(s.name)}</b><span class="srow-u">${esc(uni)}${s.city ? ' · ' + esc(s.city) : ''}</span></span>
+      <span class="srow-main"><span class="srow-nm"><b>${esc(s.name)}</b>${s.contract_no ? `<span class="srow-no" title="${esc('Договор последней сделки' + (s.contract_date ? ' от ' + fd(s.contract_date) : ''))}">№ ${esc(s.contract_no)}</span>` : ''}</span><span class="srow-u">${esc(uni)}${s.city ? ' · ' + esc(s.city) : ''}</span></span>
       ${hot ? `<span class="srow-hot">${hot}</span>` : ''}
       <span class="tag ${bcl}">${esc(stage)}</span>
       <span class="srow-ph">${esc(s.phone || '—')}</span>
@@ -1960,8 +1971,8 @@ function studentRow(s) {
         <div><span class="sub">Продажник</span><div>${esc(s.manager || '—')}</div></div>
         <div><span class="sub">Сейчас ведёт</span><div>${s.owner_id ? esc(uname(s.owner_id)) : '<span style="color:var(--bad)">не назначен</span>'}</div></div>
         <div><span class="sub">Этап</span><div>${esc(stage)}${!s.archived ? ' · ' + since(s.days) : ''}${s.days_left != null ? ` · срок ${fd(s.deadline)}` : ''}</div></div>
-        <div><span class="sub">Сумма договора</span><div>${s.price ? money(s.price) : '—'}</div></div>
-        <div><span class="sub">Оплачено</span><div>${paid}</div></div>
+        ${moneyOK() ? `<div><span class="sub">Сумма договора</span><div>${s.price ? money(s.price) : '—'}</div></div>
+        <div><span class="sub">Оплачено</span><div>${paid}</div></div>` : ''}
         <div><span class="sub">Пакет документов</span><div>${have} из ${need.length}</div></div>
         <div><span class="sub">Флаги</span><div>${flags}</div></div>
       </div>
@@ -2101,7 +2112,8 @@ async function viewAll() {
     let L = applyFilters(list);
     if (isDir && S.stageFlt) L = L.filter(s => String(s.stage) === S.stageFlt); // этап — выбор «Все этапы» или строка «Сводки»
     if (S.ownerFlt) L = L.filter(s => S.ownerFlt === 'none' ? !s.owner_id : String(s.owner_id) === S.ownerFlt); // none — без ответственного
-    L.sort((a, b) => urgency(a) - urgency(b) || b.id - a.id);
+    // сверху — самые новые договоры (Iliyar, 2026-12-18): дата договора последней сделки; без договора — в конце, по сроку
+    L.sort((a, b) => (b.contract_date || '').localeCompare(a.contract_date || '') || urgency(a) - urgency(b) || b.id - a.id);
     // в фильтре — работающие сотрудники; отключённые — только если за ними ещё числятся студенты; удалённые — никогда
     const owners = new Set(list.map(s => s.owner_id).filter(Boolean));
     const users = S.meta.users.filter(u => !fullRole(u.role) && !u.deleted && (u.active || owners.has(u.id)));
@@ -2110,7 +2122,7 @@ async function viewAll() {
     if (isDir) {
       // директор/администратор: простой список, карточка раскрывается веточкой вниз (доска по этапам убрана)
       $('#main').innerHTML = `${bar}
-      <p class="sub" style="margin:-4px 0 10px">Нажми на студента — карточка раскроется ниже. Этап показан меткой справа, нужный этап — в списке «Все этапы». Договор расторгнут возвратом — красная метка в строке; дела у юриста — в разделе «Возвраты».</p>
+      <p class="sub" style="margin:-4px 0 10px">Сверху — самые новые договоры, справа от имени — № договора. Нажми на студента — карточка раскроется ниже. Этап показан меткой справа, нужный этап — в списке «Все этапы». Договор расторгнут возвратом — красная метка в строке; дела у юриста — в разделе «Возвраты».</p>
       <div class="slist">${L.map(s => studentRow(s)).join('') || '<p class="sub" style="padding:14px">Пусто</p>'}</div>`;
       bindFilters(draw);
       $('#ownF').onchange = e => { S.ownerFlt = e.target.value; draw(); };
@@ -3103,10 +3115,14 @@ const ucForm = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label c
   <label class="f">Должность${ucRoleSel(u.role || 'docs')}</label>
   <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f" data-bonus>Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
   ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f" data-pw>Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label><p class="sub" data-nopw hidden>Пароль сотруднику поставит администратор.</p>`}
-  <label class="chk" data-seeall><input type="checkbox" name="see_all" ${u.see_all ? 'checked' : ''}> Видит всех студентов (только смотреть: карточки и документы; менять может только своих)</label>
+  <div data-seeall style="display:grid;gap:6px"><label class="f">Доступ к «Студентам»<select name="stud_access">
+    <option value="own" ${!u.see_all ? 'selected' : ''}>Только свои студенты («Мои студенты»)</option>
+    <option value="view" ${u.see_all && !u.stud_edit ? 'selected' : ''}>Смотреть всех (менять — только своих)</option>
+    <option value="edit" ${u.see_all && u.stud_edit ? 'selected' : ''}>Смотреть и менять всех: данные и документы</option></select></label>
+    <label class="chk"><input type="checkbox" name="stud_money" ${u.stud_money ? 'checked' : ''}> Видит сумму договора и оплаты</label></div>
   <label class="chk" data-teachw><input type="checkbox" name="teach_watch" ${u.teach_watch ? 'checked' : ''}> Контроль учителей: раздел «Обучение» целиком — все учителя, ученики, журналы (только смотреть, без денег учителей)</label>
   <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
-const ucRead = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.see_all.checked,
+const ucRead = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.stud_access.value !== 'own', stud_edit: !fullRole(f.role.value) && f.stud_access.value === 'edit', stud_money: !fullRole(f.role.value) && f.stud_money.checked,
   teach_watch: !fullRole(f.role.value) && f.role.value !== 'teacher' && f.teach_watch.checked });
 // галочка «Видит всех» нужна только сотрудникам: директор и так видит всё
 const ucSeeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => {
@@ -3231,9 +3247,9 @@ async function viewUsers() {
     ${appSummary(list)}
     ${list.length > 8 ? '<input type="search" id="uQ" class="uq" placeholder="Найти сотрудника: имя или логин">' : ''}
     <div class="ulist">${uGroups.map(([t, us]) => `<h3 class="ugrp">${esc(t)} <span class="sub">${us.length}</span></h3>${us.map(u => `<button class="urow" data-uc="${u.id}" data-uq="${esc((u.name + ' ' + u.login).toLowerCase())}">
-        <span class="ava-wrap"><span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span>${u.active ? presDot(u) : ''}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}</span>${u.active ? `<span class="sub pres-txt ${u.online ? 'on' : ''}">${esc(presText(u))}</span>` : ''}</span>
+        <span class="ava-wrap"><span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span>${u.active ? presDot(u) : ''}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}${!fullRole(u.role) && (u.see_all || u.stud_money) && u.role !== 'lawyer' ? ` · ${u.see_all ? (u.stud_edit ? 'меняет всех студентов' : 'видит всех студентов') : 'свои студенты'}${u.stud_money ? ', видит оплаты' : ''}` : ''}</span>${u.active ? `<span class="sub pres-txt ${u.online ? 'on' : ''}">${esc(presText(u))}</span>` : ''}</span>
         <span class="usal">${fullRole(u.role) ? '' : `${money(u.salary)}${u.bonus ? `<span class="sub">+ премия ${money(u.bonus)}</span>` : ''}`}</span>
-        ${u.active && !u.has_pass && !fullRole(u.role) ? `<span class="tag warn" title="${esc(T('Пароль сотруднику ставит администратор'))}">${T('нет пароля')}</span>` : ''}${appTag(u)}${dupTag(u)}${u.see_all ? '<span class="tag">видит всех</span>' : ''}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
+        ${u.active && !u.has_pass && !fullRole(u.role) ? `<span class="tag warn" title="${esc(T('Пароль сотруднику ставит администратор'))}">${T('нет пароля')}</span>` : ''}${appTag(u)}${dupTag(u)}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };
   $('#uBm').onclick = run(bmUsersDialog);
   $('#uNew').onclick = () => modal('<h2>Новый сотрудник</h2>' + ucForm(), (el, close) => {

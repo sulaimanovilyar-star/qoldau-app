@@ -31,6 +31,8 @@ type User struct {
 	AsName     string `json:"as_name,omitempty"`     // его имя — для плашки «Ты в учётке сотрудника»
 	MustChange bool   `json:"must_change,omitempty"` // вошёл по временному паролю: сначала поставить свой
 	SeeAll     bool   `json:"see_all,omitempty"`     // директор разрешил смотреть всех студентов (менять — только своих)
+	StudEdit   bool   `json:"stud_edit,omitempty"`   // доступ «Смотреть и менять всех» (вместе с SeeAll): данные и документы любого студента
+	StudMoney  bool   `json:"stud_money,omitempty"`  // «Видит сумму договора и оплаты» студентов
 	TeachWatch bool   `json:"teach_watch,omitempty"` // «Контроль учителей»: раздел «Обучение» целиком, только смотреть
 	NetAccess  string `json:"-"`                     // вход из дома: yes / no / пусто — как по должности (teachnet.go, netAllowed)
 }
@@ -112,12 +114,14 @@ func dropCookie(r *http.Request, name string) {
 func loadUser(id int64) (*User, error) {
 	u := &User{}
 	var pass string
-	var active, must, seeAll, teachWatch int
-	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch,net_access FROM users WHERE id=?`, id).
-		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch, &u.NetAccess)
+	var active, must, seeAll, teachWatch, studEdit, studMoney int
+	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch,net_access,stud_edit,stud_money FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch, &u.NetAccess, &studEdit, &studMoney)
 	u.Active = active == 1
 	u.MustChange = must == 1 && fullRole(u.Role)                               // сотрудник свой пароль не меняет (passEditor)
 	u.SeeAll = (seeAll == 1 || u.Role == "lawyer") && !fullRole(u.Role)        // директору и так видно всё; юрист видит всех студентов (возвраты)
+	u.StudEdit = studEdit == 1 && seeAll == 1 && !fullRole(u.Role)             // «менять всех» — только вместе с «смотреть всех»
+	u.StudMoney = studMoney == 1 && !fullRole(u.Role)                          // директору деньги и так видны
 	u.TeachWatch = teachWatch == 1 && !fullRole(u.Role) && u.Role != "teacher" // директору и учителю «Обучение» и так открыто
 	u.HasPass = pass != ""
 	if err == nil {
@@ -637,6 +641,8 @@ type userIn struct {
 	Password   *string `json:"password"`
 	SeeAll     *bool   `json:"see_all"`     // «Видит всех студентов»: только смотреть
 	TeachWatch *bool   `json:"teach_watch"` // «Контроль учителей»: «Обучение» целиком, только смотреть
+	StudEdit   *bool   `json:"stud_edit"`   // доступ к «Студентам»: «Смотреть и менять всех» (вместе с see_all)
+	StudMoney  *bool   `json:"stud_money"`  // «Видит сумму договора и оплаты»
 	Email      *string `json:"email"`       // почта и телефон сотрудника — их меняют директор и администратор (profile.go)
 	Phone      *string `json:"phone"`
 }
@@ -679,11 +685,12 @@ func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	id, _ := res.LastInsertId()
-	r2 := &userIn{Salary: in.Salary, Bonus: in.Bonus, Password: in.Password}
+	r2 := &userIn{Salary: in.Salary, Bonus: in.Bonus, Password: in.Password, SeeAll: in.SeeAll, TeachWatch: in.TeachWatch, StudEdit: in.StudEdit, StudMoney: in.StudMoney}
 	if msg := applyUser(id, r2, u); msg != "" {
 		fail(w, 400, msg)
 		return
 	}
+	logStudAccess(r, u, nil, id)      // studaccess.go
 	assignOrphans(id, *in.Role, u.ID) // студенты этапа без ответственного — новому сотруднику
 	writeJSON(w, map[string]any{"id": id})
 }
@@ -695,10 +702,12 @@ func hUpdateUser(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, "Неверные данные")
 		return
 	}
+	before, _ := loadUser(id)
 	if msg := applyUser(id, &in, u); msg != "" {
 		fail(w, 400, msg)
 		return
 	}
+	logStudAccess(r, u, before, id) // studaccess.go
 	writeJSON(w, map[string]any{"ok": true})
 }
 
@@ -872,6 +881,15 @@ func applyUser(id int64, in *userIn, me *User) string {
 	}
 	if in.TeachWatch != nil {
 		db.Exec(`UPDATE users SET teach_watch=? WHERE id=?`, b2i(*in.TeachWatch), id)
+	}
+	if in.StudEdit != nil {
+		db.Exec(`UPDATE users SET stud_edit=? WHERE id=?`, b2i(*in.StudEdit), id)
+	}
+	if in.SeeAll != nil && !*in.SeeAll {
+		db.Exec(`UPDATE users SET stud_edit=0 WHERE id=?`, id) // «менять всех» — только вместе с «смотреть всех»
+	}
+	if in.StudMoney != nil {
+		db.Exec(`UPDATE users SET stud_money=? WHERE id=?`, b2i(*in.StudMoney), id)
 	}
 	if in.Salary != nil && *in.Salary >= 0 {
 		db.Exec(`UPDATE users SET salary=? WHERE id=?`, *in.Salary, id)

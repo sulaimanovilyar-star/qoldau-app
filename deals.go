@@ -698,6 +698,9 @@ func hUpdateDeal(w http.ResponseWriter, r *http.Request, u *User) {
 	if d.StudentID != nil {
 		syncStudentPrice(*d.StudentID)
 	}
+	if now, err := loadDeal(d.ID); err == nil {
+		syncFromDeal(d, now, u) // ФИО, телефон, программа — у студента и в карточке клиента (studsync.go)
+	}
 	writeJSON(w, map[string]any{"ok": true})
 }
 
