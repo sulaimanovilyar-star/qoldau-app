@@ -101,6 +101,7 @@ func cmdChatTest() {
 			time.Sleep(150 * time.Millisecond)
 		}
 		fmt.Fprintf(lf, "ПЛОХО: %s: %q, а надо %q\n", what, got, exp)
+		fmt.Fprintln(lf, "   сторож:", ask(`__qoldauOne.state()`))
 	}
 	const (
 		title = `document.title`
@@ -161,8 +162,9 @@ func cmdChatTest() {
 		do(show)
 		want("снова в «Лидах» — спрятан", list, "спрятан")
 		understands = false
+		ask(`window.__old=1`)
 		do(webCmd{Op: "reload", Pane: "wa"})
-		want("страница загрузилась заново", `performance.getEntriesByType('navigation')[0].type`, "reload")
+		want("страница загрузилась заново", `typeof window.__old`, "undefined")
 		time.Sleep(600 * time.Millisecond)
 		do(webCmd{Op: "chat", Phone: "77000008419"})
 		want("страница ссылку не понимает — открыли адресом", title, "чат: 77000008419 заново")

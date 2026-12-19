@@ -454,13 +454,23 @@ func (h *webHost) createController(p *webPane) {
 				return
 			}
 		}
-		if p.name == "wa" && h.calls != nil {
-			// сначала наша часть страницы («Слушать» на звонках), потом открываем WhatsApp
-			h.waCallsHook(p, func() {
+		if p.name == "wa" {
+			// сначала наши части страницы (чат, из которого не выйти; «Слушать» на звонках), потом открываем WhatsApp
+			start := func() {
 				if gen == h.gen && !p.dead {
 					h.navigate(p, p.url)
 				}
-			})
+			}
+			calls := func() {
+				if h.calls != nil && !p.dead {
+					h.waCallsHook(p, start)
+				} else {
+					start()
+				}
+			}
+			if int32(p.wv.call(wvAddScriptOnCreated, uintptr(unsafe.Pointer(wstr(waOneSrc))), newHandler(func(uintptr, *comObj) { calls() }).ptr())) < 0 {
+				calls()
+			}
 			return
 		}
 		h.navigate(p, p.url)
@@ -477,6 +487,9 @@ func (h *webHost) setup(p *webPane) {
 		s.call(setPutAreDevToolsEnabled, 0) // F12 не открывает инструменты разработчика
 		s.call(setPutAreHostObjectsAllowed, 0)
 		s.call(setPutIsWebMessageEnabled, 0)
+		if p.name == "wa" {
+			waSettings(s)
+		}
 		s.release()
 	}
 	var tok int64
@@ -486,6 +499,8 @@ func (h *webHost) setup(p *webPane) {
 	on(wvAddNavigationStarting, func(_ uintptr, args *comObj) {
 		u := args.str(navArgsGetURI)
 		switch {
+		case waLeave(p, u) && u != p.wv.str(wvGetSource): // «Лиды»: адрес чужого чата; обновить страницу можно (wachat.js)
+			args.call(navArgsPutCancel, 1)
 		case p.name == "wa" && !waOwn(u):
 			// ссылка из чата: открываем в браузере, WhatsApp остаётся на месте
 			args.call(navArgsPutCancel, 1)
@@ -517,6 +532,9 @@ func (h *webHost) setup(p *webPane) {
 			return
 		}
 		args.call(newWinPutHandled, 1) // новые окна и вкладки — в наш браузер
+		if waLeave(p, u) {
+			return
+		}
 		h.openInBrowser(u)
 	})
 	changed := func(uintptr, *comObj) { h.emit(p, nil) }

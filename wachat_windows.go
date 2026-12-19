@@ -5,13 +5,16 @@ package main
 // «Лиды» продажника: чат нужного клиента в той же вкладке WhatsApp, что и в меню (вход один, второй раз QR-код не нужен).
 //   - op "chat": открыть чат по номеру. Сначала просим саму страницу — так быстро, без перезагрузки; если она ссылку
 //     не поняла, открываем официальный адрес web.whatsapp.com/send?phone=… (загрузка заново, несколько секунд);
-//   - one: рядом уже есть наш список клиентов, поэтому список чатов самого WhatsApp прячем и оставляем один чат.
-//     В пункте меню «WhatsApp» всё видно как обычно. Не нашли, что прятать (WhatsApp поменял страницу), — видно всё.
+//   - one: рядом уже есть наш список клиентов, поэтому список чатов самого WhatsApp прячем и оставляем один чат, из которого
+//     не выйти (wachat.js). В пункте меню «WhatsApp» всё видно как обычно.
 
 import (
+	_ "embed"
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -23,65 +26,54 @@ var waPhoneRe = regexp.MustCompile(`^[0-9]{10,15}$`)
 
 func waChatURL(phone string) string { return webHome["wa"] + "send?phone=" + phone }
 
-// waChatJS: ссылка на чат внутри страницы. "in" — страница открыла чат сама.
-const waChatJS = `(phone=>{
-  if(!document.querySelector('#side,#pane-side'))return 'no';
-  for(const h of ['whatsapp://send?phone='+phone,'https://wa.me/'+phone]){
-    const a=document.createElement('a');a.href=h;a.style.display='none';document.body.append(a);
-    let hit=false;const end=e=>{if(e.target===a){hit=e.defaultPrevented;e.preventDefault()}};
-    window.addEventListener('click',end);a.click();window.removeEventListener('click',end);a.remove();
-    if(hit)return 'in';
-  }
-  return 'no'})`
-
-// waOneJS: в «Лидах» из чата клиента не выйти (Илияр, 19.12.2026: «нажал Esc, и она вышла с чата»).
-//   - прячем всё, что слева от чата: список чатов, полосу значков, выезжающие слева окна. Панель справа (данные
-//     контакта, поиск) и окна поверх страницы остаются;
-//   - Esc чат не закрывает; окно, просмотр фото или меню — закрывает, как обычно;
-//   - закрыли чат через меню — он сам открывается снова (phone).
+// waOneSrc: наша часть страницы WhatsApp — открыть чат клиента и не выпускать из него. Ставится при каждой загрузке раньше
+// самой страницы; перед командами вставляем ещё раз — второй раз она не запускается.
 //
-// Пока чат не открыт (или WhatsApp просит войти), ничего не прячем — иначе было бы пусто. on=false — всё как было.
-const waOneJS = `((on,phone,open)=>{
-  const st=window.__qoldauOne||(window.__qoldauOne={set:[],had:false,tries:0});st.on=on;st.open=open;
-  if(st.phone!==phone){st.phone=phone;st.had=false;st.tries=0}
-  const has=(e,k)=>st.set.some(x=>x[0]===e&&x[1]===k);
-  const put=(e,k,v)=>{if(!has(e,k))st.set.push([e,k]);if(e.style.getPropertyValue(k)!==v)e.style.setProperty(k,v,'important')};
-  const clean=()=>{for(const [e,k] of st.set)e.style.removeProperty(k);st.set=[]};
-  const fit=st.fit=()=>{
-    const side=document.querySelector('#side')||document.querySelector('#pane-side'),main=document.querySelector('#main');
-    if(!st.on){if(st.set.length)clean();return}
-    if(!main){
-      if(st.set.length)clean();
-      // чат был открыт и пропал — открываем снова; не больше трёх раз подряд (номер мог не открыться)
-      if(side&&st.had&&st.phone&&st.tries<3&&!st.back){st.back=setTimeout(()=>{st.back=0;if(st.on&&!document.querySelector('#main')){st.tries++;if(st.open(st.phone)!=='in')location.href=location.origin+'/send?phone='+st.phone}},350)}
-      return;
-    }
-    st.had=true;clearTimeout(st.calm);st.calm=setTimeout(()=>{if(document.querySelector('#main'))st.tries=0},4000);
-    if(!side)return;
-    let c=main.parentElement;while(c&&!c.contains(side))c=c.parentElement;
-    const a=c&&[...c.children].find(e=>e.contains(side)),b=c&&[...c.children].find(e=>e.contains(main));
-    if(!a||!b||a===b)return;
-    put(a,'display','none');put(b,'flex','1 1 100%');put(b,'width','100%');put(b,'max-width','none');
-    for(let e=b;e.parentElement&&e!==document.body;e=e.parentElement){
-      if(e!==b)put(e,'min-width','0');
-      for(const x of e.parentElement.children){
-        if(x===e||/^(SCRIPT|STYLE|LINK)$/.test(x.tagName)||has(x,'display'))continue;
-        const r=x.getBoundingClientRect();
-        if(r.width>0&&r.height>innerHeight*.4&&r.left<innerWidth*.3&&r.right<innerWidth-8)put(x,'display','none');
-      }
-    }
-  };
-  if(!st.obs){
-    st.obs=new MutationObserver(()=>{if(!st.t)st.t=setTimeout(()=>{st.t=0;st.fit()},120)});st.obs.observe(document.documentElement,{childList:true,subtree:true});
-    window.addEventListener('resize',()=>{if(st.on){clean();fit()}});
-    window.addEventListener('keydown',e=>{
-      if(!st.on||!document.querySelector('#main'))return;
-      const over=document.querySelector('[role=dialog],[aria-modal=true],[role=menu],[data-animate-modal-popup],[data-animate-media-viewer],[data-animate-dropdown-item]');
-      const leave=e.key==='Escape'&&!over||e.ctrlKey&&e.altKey&&(e.key==='Tab'||e.key==='Backspace'); // следующий чат, удалить чат
-      if(leave){e.preventDefault();e.stopImmediatePropagation()}
-    },true);
-  }
-  fit()})`
+//go:embed wachat.js
+var waOneSrc string
+
+func waOneCall(js string) string { return waOneSrc + "\n;" + js }
+
+// waLeave: адрес уводит из чата клиента в другой чат WhatsApp (в «Лидах» такие не открываем).
+func waLeave(p *webPane, u string) bool {
+	if p.name != "wa" || !p.one || p.phone == "" {
+		return false
+	}
+	x, err := url.Parse(u)
+	if err != nil {
+		return false
+	}
+	ph := x.Query().Get("phone")
+	switch host := strings.ToLower(x.Hostname()); {
+	case host == "wa.me":
+		ph = strings.Trim(x.Path, "/")
+	case !waOwn(u) && x.Scheme != "whatsapp" && !strings.HasSuffix(host, ".whatsapp.com"):
+		return false
+	}
+	return ph != "" && !strings.HasSuffix(p.phone, lastN(digits(ph), 8))
+}
+
+func lastN(s string, n int) string { return s[max(0, len(s)-n):] }
+
+// waSettings: клавиши самого браузера во вкладке WhatsApp выключены (F5, Ctrl+R, «Назад»): они закрывают чат.
+// Копировать, вставить и отменить работают. Старый движок этого не умеет — тогда чат вернёт wachat.js.
+func waSettings(s *comObj) {
+	for _, x := range []struct {
+		iid *windows.GUID
+		put int
+	}{{&iidSettings3, 24}, {&iidSettings6, 32}} { // AreBrowserAcceleratorKeysEnabled, IsSwipeNavigationEnabled
+		var o *comObj
+		if hr := s.call(0, uintptr(unsafe.Pointer(x.iid)), uintptr(unsafe.Pointer(&o))); int32(hr) >= 0 && o != nil {
+			o.call(x.put, 0)
+			o.release()
+		}
+	}
+}
+
+var (
+	iidSettings3 = windows.GUID{Data1: 0xfdb5ab74, Data2: 0xaf33, Data3: 0x4854, Data4: [8]byte{0x84, 0xf0, 0x0a, 0x63, 0x1d, 0xeb, 0x5e, 0xba}}
+	iidSettings6 = windows.GUID{Data1: 0x11cb3acd, Data2: 0x9bc8, Data3: 0x43b8, Data4: [8]byte{0x83, 0xbf, 0xf4, 0x07, 0x53, 0x71, 0x4f, 0x87}}
+)
 
 // waSkinJS: чат WhatsApp в «Лидах» — в цветах Qoldau (Илияр, 19.12.2026: «не как веб-сайт»). У WhatsApp все цвета вынесены
 // в переменные --WDS-…: подставляем свои, фон с рисунками убираем. Таблица стилей отдельная, страницу не меняем;
@@ -99,7 +91,7 @@ const waSkinJS = `(c=>{
     'systems-bubble-content-deemphasized':'mut','systems-bubble-content-e2e':'mut','systems-bubble-content-business':'mut','systems-bubble-outline':'line'};
   let css='';
   for(const k in m){const v=c[m[k]];if(v)css+='--WDS-'+k+':rgb('+v.join(',')+')!important;--WDS-'+k+'-RGB:'+v.join(',')+'!important;'}
-  css+='--qoldau-btn:rgb('+c.acc.join(',')+');--qoldau-btn-ink:rgb('+c.onacc.join(',')+');';
+  css+='--qoldau-btn:rgb('+c.acc.join(',')+');--qoldau-btn-ink:rgb('+c.onacc.join(',')+');--qoldau-bg:rgb('+c.bg.join(',')+');--qoldau-ink:rgb('+c.ink.join(',')+');';
   st.sheet.replaceSync(':root,body{'+css+'}[data-asset-chat-background-light],[data-asset-chat-background-dark]{background-image:none!important}');
   on();if(!st.timer)st.timer=setInterval(on,3000)})`
 
@@ -159,7 +151,7 @@ func (h *webHost) waChat(phone string) {
 		return
 	}
 	p.phone = phone
-	defer h.waOne(p) // «чат закрылся — открыть снова» теперь про этого клиента
+	defer h.waOne(p)
 	u := waChatURL(phone)
 	if p.wv == nil || !waOwn(p.wv.str(wvGetSource)) || p.wv.str(wvGetSource) == "about:blank" {
 		p.url = u // страница ещё не открывалась: откроется сразу с этим чатом
@@ -169,7 +161,7 @@ func (h *webHost) waChat(phone string) {
 	b, _ := json.Marshal(phone)
 	p.chat++
 	n := p.chat
-	h.exec(p, waChatJS+"("+string(b)+")", func(res string) {
+	h.exec(p, waOneCall("__qoldauOne.go("+string(b)+")"), func(res string) {
 		if res != `"in"` && n == p.chat && !p.dead { // n — пока ждали ответа, не нажали другого клиента
 			h.navigate(p, u)
 		}
@@ -184,6 +176,6 @@ func (h *webHost) waOne(p *webPane) {
 			on = "true"
 		}
 		ph, _ := json.Marshal(p.phone)
-		h.exec(p, waOneJS+"("+on+","+string(ph)+","+waChatJS+")", nil)
+		h.exec(p, waOneCall("__qoldauOne.set("+on+","+string(ph)+")"), nil)
 	}
 }
