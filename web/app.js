@@ -892,7 +892,7 @@ function webSync() {
   if (!hasWeb()) return;
   const el = $('#webpane');
   let msg = { op: 'hide' };
-  if (el && S.me && WEBV[S.view] && !document.hidden && !$('.modal, .ov, .viewer, .menu, .away-ov')) {
+  if (el && S.me && WEBV[S.view] && !document.hidden && !$('.modal, .ov, .viewer, .menu, .away-ov, .kbpop')) {
     const r = el.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     let pane = S.view, url = '';
     if (pane === 'web') { const t = wtCur(); if (t) { pane = t.id; url = t.url || ''; } }

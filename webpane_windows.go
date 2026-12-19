@@ -36,6 +36,9 @@ import (
 
 type comObj struct{ vtbl *[128]uintptr } // 128: у ICoreWebView2_4 методов больше 64 (webfiles_windows.go)
 
+// Адреса переменных в a держим на месте до конца вызова (так же объявлен LazyProc.Call).
+//
+//go:uintptrescapes
 func (o *comObj) call(i int, a ...uintptr) uintptr {
 	r, _, _ := syscall.SyscallN(o.vtbl[i], append([]uintptr{uintptr(unsafe.Pointer(o))}, a...)...)
 	return r

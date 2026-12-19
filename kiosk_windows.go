@@ -733,6 +733,9 @@ var kioskPrevProc uintptr
 // kioskWndProc не даёт закрыть, свернуть и сдвинуть окно (Alt+F4, Alt+пробел).
 var kioskWndProc = windows.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
 	switch msg {
+	case 0x0312: // WM_HOTKEY: кнопки громкости на клавиатуре (kioskbar_windows.go)
+		go kbHotkey(wp)
+		return 0
 	case 0x0010: // WM_CLOSE
 		return 0
 	case 0x0112: // WM_SYSCOMMAND

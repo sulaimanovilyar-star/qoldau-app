@@ -741,3 +741,40 @@ a.btn{text-decoration:none;color:inherit}
 .disk-c{color:var(--sub);font-size:13px}
 .disk-more{border:0;background:none;color:var(--sub);cursor:pointer;font-size:18px;line-height:1}
 .disk-day{margin:10px 0 2px;font-size:12px;color:var(--sub);font-weight:600}
+/* Нижняя панель заблокированного компьютера (web/kioskbar.js): сеть, громкость, язык клавиатуры, часы и календарь */
+#kbar{position:fixed;left:0;right:0;bottom:0;height:46px;z-index:97;display:flex;justify-content:flex-end;align-items:center;gap:2px;padding:0 10px;background:var(--win);border-top:1px solid var(--line)}
+.kbi{display:grid;place-items:center;min-width:42px;height:36px;padding:0 10px;border:0;border-radius:9px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+button.kbi:hover{background:var(--pan)}button.kbi.on{background:var(--acc2);color:var(--acct)}
+.kbi:focus-visible,.kbpop button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.kbnet{color:var(--mut);cursor:default}.kbnet.off{color:var(--bad)}
+.kblang{min-width:56px;font-weight:700;font-size:14.5px}
+.kbtime{line-height:1.2;justify-items:end;padding:0 12px}
+.kbtime b{font-size:15px;font-variant-numeric:tabular-nums}.kbtime span{font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums}.kbtime.on span{color:inherit}
+.kbpop{position:fixed;bottom:56px;z-index:97;padding:16px;background:var(--win);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.28)}
+.kbpop h3{margin:0 0 12px;font-size:15px}
+.kbpop.vol{width:330px}.kbpop.lang{width:270px}.kbpop.cal{width:330px}
+.kbvol{display:grid;grid-template-columns:40px 1fr 48px;align-items:center;gap:10px}
+.kbvol>span{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.kbmute{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--fld);border-radius:10px;background:none;color:var(--ink);cursor:pointer}.kbmute:hover{background:var(--pan)}
+.kbvol input{--v:50%;-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;background:none;cursor:pointer}
+.kbvol input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--acc) var(--v),var(--trk) var(--v))}
+.kbvol input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--acc);border:3px solid var(--win);box-shadow:0 0 0 1px var(--acc)}
+.kblg{display:grid;grid-template-columns:52px 1fr 22px;align-items:center;gap:10px;width:100%;min-height:46px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:16px;text-align:left;cursor:pointer}
+.kblg b{font-size:14.5px}.kblg i{visibility:hidden;display:grid}.kblg i svg{width:20px;height:20px}
+.kblg:hover{background:var(--pan)}.kblg[aria-checked=true]{background:var(--acc2);color:var(--acct)}.kblg[aria-checked=true] i{visibility:visible}
+.kbnow{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.kbnow b{display:block;font-size:34px;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums}.kbnow span{color:var(--mut);font-size:14.5px}
+.kbmh{display:flex;align-items:center;gap:4px;margin-bottom:8px}.kbmh>b{flex:1;font-size:16px}
+.kbar-a{width:34px;height:34px;border:0;border-radius:9px;background:none;color:var(--ink);font-size:22px;line-height:1;cursor:pointer}.kbar-a:hover{background:var(--pan)}
+.kbgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-variant-numeric:tabular-nums}
+.kbgrid .dw{padding:4px 0;font-size:12.5px;color:var(--mut)}.kbgrid .dd{height:38px;display:grid;place-items:center;border-radius:10px;font-size:15px}
+.kbgrid .we{color:var(--bad)}.kbgrid .now{background:var(--acc);color:#fff;font-weight:700}
+/* страница, окна и просмотр файлов заканчиваются над панелью */
+body.kbar{padding-bottom:46px}
+body.kbar .shell,body.kbar .login{min-height:calc(100vh - 46px)}
+body.kbar .side{height:calc(100vh - 46px)}
+body.kbar.webv .shell{height:calc(100vh - 46px);min-height:0}
+body.kbar :is(.modal,.ov,.viewer,.away-ov){bottom:46px}
+body.kbar .modal>div{max-height:calc(90vh - 46px)}
+body.kbar .cwin{height:min(880px,calc(100vh - 98px))}
+body.kbar .toast{bottom:64px}body.kbar .setsave{bottom:46px}

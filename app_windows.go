@@ -263,6 +263,11 @@ func openWindow(find func() string, kiosk bool) bool {
 	if kiosk {
 		setAwake(true) // заблокированный компьютер («только Qoldau») не должен засыпать, пока окно открыто
 		w.Bind("qoldauPower", func(a string) { kioskPower(a) })
+		// нижняя панель страницы: громкость, язык клавиатуры (kioskbar_windows.go, web/kioskbar.js)
+		kbInit()
+		kbHotkeys(hwnd)
+		w.Bind("qoldauTray", func() trayState { return trayNow() })
+		w.Bind("qoldauTraySet", func(in traySet) { trayApply(in) })
 		// окно старее сервера: новая версия — в папку учётки, программа из Program Files передаст ей работу
 		bindRenew(w, func() (*exec.Cmd, error) { return prepareKioskRenew(find) }) // kioskupd_windows.go
 		w.Init(appInitJS + hostJS() + "window.qoldauKiosk = true;")
