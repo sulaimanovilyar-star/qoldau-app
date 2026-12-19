@@ -94,3 +94,46 @@ func TestDeleteConversation(t *testing.T) {
 	db.QueryRow(`SELECT COUNT(*) FROM audit WHERE ok=1 AND action IN ('Удалил свою переписку с сотрудником','Удалил переписку сотрудников') AND (detail LIKE '%с кем:%' OR detail LIKE '%↔%')`).Scan(&n)
 	eq(t, "удаления в журнале", n, 2)
 }
+
+// «Сообщения»: ФИО отдельно от должности (сверху ФИО, под ним должность). Директор видит ФИО всех; сотрудник — только
+// тех, у кого на должности несколько человек, как и раньше: имя единственного на должности ему не показывается.
+func TestChatNames(t *testing.T) {
+	setClock(t, "2026-12-15 10:00:00")
+	dir, emp := setupTeam(t)
+	ids := teamIDs(t, dir)
+	who := func(c *client, id int64) map[string]any {
+		for _, x := range c.ok("GET", "/api/chats", nil)["contacts"].([]any) {
+			if m := x.(map[string]any); num(m["id"]) == id {
+				return m
+			}
+		}
+		t.Fatalf("нет %d в списке", id)
+		return nil
+	}
+	name := func(id int64) (n string) {
+		db.QueryRow(`SELECT name FROM users WHERE id=?`, id).Scan(&n)
+		return
+	}
+	eq(t, "директору — ФИО", who(dir, ids["docs"])["name"], any(name(ids["docs"])))
+	if c := who(emp["visa"], ids["docs"]); c["name"] != nil || c["label"] != RoleNames["docs"] {
+		t.Fatalf("единственный на должности — сотруднику видна должность: %v", c)
+	}
+	two := num(dir.ok("POST", "/api/users", map[string]any{"login": "docs2x", "name": "Есенов Жан Ануарович", "role": "docs", "password": "docs2pass1"})["id"])
+	eq(t, "двое на должности — ФИО", who(emp["visa"], two)["name"], any("Есенов Жан Ануарович"))
+	if c := who(emp["visa"], ids["docs"]); c["name"] != name(ids["docs"]) {
+		t.Fatalf("двое на должности — ФИО у обоих: %v", c)
+	}
+	// общий чат и переписки сотрудников подписаны так же, без «Должность (ФИО)»
+	emp["docs"].ok("POST", "/api/chats/all", map[string]any{"body": "Всем привет"})
+	emp["docs"].ok("POST", fmt.Sprintf("/api/chats/dm/%d", two), map[string]any{"body": "Привет"})
+	d := dir.ok("GET", "/api/chats", nil)
+	eq(t, "общий чат", d["all"].(map[string]any)["last_text"], any(name(ids["docs"])+": Всем привет"))
+	p := d["pairs"].([]any)[0].(map[string]any)
+	for _, k := range []string{"a_label", "b_label"} {
+		if s := p[k].(string); strings.Contains(s, "(") || s != name(ids["docs"]) && s != name(two) {
+			t.Fatalf("переписка сотрудников: %v", p)
+		}
+	}
+	rows := dir.ok("GET", "/api/chats/all", nil)["rows"].([]any)
+	eq(t, "автор в общем чате", rows[len(rows)-1].(map[string]any)["sender"], any(name(ids["docs"])))
+}

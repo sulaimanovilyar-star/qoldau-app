@@ -124,8 +124,9 @@ span.fe-ava{cursor:default}
 .ms-it:hover{background:var(--pan)}
 .ms-it.on{background:var(--acc2)}
 .ms-it .t{flex:1;min-width:0}
-.ms-it .t b,.ms-it .t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-it .t b,.ms-it .t i,.ms-it .t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ms-it .t span{font-size:12px;color:var(--mut)}
+.ms-it .t i{font-style:normal;font-size:12.5px;color:var(--acct)}
 .ms-it .t b.u{font-weight:700}
 .ms-main{display:flex;flex-direction:column;min-height:0}
 .ms-head{display:flex;gap:8px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
@@ -950,14 +951,14 @@ function msSide() {
   const talk = c => !!(c.last_at || c.unread || c.id === MS.sel);
   const others = q ? L.contacts.filter(c => !talk(c) && hit(c)) : [];
   const cs = L.contacts.filter(c => talk(c) && hit(c))
-    .sort((a, b) => (b.unread > 0) - (a.unread > 0) || (b.last_at || '').localeCompare(a.last_at || '') || a.label.localeCompare(b.label, 'ru'));
-  const it = (key, av, title, sub, unread) => `<button class="ms-it ${String(MS.sel) === String(key) ? 'on' : ''}" data-sel="${esc(key)}"><span class="av"${/^\d+$/.test(String(key)) ? ` data-uid="${key}"` : ''}>${av}</span><span class="t"><b class="${unread ? 'u' : ''}">${title}</b><span>${sub || '&nbsp;'}</span></span>${unread ? `<span class="cnt">${unread}</span>` : ''}</button>`;
-  el.innerHTML = it('all', ic('comment'), 'Общий чат', esc(L.all.last_text || 'Пишут все сотрудники'), L.all.unread)
+    .sort((a, b) => (b.unread > 0) - (a.unread > 0) || (b.last_at || '').localeCompare(a.last_at || '') || msWho(a).localeCompare(msWho(b), 'ru'));
+  const it = (key, av, title, sub, unread) => `<button class="ms-it ${String(MS.sel) === String(key) ? 'on' : ''}" data-sel="${esc(key)}"><span class="av"${/^\d+$/.test(String(key)) ? ` data-uid="${key}"` : ''}>${av}</span><span class="t"><b class="${unread ? 'u' : ''}">${title}</b>${sub}</span>${unread ? `<span class="cnt">${unread}</span>` : ''}</button>`;
+  el.innerHTML = it('all', ic('comment'), 'Общий чат', `<span>${esc(L.all.last_text || 'Пишут все сотрудники')}</span>`, L.all.unread)
     + `<div class="ms-sec">Переписки</div>`
-    + (cs.map(c => it(c.id, esc(initials(c.label)), msWho(c), esc(c.last_text), c.unread)).join('')
+    + (cs.map(c => it(c.id, esc(initials(msWho(c))), esc(msWho(c)), msSub(c, esc(c.last_text)), c.unread)).join('')
       || `<p class="sub" style="padding:8px 12px">${q ? (others.length ? 'Переписки нет' : 'Никого не найдено') : 'Пока ни с кем не переписывались. Нажмите «Написать».'}</p>`)
-    + (others.length ? `<div class="ms-sec">Написать новому</div>` + others.map(c => it(c.id, esc(initials(c.label)), msWho(c), 'Ещё не переписывались', 0)).join('') : '')
-    + (L.pairs && L.pairs.length ? `<div class="ms-sec">Переписки сотрудников</div>` + L.pairs.map(p => it('pair:' + p.a + '|' + p.b, ic('eye'), esc(p.a_label) + ' ↔ ' + esc(p.b_label), `${p.count} ${plural(p.count, 'сообщение', 'сообщения', 'сообщений')} · ${tkAgo(p.last_at)}`, 0)).join('') : '');
+    + (others.length ? `<div class="ms-sec">Написать новому</div>` + others.map(c => it(c.id, esc(initials(msWho(c))), esc(msWho(c)), msSub(c, 'Ещё не переписывались'), 0)).join('') : '')
+    + (L.pairs && L.pairs.length ? `<div class="ms-sec">Переписки сотрудников</div>` + L.pairs.map(p => it('pair:' + p.a + '|' + p.b, ic('eye'), esc(p.a_label) + ' ↔ ' + esc(p.b_label), `<span>${p.count} ${plural(p.count, 'сообщение', 'сообщения', 'сообщений')} · ${tkAgo(p.last_at)}</span>`, 0)).join('') : '');
   $$('[data-sel]', el).forEach(b => b.onclick = run(async () => {
     const v = b.dataset.sel;
     MS.sel = /^\d+$/.test(v) ? +v : v; MS.files = []; MS.imp = false;
@@ -986,7 +987,10 @@ async function msDelChat(id) {
   await msChat(true);
 }
 
-const msWho = c => esc(c.label) + (c.name && c.label.indexOf(c.name) < 0 ? ` <span class="sub">${esc(c.name)}</span>` : '');
+// в «Сообщениях» крупно ФИО, под ним должность (Iliyar, 2026-12-19); имени не видно — крупно должность
+const msWho = c => c.name || c.label;
+const msRole = c => c.name ? (S.meta.roles[c.role] || '') : '';
+const msSub = (c, t) => (msRole(c) ? `<i>${esc(msRole(c))}</i>` : '') + `<span>${t || '&nbsp;'}</span>`;
 
 // «Написать»: выбрать любого сотрудника и открыть переписку с ним
 function msNew() {
@@ -998,7 +1002,7 @@ function msNew() {
     const draw = () => {
       const q = $('#msNewQ', el).value.trim().toLowerCase();
       const cs = L.contacts.filter(c => !q || (c.label + ' ' + (c.name || '')).toLowerCase().includes(q));
-      $('#msNewL', el).innerHTML = cs.map(c => `<button class="ms-it" data-to="${c.id}"><span class="av" data-uid="${c.id}">${esc(initials(c.label))}</span><span class="t"><b>${msWho(c)}</b><span>${c.last_at ? esc(c.last_text) : 'Ещё не переписывались'}</span></span></button>`).join('')
+      $('#msNewL', el).innerHTML = cs.map(c => `<button class="ms-it" data-to="${c.id}"><span class="av" data-uid="${c.id}">${esc(initials(msWho(c)))}</span><span class="t"><b>${esc(msWho(c))}</b>${msSub(c, c.last_at ? esc(c.last_text) : 'Ещё не переписывались')}</span></button>`).join('')
         || '<p class="sub" style="padding:10px 12px">Никого не найдено</p>';
       $$('[data-to]', el).forEach(b => b.onclick = run(async () => {
         close();
@@ -1029,17 +1033,17 @@ async function msChat(first) {
   if (first && MS.rec) msVoiceStop(false); // открыл другой чат — запись не отправляем
   const L = MS.list, isDir = tkIsDir();
   const pair = String(MS.sel).startsWith('pair:');
-  let title = 'Общий чат', sub = 'Видят и пишут все сотрудники, директор и администратор';
+  let title = 'Общий чат', role = '', sub = 'Видят и пишут все сотрудники, директор и администратор';
   if (pair) { const p = (L.pairs || []).find(x => 'pair:' + x.a + '|' + x.b === MS.sel); title = p ? `${p.a_label} ↔ ${p.b_label}` : 'Переписка'; sub = 'Только чтение'; }
   else if (MS.sel !== 'all') {
     const c = L.contacts.find(x => x.id === MS.sel);
     if (!c) { MS.sel = 'all'; return msChat(first); }
-    title = c.label + (c.name && c.label.indexOf(c.name) < 0 ? ' — ' + c.name : ''); sub = 'Личная переписка: видите вы двое и директор';
+    title = msWho(c); role = msRole(c); sub = 'Личная переписка: видите вы двое и директор';
   }
   if (first) {
     // личная переписка: имя вверху — кнопка, открывает профиль сотрудника (app.js, openProfile)
     const prof = !pair && MS.sel !== 'all';
-    main.innerHTML = `<div class="ms-head"><div class="t">${prof ? `<button type="button" class="ms-prof" id="msProf" title="Открыть профиль">${esc(title)}</button>` : esc(title)}<div class="sub" style="font-weight:400">${esc(sub)}</div></div>${isDir && MS.sel !== 'all' ? '<button class="btn sm" id="msDelChat" title="Удалить всю переписку">Удалить переписку</button>' : ''}</div>
+    main.innerHTML = `<div class="ms-head"><div class="t">${prof ? `<button type="button" class="ms-prof" id="msProf" title="Открыть профиль">${esc(title)}</button>` : esc(title)}<div class="sub" style="font-weight:400">${role ? `<span>${esc(role)}</span> · ` : ''}<span>${esc(sub)}</span></div></div>${isDir && MS.sel !== 'all' ? '<button class="btn sm" id="msDelChat" title="Удалить всю переписку">Удалить переписку</button>' : ''}</div>
       <div class="ms-msgs" id="msMsgs"><p class="sub">Загрузка…</p></div>
       ${pair ? '' : `<div class="ms-form"><div class="ms-chips" id="msChips"></div>
         <div class="ms-rec" id="msRecBar" hidden><span class="ms-recdot"></span><b id="msRecT">0:00</b><span class="sub">Идёт запись голосового…</span>

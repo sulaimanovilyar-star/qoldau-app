@@ -993,7 +993,8 @@
   });
   route('DELETE', '/api/feed/comments/{id}', (q, b, p) => { const c = C.comments.find(x => x.id === +p.id); if (!c) fail(404, 'Комментарий не найден'); if (!isDir(me) && c.author_id !== me.id) fail(403, 'Удалить может автор или директор'); C.comments = C.comments.filter(x => x !== c); return { ok: true }; });
   // сообщения и общий чат
-  const msOut = m => ({ id: m.id, room: m.room, sender_id: m.sender_id, sender: label(m.sender_id), recipient_id: m.recipient_id, recipient: m.recipient_id ? label(m.recipient_id) : '', body: m.deleted_at ? '' : m.body, important: m.important, read_at: m.read_at, created_at: m.created_at,
+  const msNm = i => { const u = user(i), l = label(i); return u && u.name && (isDir(me) || l.endsWith(' (' + u.name + ')')) ? u.name : l; }; // как chatNames в messages.go
+  const msOut = m => ({ id: m.id, room: m.room, sender_id: m.sender_id, sender: msNm(m.sender_id), recipient_id: m.recipient_id, recipient: m.recipient_id ? msNm(m.recipient_id) : '', body: m.deleted_at ? '' : m.body, important: m.important, read_at: m.read_at, created_at: m.created_at,
     deleted: !!m.deleted_at, deleted_by: m.deleted_by ? label(m.deleted_by) : '', mine: m.sender_id === me.id, can_delete: !m.deleted_at && (isDir(me) || (m.sender_id === me.id && Date.now() - parseTS(m.created_at) < 15 * 60000)), imported: false, files: [] });
   const msLast = m => m ? (m.deleted_at ? 'Сообщение удалено' : m.body.slice(0, 80)) : '';
   const msAllUnread = () => C.msgs.filter(m => m.room === 'all' && m.sender_id !== me.id && m.id > (C.chatRead[me.id] || 0)).length;
@@ -1002,13 +1003,13 @@
     cSeed();
     const contacts = D.users.filter(u => u.active && u.role !== 'pending' && u.id !== me.id).map(u => {
       const l = C.msgs.filter(m => m.room === 'dm' && ((m.sender_id === me.id && m.recipient_id === u.id) || (m.sender_id === u.id && m.recipient_id === me.id))), last = l[l.length - 1];
-      return { id: u.id, label: label(u.id), ...(isDir(me) ? { name: u.name } : {}), role: u.role, unread: l.filter(m => m.recipient_id === me.id && !m.read_at && !m.deleted_at).length, last_at: last ? last.created_at : '', last_text: msLast(last) };
+      return { id: u.id, label: label(u.id), ...(msNm(u.id) === u.name ? { name: u.name } : {}), role: u.role, unread: l.filter(m => m.recipient_id === me.id && !m.read_at && !m.deleted_at).length, last_at: last ? last.created_at : '', last_text: msLast(last) };
     });
     const la = C.msgs.filter(m => m.room === 'all').pop();
-    const out = { me: me.id, contacts, all: { unread: msAllUnread(), ...(la ? { last_at: la.created_at, last_text: label(la.sender_id) + ': ' + msLast(la) } : {}) } };
+    const out = { me: me.id, contacts, all: { unread: msAllUnread(), ...(la ? { last_at: la.created_at, last_text: msNm(la.sender_id) + ': ' + msLast(la) } : {}) } };
     if (isDir(me)) {
       const pairs = {};
-      C.msgs.filter(m => m.room === 'dm' && m.sender_id !== me.id && m.recipient_id !== me.id).forEach(m => { const [a, b2] = [m.sender_id, m.recipient_id].sort((x, y) => x - y), k = a + '|' + b2; pairs[k] = pairs[k] || { a: String(a), b: String(b2), a_label: label(a), b_label: label(b2), count: 0, last_at: '' }; pairs[k].count++; pairs[k].last_at = m.created_at; });
+      C.msgs.filter(m => m.room === 'dm' && m.sender_id !== me.id && m.recipient_id !== me.id).forEach(m => { const [a, b2] = [m.sender_id, m.recipient_id].sort((x, y) => x - y), k = a + '|' + b2; pairs[k] = pairs[k] || { a: String(a), b: String(b2), a_label: msNm(a), b_label: msNm(b2), count: 0, last_at: '' }; pairs[k].count++; pairs[k].last_at = m.created_at; });
       out.pairs = Object.values(pairs);
     }
     return out;

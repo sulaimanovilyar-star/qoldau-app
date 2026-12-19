@@ -55,7 +55,7 @@ func loadMsgs(u *User, where string, args ...any) ([]*Msg, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	lb := labels()
+	lb := chatNames(u)
 	out := []*Msg{}
 	for rows.Next() {
 		m := &Msg{}
@@ -126,7 +126,7 @@ func msgPageOf(u *User, r *http.Request, where string, args ...any) ([]*Msg, boo
 type chatContact struct {
 	ID       int64  `json:"id"`
 	Label    string `json:"label"`
-	Name     string `json:"name,omitempty"` // имя видит директор
+	Name     string `json:"name,omitempty"` // ФИО — крупно в списке, должность под ним; пусто — видна только должность (chatNames)
 	Role     string `json:"role"`
 	Unread   int    `json:"unread"`
 	LastAt   string `json:"last_at"`
@@ -154,9 +154,29 @@ func lastLine(body string, files int, deleted bool) string {
 	return ""
 }
 
+// chatNames: как подписан человек в «Сообщениях» — ФИО, должность отдельно (Iliyar, 2026-12-19). Кому чьё имя видно,
+// не меняется: директору — все, сотруднику — если на должности несколько человек; иначе для него остаётся должность.
+func chatNames(u *User) map[int64]string {
+	out := labels()
+	rows, err := db.Query(`SELECT id,name FROM users`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name string
+		rows.Scan(&id, &name)
+		if name != "" && (u.IsDirector() || strings.HasSuffix(out[id], " ("+name+")")) {
+			out[id] = name
+		}
+	}
+	return out
+}
+
 // GET /api/chats: собеседники, непрочитанное, общий чат; директору — ещё и переписки сотрудников.
 func hChats(w http.ResponseWriter, r *http.Request, u *User) {
-	lb := labels()
+	lb, who := labels(), chatNames(u)
 	contacts := []*chatContact{}
 	byID := map[int64]*chatContact{}
 	rows, err := db.Query(`SELECT id,name,role FROM users WHERE active=1 AND deleted=0 AND role<>'pending' AND pass<>'' AND id<>? ORDER BY CASE role WHEN 'director' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, name`, u.ID)
@@ -169,7 +189,7 @@ func hChats(w http.ResponseWriter, r *http.Request, u *User) {
 		var name string
 		rows.Scan(&c.ID, &name, &c.Role)
 		c.Label = lb[c.ID]
-		if u.IsDirector() {
+		if who[c.ID] == name {
 			c.Name = name
 		}
 		contacts = append(contacts, c)
@@ -215,11 +235,11 @@ func hChats(w http.ResponseWriter, r *http.Request, u *User) {
 		var files int
 		db.QueryRow(`SELECT COUNT(*) FROM attachments WHERE owner_kind='msg' AND owner_id=?`, lid).Scan(&files)
 		all["last_at"] = lat
-		all["last_text"] = lb[lsender.Int64] + ": " + lastLine(lbody, files, ldel != "")
+		all["last_text"] = who[lsender.Int64] + ": " + lastLine(lbody, files, ldel != "")
 	}
 	out := map[string]any{"me": u.ID, "contacts": contacts, "all": all}
 	if u.IsDirector() {
-		out["pairs"] = chatPairs(u, lb)
+		out["pairs"] = chatPairs(u, who)
 	}
 	writeJSON(w, out)
 }
