@@ -37,7 +37,7 @@ type statRow struct {
 	Paid    int64      `json:"paid"`
 	Days    int        `json:"days"` // дней на работе
 	Late    int        `json:"late"`
-	Idle    int        `json:"idle"`          // минут на работе без звонков, отрезки от 15 минут; -1 — не считается
+	Idle    int        `json:"idle"`          // минут на работе без звонков, только красный таймер; -1 — не считается
 	IdleN   int        `json:"idle_n"`        // сколько таких отрезков
 	Now     *slIdleNow `json:"now,omitempty"` // таймер сейчас
 	Today   int        `json:"today"`         // звонков сегодня
@@ -417,7 +417,7 @@ func hSaleStats(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	writeJSON(w, map[string]any{"from": from, "to": to, "total": total, "depts": dlist, "sellers": rows, "days": out, "status": status,
 		"statuses": slStatusList(), "names": names, "all": u.IsDirector(), "stuck_days": slStuckDays,
-		"idle_min": int(slIdleRed.Minutes()), "idle_from": idleFrom, "today": todayS()})
+		"idle_min": int(slIdleRed().Minutes()), "idle_edit": slIdleEditor(u), "idle_from": idleFrom, "today": todayS()})
 }
 
 // ---------- удаление отдела ----------

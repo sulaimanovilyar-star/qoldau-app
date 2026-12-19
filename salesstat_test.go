@@ -300,6 +300,34 @@ func TestSaleIdle(t *testing.T) {
 	eq(t, "после работы таймера нет", idle(), "нет")
 	_, s = stat()
 	eq(t, "вечер не добавился", num(s["idle"]), int64(412))
+	// другое время ставит только администратор: ни директор, ни руководитель, ни продажник
+	set("2026-12-14 18:59:00")
+	db.Exec(`UPDATE sessions SET created_at=?,last_seen=?`, nowS(), nowS())
+	adm := num(dir.ok("POST", "/api/users", map[string]any{"login": "adm", "name": "Главный Админ", "role": "admin", "password": "Adm-test-2026x"})["id"])
+	if adm == 0 {
+		t.Fatal("нет администратора")
+	}
+	root := newClient(t, dir.srv)
+	root.ok("POST", "/api/login", map[string]string{"login": "adm", "password": "Adm-test-2026x"})
+	for _, who := range []*client{dir, c["ropa"], me} {
+		who.no("POST", "/api/leads/idle", map[string]any{"min": 20})
+	}
+	for _, bad := range []any{0, -5, 241, "двадцать"} {
+		root.no("POST", "/api/leads/idle", map[string]any{"min": bad})
+	}
+	m, _ = stat()
+	eq(t, "пока 15, руководитель менять не может", fmt.Sprint(m["idle_min"], m["idle_edit"]), "15 false")
+	eq(t, "директор тоже", dir.ok("GET", "/api/leads/stats", nil)["idle_edit"], any(false))
+	eq(t, "администратор может", root.ok("GET", "/api/leads/stats", nil)["idle_edit"], any(true))
+	root.ok("POST", "/api/leads/idle", map[string]any{"min": 20})
+	m, s = stat() // отрезок в 19 минут больше не считается: 143 + 249
+	eq(t, "аналитика по новому времени", fmt.Sprint(m["idle_min"], s["idle"], s["idle_n"]), "20 392 2")
+	saved("18:40", 60)
+	eq(t, "18 минут — ещё не красный", idle(), "18 false false")
+	root.ok("POST", "/api/leads/idle", map[string]any{"min": 18})
+	eq(t, "18 минут — красный", idle(), "18 true false")
+	root.ok("POST", "/api/leads/idle", map[string]any{"min": 15})
+
 	// запись звонков выключена: о звонках программа не знает, таймера нет
 	set("2026-12-15 11:00:00")
 	db.Exec(`UPDATE sessions SET created_at=?,last_seen=?`, nowS(), nowS())

@@ -14,7 +14,7 @@ const csPct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
 const CS_MET = [['leads', 'Лиды', v => `${v} ${plural(v, 'лид', 'лида', 'лидов')}`], ['calls', 'Звонки', v => `${v} ${plural(v, 'звонок', 'звонка', 'звонков')}`], ['paid', 'Оплаты', money], ['idle', 'Без звонков', v => v ? hmin(v) : 'нет']];
 // столбцы таблицы: ключ, название, как показать, меньше — лучше
 const CS_COLS = [['leads', 'Получил лидов'], ['open_min', 'Открывает лид за', csMin], ['active', 'В работе сейчас'], ['stuck', 'Без движения'], ['won', 'Успешно'], ['lost', 'Отказ'],
-  ['calls', 'Звонков'], ['talk', 'Говорил', csTalk], ['idle', 'Без звонков', v => v < 0 ? '—' : v ? hmin(v) : '0 мин'], ['idle_n', 'Раз дольше 15 мин'], ['deals', 'Договоров'], ['paid', 'Оплачено', money], ['days', 'Дней на работе'], ['late', 'Опозданий']];
+  ['calls', 'Звонков'], ['talk', 'Говорил', csTalk], ['idle', 'Без звонков', v => v < 0 ? '—' : v ? hmin(v) : '0 мин'], ['idle_n', () => `Раз дольше ${csF().d.idle_min} мин`], ['deals', 'Договоров'], ['paid', 'Оплачено', money], ['days', 'Дней на работе'], ['late', 'Опозданий']];
 
 async function viewCrmStat() {
   const F = csF();
@@ -42,7 +42,7 @@ function csDraw() {
       ${one ? tile('Получил лидов', T.leads, `открывает ${csFor(T.open_min)}`) : tile('Пришло лидов', T.new, T.wait ? `${T.wait} ${plural(T.wait, 'ждёт', 'ждут', 'ждут')} раздачи` : 'все розданы')}
       ${one ? '' : tile('Открывают новый лид', csFor(T.open_min), `раздают ${csFor(T.give_min)}`)}
       ${tile('Звонков', T.calls, `разговоров на ${csTalk(T.talk)}`)}
-      ${tile('Без звонков', T.idle < 0 ? '—' : T.idle ? hmin(T.idle) : '0 мин', T.idle < 0 ? 'звонков в программе ещё не было' : `${T.idle_n} ${plural(T.idle_n, 'раз', 'раза', 'раз')} дольше ${d.idle_min} минут`, T.idle > 0 ? 'bad' : '')}
+      ${tile('Без звонков', T.idle < 0 ? '—' : T.idle ? hmin(T.idle) : '0 мин', T.idle < 0 ? 'звонков в программе ещё не было' : `${T.idle_n} ${plural(T.idle_n, 'раз', 'раза', 'раз')} дольше ${d.idle_min} ${plural(d.idle_min, 'минуты', 'минут', 'минут')}`, T.idle > 0 ? 'bad' : '')}
       ${tile('Договоров', T.deals, `на ${money(T.amount)}`)}
       ${tile('Оплачено', money(T.paid), `успешно ${T.won}, отказ ${T.lost}`)}
       ${tile('Без движения', T.stuck, `из ${T.active} в работе, ${d.stuck_days} ${plural(d.stuck_days, 'день', 'дня', 'дней')} и больше`, T.stuck ? 'hot' : '')}
@@ -51,7 +51,7 @@ function csDraw() {
     <div class="cs-g"><div class="sl-box"><div class="sl-dh"><h2>По дням</h2><div class="sl-seg" role="group" aria-label="Что показать по дням" style="margin-left:auto">${CS_MET.map(([k, t]) => `<button data-csmet="${k}" class="${F.met === k ? 'on' : ''}" aria-pressed="${F.met === k}">${t}</button>`).join('')}</div></div><div class="cs-ch" id="csCh"></div></div>
       <div class="sl-box"><div class="sl-dh"><h2>Клиенты по статусам</h2><span class="sub">сейчас</span></div><div class="cs-st">${csStatus()}</div></div></div>
     ${one ? '' : `${d.all && !F.dept && d.depts.length > 1 ? csTable('Отделы', d.depts, 'csgo', 'Отдел') : ''}${csTable('Продажники', d.sellers.filter(s => !s.head || s.leads || s.active || s.calls || s.deals || s.paid), 'cswho', 'Продажник')}`}
-    <p class="sub" style="margin:10px 2px 0">«Без движения» — клиент, у которого ${d.stuck_days} ${plural(d.stuck_days, 'день', 'дня', 'дней')} не меняли статус и кому не звонили из Qoldau. Договоры и оплаты — из «Продаж», возвраты вычтены. «Открывает лид за» — обычное время от раздачи до первого открытия.${d.idle_from ? ` «Без звонков» — рабочее время, когда ${d.idle_min} минут и дольше не было ни одного звонка из WhatsApp в Qoldau; обед и «Отойти» не считаются, звонки с телефона программа не видит. Считается с ${fd(d.idle_from)}: тогда записан первый звонок.` : ''}</p>`;
+    <p class="sub" style="margin:10px 2px 0">«Без движения» — клиент, у которого ${d.stuck_days} ${plural(d.stuck_days, 'день', 'дня', 'дней')} не меняли статус и кому не звонили из Qoldau. Договоры и оплаты — из «Продаж», возвраты вычтены. «Открывает лид за» — обычное время от раздачи до первого открытия.${d.idle_from ? ` «Без звонков» — рабочее время, когда ${d.idle_min} ${plural(d.idle_min, 'минуту', 'минуты', 'минут')} и дольше не было ни одного звонка из WhatsApp в Qoldau; обед и «Отойти» не считаются, звонки с телефона программа не видит. Считается с ${fd(d.idle_from)}: тогда записан первый звонок.` : ''}</p>`;
   csChart();
   const again = run(viewCrmStat);
   $$('[data-csper]').forEach(b => b.onclick = () => { F.per = b.dataset.csper; again(); });
@@ -62,6 +62,7 @@ function csDraw() {
   $$('[data-cssort]').forEach(b => b.onclick = () => { F.sort = b.dataset.cssort; csDraw(); });
   $$('[data-csgo]').forEach(b => b.onclick = () => { F.dept = +b.dataset.csgo; again(); scrollTo(0, 0); });
   $$('[data-cswho]').forEach(b => b.onclick = () => { [F.back, F.dept, F.seller] = [F.dept, ...b.dataset.cswho.split('|').map(Number)]; again(); scrollTo(0, 0); });
+  if ($('#csIdle')) $('#csIdle').onclick = csIdleForm;
   if ($('#csAll')) $('#csAll').onclick = () => { F.seller = 0; F.dept = F.back || 0; again(); };
 }
 
@@ -70,9 +71,24 @@ function csTable(title, list, go, first) {
   const F = csF(), rows = [...list].sort((a, b) => (b[F.sort] - a[F.sort]) || a.name.localeCompare(b.name, 'ru')), T = F.d.total;
   const cell = (x, [k, , f]) => `<td class="n${!x[k] || x[k] < 0 ? ' z' : k === 'idle' || k === 'idle_n' ? ' bad' : k === 'stuck' || k === 'late' ? ' hot' : ''}">${f ? f(x[k]) : x[k]}</td>`;
   const dn = id => (F.d.names.find(n => n.id === id) || {}).name || '';
-  return `<div class="sl-box sl-dp"><div class="sl-dh"><h2>${title}</h2><span class="sub">нажми на ${go === 'csgo' ? 'отдел' : 'имя'}, чтобы открыть подробно</span></div>${rows.length ? `<div style="overflow-x:auto"><table class="sl-tb cs-tb"><tr><th>${first}</th>${CS_COLS.map(([k, t]) => `<th class="n"><button data-cssort="${k}" class="${F.sort === k ? 'on' : ''}" title="Поставить самые большие сверху">${t}${F.sort === k ? ' ↓' : ''}</button></th>`).join('')}</tr>
+  return `<div class="sl-box sl-dp"><div class="sl-dh"><h2>${title}</h2><span class="sub">нажми на ${go === 'csgo' ? 'отдел' : 'имя'}, чтобы открыть подробно</span></div>${rows.length ? `<div style="overflow-x:auto"><table class="sl-tb cs-tb"><tr><th>${first}</th>${CS_COLS.map(([k, t]) => `<th class="n"><button data-cssort="${k}" class="${F.sort === k ? 'on' : ''}" title="Поставить самые большие сверху">${typeof t === 'function' ? t() : t}${F.sort === k ? ' ↓' : ''}</button></th>`).join('')}</tr>
     ${rows.map(x => `<tr><td><button class="cs-nm" data-${go}="${go === 'csgo' ? x.id : x.dept_id + '|' + x.id}">${esc(x.name)}</button>${x.head ? ' <span class="tag">руководитель</span>' : ''}${go === 'cswho' ? `<span class="sl-sub">${x.gone ? 'не в отделе' : slLive(x)}${!F.dept && F.d.names.length > 1 ? ' · ' + esc(dn(x.dept_id)) : ''}</span>` : ''}</td>${CS_COLS.map(c => cell(x, c)).join('')}</tr>`).join('')}
     ${rows.length > 1 ? `<tr class="sum"><td>Всего</td>${CS_COLS.map(c => cell(T, c)).join('')}</tr>` : ''}</table></div>` : '<p class="sub sl-empty">В отделе пока нет продажников.</p>'}</div>`;
+}
+
+// через сколько минут без звонка таймер краснеет: меняет только администратор
+function csIdleForm() {
+  const n = csF().d.idle_min;
+  modal(`<h2>Таймер «Без звонка»</h2><form id="csIf"><label class="f">Через сколько минут становится красным<input type="number" name="min" min="1" max="240" step="1" required value="${n}"></label>
+      <p class="sub" style="margin-top:10px">Одно время для всех отделов. Аналитика за прошлые дни тоже пересчитается по новому времени. Менять может только администратор.</p>
+      <div class="row" style="margin-top:12px"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    const f = $('#csIf', el); f.min.select();
+    f.onsubmit = run(async e => {
+      e.preventDefault();
+      const r = await api('POST', '/api/leads/idle', { min: +f.min.value });
+      close(); toast(`Таймер станет красным через ${r.min} мин`); viewCrmStat();
+    });
+  });
 }
 
 // кто чем занят прямо сейчас: сверху те, кто дольше всех не звонит
@@ -80,7 +96,7 @@ function csNow() {
   const d = csF().d, l = d.sellers.filter(s => !s.head && !s.gone && s.live), rank = s => s.now ? (s.now.call ? 0 : 1 + s.now.min) : s.live.color === 'green' ? 0 : -1;
   if (!l.length) return '';
   const red = l.filter(s => s.now && s.now.red).length;
-  return `<div class="sl-box sl-dp"><div class="sl-dh"><h2>Сейчас</h2><span class="sub">${red ? `${red} ${plural(red, 'продажник', 'продажника', 'продажников')} не ${plural(red, 'звонит', 'звонят', 'звонят')} ${d.idle_min} минут и дольше` : 'кто чем занят'}</span></div><div class="cs-now">${l.sort((a, b) => rank(b) - rank(a)).map(s => `<button class="cs-w${s.now && s.now.red ? ' red' : ''}" data-cswho="${s.dept_id}|${s.id}"><span class="av" data-uid="${s.id}">${esc(initials(s.name))}</span><span><b>${esc(s.name)}</b><span class="sl-sub">${slLive(s)}</span>${idleTag(s.now)}</span><span class="n"><b>${s.today}</b><span class="sl-sub">${plural(s.today, 'звонок', 'звонка', 'звонков')} сегодня</span></span></button>`).join('')}</div></div>`;
+  return `<div class="sl-box sl-dp"><div class="sl-dh"><h2>Сейчас</h2><span class="sub">${red ? `${red} ${plural(red, 'продажник', 'продажника', 'продажников')} не ${plural(red, 'звонит', 'звонят', 'звонят')} ${d.idle_min} ${plural(d.idle_min, 'минуту', 'минуты', 'минут')} и дольше` : 'кто чем занят'}</span><span class="row sub" style="margin-left:auto;gap:10px">Таймер красный через ${d.idle_min} мин${d.idle_edit ? '<button class="btn sm" id="csIdle">Изменить</button>' : ''}</span></div><div class="cs-now">${l.sort((a, b) => rank(b) - rank(a)).map(s => `<button class="cs-w${s.now && s.now.red ? ' red' : ''}" data-cswho="${s.dept_id}|${s.id}"><span class="av" data-uid="${s.id}">${esc(initials(s.name))}</span><span><b>${esc(s.name)}</b><span class="sl-sub">${slLive(s)}</span>${idleTag(s.now)}</span><span class="n"><b>${s.today}</b><span class="sl-sub">${plural(s.today, 'звонок', 'звонка', 'звонков')} сегодня</span></span></button>`).join('')}</div></div>`;
 }
 
 function csStatus() {

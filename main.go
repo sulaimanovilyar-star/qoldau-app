@@ -623,7 +623,8 @@ func routes() http.Handler {
 	d("POST /api/leads/dept", noRepeat(hSaleLeadDept)) // новый отдел продаж или состав
 	d("GET /api/leads/dept/{id}", hSaleLeadDeptUse)
 	d("POST /api/leads/dept/{id}/delete", hSaleLeadDeptDelete)
-	a("GET /api/leads/stats", hSaleStats) // «Аналитика»: кто как работает (salesstat.go)
+	a("POST /api/leads/idle", hSaleIdleSet) // через сколько минут таймер красный: только администратор
+	a("GET /api/leads/stats", hSaleStats)   // «Аналитика»: кто как работает (salesstat.go)
 	a("POST /api/leads/{id}/status", hSaleLeadStatus)
 	a("PATCH /api/leads/{id}", hSaleLeadEdit)
 	a("DELETE /api/leads/{id}", hSaleLeadDelete)

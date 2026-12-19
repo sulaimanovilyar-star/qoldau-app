@@ -711,7 +711,7 @@ function drawLive() {
   b.innerHTML = `<i aria-hidden="true"></i><span>${esc(l.text ? l.text[0].toUpperCase() + l.text.slice(1) : 'Статус')}${l.late_min ? ` · <b class="late">опоздание ${hmin(l.late_min)}</b>` : ''}</span>`;
 }
 const setStatus = st => { if (st) { S.status = st; drawLive(); drawIdle(); } };
-// таймер «Без звонка» (Илияр, 19.12.2026): сколько продажник на работе никому не звонит; 15 минут — красный (salesidle.go)
+// таймер «Без звонка» (Илияр, 19.12.2026): сколько продажник на работе никому не звонит; через 15 минут (меняет администратор) — красный (salesidle.go)
 const idleText = x => x.call ? 'Звонит сейчас' : x.min < 1 ? 'Только что звонил' : `Без звонка ${hmin(x.min)}`;
 const idleTag = x => x ? `<span class="idle ${x.call ? 'call' : x.red ? 'red' : ''}">${navIcon('calls')}${idleText(x)}</span>` : '';
 function drawIdle() {

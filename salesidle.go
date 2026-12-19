@@ -1,7 +1,7 @@
 package main
 
-// Таймер «Без звонка» (Илияр, 19.12.2026): сколько продажник на работе никому не звонит. 15 минут и больше — красный;
-// в «Аналитике» — сколько всего времени он так просидел и сколько раз.
+// Таймер «Без звонка» (Илияр, 19.12.2026): сколько продажник на работе никому не звонит. 15 минут и больше — красный
+// (сколько минут, меняет только администратор); в «Аналитике» — сколько всего времени он так просидел и сколько раз.
 //
 // Считается только рабочее время: человек пришёл, идут рабочие часы, не обед и он не отмечал «Отойти». В выходной — если
 // он вышел на работу. Звонок — любой набор из WhatsApp внутри Qoldau, клиент мог и не ответить; звонки с телефона
@@ -17,10 +17,40 @@ import (
 	"time"
 )
 
-const (
-	slIdleRed   = 15 * time.Minute
-	slCallFresh = 100 * time.Second // программа напоминает об идущем звонке каждые 45 секунд; замолчала — звонок кончился
-)
+// программа напоминает об идущем звонке каждые 45 секунд; замолчала — звонок кончился
+const slCallFresh = 100 * time.Second
+
+func init() { DefaultSettings["sales_idle_min"] = "15" }
+
+// slIdleRed: через сколько времени без звонка таймер краснеет.
+func slIdleRed() time.Duration {
+	n := settingInt("sales_idle_min")
+	if n < 1 {
+		n = 15
+	}
+	return time.Duration(n) * time.Minute
+}
+
+// slIdleEditor: менять это время может только администратор — не директор и не РОП.
+func slIdleEditor(u *User) bool { return u.Role == "admin" && u.AsBy == 0 }
+
+// POST /api/leads/idle {min}
+func hSaleIdleSet(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct {
+		Min int `json:"min"`
+	}
+	if !slIdleEditor(u) {
+		fail(w, 403, "Это время меняет только администратор")
+		return
+	}
+	if readJSON(r, &in) != nil || in.Min < 1 || in.Min > 240 {
+		fail(w, 400, "Поставь от 1 до 240 минут")
+		return
+	}
+	setSetting("sales_idle_min", strconv.Itoa(in.Min))
+	auditDetail(r, strconv.Itoa(in.Min)+" мин")
+	writeJSON(w, map[string]any{"min": in.Min})
+}
 
 type slSpan struct{ a, b time.Time }
 
@@ -115,7 +145,7 @@ type slIdleNow struct {
 }
 
 type slIdle struct {
-	Idle time.Duration // время без звонков, отрезки по 15 минут и дольше
+	Idle time.Duration // время без звонков, только отрезки, когда таймер был красным
 	N    int           // сколько таких отрезков
 	day  map[string]time.Duration
 	now  *slIdleNow // только за сегодня и только пока человек на работе
@@ -143,7 +173,7 @@ func slIdleOf(users []int64, from, to string) (map[int64]*slIdle, error) {
 		user int64
 		day  string
 	}
-	t, today, first := now(), todayS(), slIdleFrom()
+	t, today, first, red := now(), todayS(), slIdleFrom(), slIdleRed()
 	ws, we, ls, le := setting("work_start"), setting("work_end"), setting("lunch_start"), setting("lunch_end")
 
 	work, ends := map[key][]slSpan{}, map[key]time.Time{}
@@ -218,7 +248,7 @@ func slIdleOf(users []int64, from, to string) (map[int64]*slIdle, error) {
 			known = spanCut(w, last, first)
 		}
 		gap := func(a, b time.Time) {
-			if d := spanIn(known, a, b); d >= slIdleRed {
+			if d := spanIn(known, a, b); d >= red {
 				x.Idle += d
 				x.N++
 				x.day[k.day] += d
@@ -231,7 +261,7 @@ func slIdleOf(users []int64, from, to string) (map[int64]*slIdle, error) {
 		gap(last, hm(k.day, "00:00").AddDate(0, 0, 1))
 		if k.day == today && len(w) > 0 && !t.Before(hm(today, ws)) && t.Before(hm(today, we)) && !(!t.Before(hm(today, ls)) && t.Before(hm(today, le))) {
 			d := spanIn(w, last, t)
-			x.now = &slIdleNow{Min: int(d.Minutes()), Red: !calling && d >= slIdleRed, Call: calling}
+			x.now = &slIdleNow{Min: int(d.Minutes()), Red: !calling && d >= red, Call: calling}
 		}
 	}
 	return out, nil
