@@ -138,7 +138,7 @@ const netClosedMsg = "Вход из дома для этой учётки зак
 // сотрудников и настройки входа из дома (кто узнает чужой пароль, не откроет из дома доступ другим).
 func netOfficeOnly(p string) bool {
 	return p == "/api/security/key" || p == "/api/security/key-saved" || strings.HasPrefix(p, "/api/teachnet") ||
-		p == "/api/leads" || strings.HasPrefix(p, "/api/leads/") || // лиды продаж, как и CRM, — телефоны клиентов
+		p == "/api/leads" || strings.HasPrefix(p, "/api/leads/") || p == "/api/my/leads" || strings.HasPrefix(p, "/api/my/leads/") || // лиды продаж, как и CRM, — телефоны клиентов
 		p == "/api/weblog" || // журнал сайтов сотрудников смотрят только в офисе (weblog.go)
 		(strings.HasPrefix(p, "/api/users/") && strings.HasSuffix(p, "/password-view")) ||
 		(strings.HasPrefix(p, "/api/students/") && strings.HasSuffix(p, "/apply-note")) // закрытая заметка подачи (apps.go)

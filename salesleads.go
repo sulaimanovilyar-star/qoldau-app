@@ -10,8 +10,8 @@ package main
 // Сама программа отдаёт только тому, кто сейчас на работе (зелёный статус), и только в рабочие часы: ночные лиды
 // утром снова ждут руководителя свои 10 минут.
 //
-// Кто что видит: руководитель — лиды своего отдела; директор и администратор — все отделы; остальным закрыто
-// (экран продажника — следующий шаг). Отдел — тот же, что в «Зарплата → Продажники» (sp_depts), сколько их ни будет.
+// Кто что видит: руководитель — лиды своего отдела; директор и администратор — все отделы; продажник — только
+// своих клиентов (myleads.go); остальным закрыто. Отдел — тот же, что в «Зарплата → Продажники» (sp_depts), сколько их ни будет.
 //
 // «Новый» у продажника — лид, который он ещё не открыл (opened_at пусто). Когда лид передают другому, статус
 // остаётся, а сам лид у нового продажника снова «новый».
@@ -372,13 +372,17 @@ func slStart() {
 	}
 }
 
-// slBadge: число у пункта «Лиды»: руководителю и директору — сколько ждут раздачи.
+// slBadge: число у пункта «Лиды»: руководителю и директору — сколько ждут раздачи, продажнику (и руководителю,
+// который взял лид себе) — сколько новых он ещё не открыл.
 func slBadge(u *User) int {
 	depts, err := slDeptsOf(u)
 	if err != nil {
 		return 0
 	}
 	n := 0
+	if salesRole(u.Role) {
+		db.QueryRow(`SELECT COUNT(*) FROM sale_leads WHERE seller_id=? AND opened_at=''`, u.ID).Scan(&n)
+	}
 	for _, d := range depts {
 		n += d.Wait
 	}
@@ -433,11 +437,7 @@ func hSaleLeads(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		wait = append(wait, l...)
 	}
-	st := []map[string]string{{"key": "new", "name": "Новые"}}
-	for _, s := range slStatuses {
-		st = append(st, map[string]string{"key": s.Key, "name": s.Name})
-	}
-	writeJSON(w, map[string]any{"depts": depts, "sellers": sellers, "wait": wait, "statuses": st, "now": nowS(), "all": u.IsDirector()})
+	writeJSON(w, map[string]any{"depts": depts, "sellers": sellers, "wait": wait, "statuses": slStatusList(), "now": nowS(), "all": u.IsDirector()})
 }
 
 // GET /api/leads/list?dept=&seller=&status=&q=&offset=: розданные лиды, по 100.
@@ -472,17 +472,8 @@ func hSaleLeadsList(w http.ResponseWriter, r *http.Request, u *User) {
 		args = append(args, st)
 	}
 	if s := strings.TrimSpace(q.Get("q")); s != "" {
-		// name_lc — имя маленькими буквами: SQLite сам кириллицу не приводит; телефон — по цифрам
-		cond := `instr(name_lc,?)>0`
-		args = append(args, strings.ToLower(s))
-		if d := onlyDigits(s); len(d) >= 3 {
-			if len(d) > 10 && d[0] == '8' {
-				d = "7" + d[1:]
-			}
-			cond += ` OR phone LIKE ?`
-			args = append(args, "%"+d+"%")
-		}
-		where += ` AND (` + cond + `)`
+		c, a := slFindCond(s)
+		where, args = where+c, append(args, a...)
 	}
 	var total int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM sale_leads WHERE `+where, args...).Scan(&total); err != nil {
@@ -503,6 +494,28 @@ func hSaleLeadsList(w http.ResponseWriter, r *http.Request, u *User) {
 		x.Seller = names[x.SellerID]
 	}
 	writeJSON(w, map[string]any{"rows": l, "total": total, "page": slPage})
+}
+
+// slFindCond: поиск по имени или телефону. name_lc — имя маленькими буквами: SQLite сам кириллицу не приводит.
+func slFindCond(s string) (string, []any) {
+	cond, args := `instr(name_lc,?)>0`, []any{strings.ToLower(s)}
+	if d := onlyDigits(s); len(d) >= 3 {
+		if len(d) > 10 && d[0] == '8' {
+			d = "7" + d[1:]
+		}
+		cond += ` OR phone LIKE ?`
+		args = append(args, "%"+d+"%")
+	}
+	return ` AND (` + cond + `)`, args
+}
+
+// slStatusList: разделы для экрана, «Новые» первыми.
+func slStatusList() []map[string]string {
+	st := []map[string]string{{"key": "new", "name": "Новые"}}
+	for _, s := range slStatuses {
+		st = append(st, map[string]string{"key": s.Key, "name": s.Name})
+	}
+	return st
 }
 
 // slOne: лид из отделов этого человека; nil — ответ с ошибкой уже отправлен.
@@ -777,10 +790,12 @@ func hSaleLeadGive(w http.ResponseWriter, r *http.Request, u *User) {
 
 // POST /api/leads/{id}/status {status}
 func hSaleLeadStatus(w http.ResponseWriter, r *http.Request, u *User) {
-	l := slOne(w, r, u)
-	if l == nil {
-		return
+	if l := slOne(w, r, u); l != nil {
+		slSetStatus(w, r, u, l)
 	}
+}
+
+func slSetStatus(w http.ResponseWriter, r *http.Request, u *User, l *saleLead) {
 	var in struct {
 		Status string `json:"status"`
 	}
@@ -794,8 +809,13 @@ func hSaleLeadStatus(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	if l.Status != in.Status {
 		// сменил руководитель — лид уже разобран, «новым» у продажника он не висит
-		if _, err := db.Exec(`UPDATE sale_leads SET status=?,status_at=?,opened_at=CASE WHEN opened_at='' THEN ? ELSE opened_at END WHERE id=?`, in.Status, nowS(), nowS(), l.ID); err != nil {
+		res, err := db.Exec(`UPDATE sale_leads SET status=?,status_at=?,opened_at=CASE WHEN opened_at='' THEN ? ELSE opened_at END WHERE id=? AND seller_id=?`, in.Status, nowS(), nowS(), l.ID, l.SellerID)
+		if err != nil {
 			fail(w, 500, err.Error())
+			return
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			fail(w, 409, "Лид только что передали другому продажнику")
 			return
 		}
 		slLog(db, l.ID, u.ID, "Статус: "+slStatusName(in.Status))

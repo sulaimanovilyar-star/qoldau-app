@@ -316,7 +316,7 @@ async function tkPoll(force) {
     setBadge('feed', S.view === 'feed' ? 0 : (r.feed_new || 0));
     const notes = [];
     if (S.meta.leads) { // новый лид ждёт раздачи (leads.js)
-      if (INB.leads != null && r.leads > INB.leads && S.view !== 'leads') notes.push(`Новый лид ждёт раздачи. Всего ждут: ${r.leads}`);
+      if (INB.leads != null && r.leads > INB.leads && S.view !== 'leads') notes.push(S.me.role === 'sales' ? `Тебе отдали новый лид. Новых: ${r.leads}` : `Новый лид. Ждут: ${r.leads}`);
       INB.leads = r.leads; setBadge('leads', r.leads || 0);
     }
     let msgNew = false;

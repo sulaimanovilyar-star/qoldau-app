@@ -5,7 +5,7 @@
 NAV_ICON.leads = 'M3 12h5l2 3h4l2-3h5M5 5h14l2 7v7H3v-7z';
 const SL_COLOR = { new: '#4d8dff', work: '#d7f56a', touch: '#7af0c0', noans: '#ff8f8f', school: '#8fc4ff', master: '#d98cff', push: '#ffe14d', decide: '#ffb84d', won: '#34c77b', lost: '#b9bec6' };
 const SL_MODES = [['hand', 'Вручную'], ['mix', 'Вручную + сама через 10 минут'], ['auto', 'Автоматически']];
-const slF = () => S.leadsF || (S.leadsF = { dept: 0, sel: new Set(), pick: {}, bulk: 0, st: '', seller: 0, q: '', rows: [], total: 0, d: null });
+const slF = () => S.leadsF && S.leadsF.uid === S.me.id ? S.leadsF : (S.leadsMine = false, S.leadsF = { uid: S.me.id, dept: 0, sel: new Set(), pick: {}, bulk: 0, st: '', seller: 0, q: '', rows: [], total: 0, d: null });
 const slDot = k => `<i class="sl-dot" style="background:${SL_COLOR[k] || 'var(--mut)'}"></i>`;
 const slName = l => l.name || 'Без имени';
 const slStName = k => ((slF().d.statuses.find(x => x.key === k) || {}).name || '');
@@ -60,6 +60,7 @@ function slDraw() {
   const picked = d.wait.filter(l => F.sel.has(l.id)), pd = [...new Set(picked.map(l => l.dept_id))];
   const nWait = d.depts.filter(x => !dept || x.id === dept).reduce((a, x) => a + x.wait, 0);
   const nm = id => (d.depts.find(x => x.id === id) || {}).name || '';
+  const me = d.sellers.find(s => s.id === S.me.id), mine = me ? Object.values(me.counts).reduce((a, n) => a + n, 0) : 0; // руководитель взял лиды себе
   const sellers = d.sellers.filter(s => !dept || s.dept_id === dept);
   const cnt = k => sellers.filter(s => !F.seller || s.id === F.seller).reduce((a, s) => a + (s.counts[k] || 0), 0);
   const total = d.statuses.reduce((a, s) => a + cnt(s.key), 0);
@@ -70,7 +71,7 @@ function slDraw() {
       <select data-slpick="${l.id}" aria-label="Кому отдать">${slOpts(l.dept_id, F.pick[l.id] || 0, 'Кому отдать')}</select>
       <button class="btn sm ${F.pick[l.id] ? 'p' : ''}" data-slgive="${l.id}">Отдать</button></div>`;
   $('#main').innerHTML = `<div class="bar"><div><h1>Новые лиды</h1><p class="sub">${nWait ? `${nWait} ${plural(nWait, 'ждёт', 'ждут', 'ждут')} раздачи` : 'Все лиды розданы'}${D ? ' · ' + esc(D.name) : ''}${D && D.head && d.all ? ' · руководитель: ' + esc(D.head) : ''}</p></div>
-      <button class="btn p" id="slAdd">+ Добавить лид</button></div>
+      <div class="row">${mine ? `<button class="btn" id="slMine">Мои лиды · ${mine}</button>` : ''}<button class="btn p" id="slAdd">+ Добавить лид</button></div></div>
     ${many ? `<div class="filters" style="margin-bottom:10px">${[{ id: 0, name: 'Все отделы', wait: d.depts.reduce((a, x) => a + x.wait, 0) }, ...d.depts].map(x => `<button data-sldept="${x.id}" class="${dept === x.id ? 'on' : ''}">${esc(x.name)}${x.wait ? ` · ${x.wait}` : ''}</button>`).join('')}</div>` : ''}
     ${D ? `<div class="sl-mode"><span class="sub">Раздача</span><div class="sl-seg" role="group" aria-label="Раздача лидов">${SL_MODES.map(([k, t]) => `<button data-slmode="${k}" class="${D.mode === k ? 'on' : ''}" aria-pressed="${D.mode === k}">${t}</button>`).join('')}</div></div>` : ''}
     <div class="sl-g"><div class="sl-box">
@@ -105,6 +106,7 @@ async function slGive(items, seller) {
 
 function slBind(dept) {
   const F = slF(), again = run(viewLeads);
+  if ($('#slMine')) $('#slMine').onclick = () => { S.leadsMine = true; render(); };
   $('#slAdd').onclick = () => slForm(null, dept);
   $$('[data-sldept]').forEach(b => b.onclick = () => { F.dept = +b.dataset.sldept; F.seller = 0; F.sel.clear(); again(); });
   $$('[data-slmode]').forEach(b => b.onclick = run(async () => {
@@ -172,10 +174,9 @@ function slForm(l, dept) {
   });
 }
 
-VIEWS.leads = viewLeads;
 // пока раздел открыт, он сам обновляется: новые лиды и время до раздачи. Не мешаем, когда человек выбирает или печатает
 setInterval(() => {
-  if (!S.me || S.view !== 'leads' || document.hidden || $('.modal')) return;
+  if (!S.me || S.view !== 'leads' || $('#mlRows') || document.hidden || $('.modal')) return;
   const a = document.activeElement;
   if (a && a.closest && a.closest('#main') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox') return;
   viewLeads().catch(() => { });

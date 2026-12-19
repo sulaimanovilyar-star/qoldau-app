@@ -42,6 +42,16 @@ const I18N_SRC = `
 Мои клиенты|Менің клиенттерім|My clients|我的客户
 Вузы|ЖОО|Universities|大学
 Вузы-партнёры|Серіктес ЖОО|Partner universities|合作大学
+Мои лиды|Менің лидтерім|My leads|我的线索
+Выбери клиента слева|Сол жақтан клиентті таңда|Choose a client on the left|请在左侧选择客户
+Здесь откроется чат с ним в твоём рабочем WhatsApp.|Мұнда оның чаты жұмыс WhatsApp-ыңда ашылады.|The chat opens here in your work WhatsApp.|聊天将在你的工作WhatsApp中打开。
+Открываю чат…|Чатты ашып жатырмын…|Opening chat…|正在打开聊天…
+Открыть чат ещё раз|Чатты қайта ашу|Open chat again|重新打开聊天
+Здесь пока никого нет|Мұнда әзірге ешкім жоқ|No one here yet|这里还没有人
+Как зовут клиента|Клиенттің аты кім|Client's name|客户姓名
+Чат открывается в программе Qoldau|Чат Qoldau бағдарламасында ашылады|The chat opens in the Qoldau app|聊天在Qoldau程序中打开
+Написать в WhatsApp|WhatsApp-та жазу|Write in WhatsApp|在WhatsApp中写
+Новых лидов нет. Когда руководитель отдаст тебе клиента, он появится здесь.|Жаңа лид жоқ. Жетекші саған клиент бергенде осында шығады.|No new leads. A client will appear here when your manager assigns one.|暂无新线索。主管分配客户后会显示在这里。
 Лиды|Лидтер|Leads|线索
 Новые лиды|Жаңа лидтер|New leads|新线索
 Розданные лиды|Таратылған лидтер|Assigned leads|已分配线索

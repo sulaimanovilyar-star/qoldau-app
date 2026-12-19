@@ -800,3 +800,28 @@ body.kbar .toast{bottom:64px}body.kbar .setsave{bottom:46px}
 .sl-log{max-height:220px;overflow-y:auto}.sl-log>div{display:grid;grid-template-columns:130px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.sl-log>div:last-child{border-bottom:0}
 @media (max-width:1180px){.sl-g{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){.sl-row{grid-template-columns:20px minmax(0,1fr) auto;row-gap:8px}.sl-row .sl-wait{grid-column:2/4}.sl-row select{grid-column:2}.sl-bulk select{width:100%}.sl-log>div{grid-template-columns:minmax(0,1fr);gap:0}}
+/* чат и сайты программа кладёт поверх страницы по месту на экране: раздел не должен в этот момент двигаться */
+body.webv .main.enter>*{animation:none}
+/* «Лиды» у продажника (myleads.js): статусы, клиенты, чат WhatsApp, карточка */
+.ml{flex:1;min-height:0;display:grid;grid-template-columns:228px 264px minmax(0,1fr) 284px}
+.ml>div{min-width:0;min-height:0;border-right:1px solid var(--line)}.ml>div:last-child{border-right:0}
+.ml-st{background:var(--win);padding:10px 8px;overflow-y:auto}.ml-h{padding:6px 10px;font-size:12px;font-weight:600;color:var(--mut)}
+.ml-st button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:4px;width:100%;min-height:38px;padding:7px 10px;border-radius:8px;font-size:14.5px;cursor:pointer}
+.ml-st button span{flex:1;min-width:0}.ml-st button .cnt{flex:none;min-width:20px}.ml-st b{font-weight:500;font-size:13px;color:var(--mut)}
+.ml-st button:hover{background:var(--pan)}.ml-st button.on{background:var(--acc2);color:var(--acct);font-weight:600}.ml-st button.on b{color:var(--acct)}
+.ml-st button:focus-visible,.ml-it:focus-visible,.ml-ss button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.ml-list{background:var(--win);display:flex;flex-direction:column}.ml-q{display:grid;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.ml-q input,.ml-q select{width:100%}.ml-q select{display:none}
+.ml-rows{flex:1;min-height:0;overflow-y:auto}
+.ml-it{all:unset;box-sizing:border-box;display:block;width:100%;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.ml-it:hover{background:var(--pan)}.ml-it.on{background:var(--acc2)}
+.ml-it .t{display:flex;justify-content:space-between;gap:8px}.ml-it .t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ml-it .t span{font-size:12px;color:var(--mut);flex:none}
+.ml-it .p{display:block;margin-top:1px;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml-chat{display:flex;flex-direction:column}
+.ml-card{background:var(--bg);padding:12px;overflow-y:auto}.ml-card:empty{display:none}.ml-chat:has(+.ml-card:empty){grid-column:3/-1}
+.ml-box{background:var(--win);border-radius:12px;box-shadow:var(--sh);padding:12px;margin-bottom:12px}.ml-box h3{margin:0 0 4px;overflow-wrap:anywhere}
+.ml-ph{font-size:14.5px}.ml-say{margin-top:8px;padding:8px 10px;border-radius:9px;background:var(--pan);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow-y:auto}
+.ml-ss{display:grid;gap:2px}.ml-ss button{all:unset;box-sizing:border-box;display:flex;align-items:center;min-height:36px;padding:6px 10px;border-radius:8px;border:1px solid transparent;font-size:14px;cursor:pointer}
+.ml-ss button:hover{background:var(--pan)}.ml-ss button.on{background:var(--acc2);border-color:var(--acc);font-weight:600}
+@media (max-width:1560px){.ml{grid-template-columns:244px minmax(0,1fr) 246px}.ml-st{display:none}.ml-chat:has(+.ml-card:empty){grid-column:2/-1}.ml-q select{display:block}}
+@media (max-width:1180px){.ml{grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.ml-list{grid-row:1/3}.ml-card{grid-column:2;grid-row:1;max-height:42vh;border-bottom:1px solid var(--line)}.ml-chat{grid-column:2}.ml-chat:has(+.ml-card:empty){grid-row:1/3}.ml-ss{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.ml{display:flex;flex-direction:column;overflow-y:auto}.ml>div{border-right:0;flex:none}.ml-card{order:0;max-height:none;overflow:visible}.ml-chat{order:1;flex:none;min-height:150px}.ml-list{order:2;flex:none}.ml-rows{overflow:visible}}

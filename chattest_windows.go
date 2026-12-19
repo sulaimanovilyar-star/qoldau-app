@@ -1,0 +1,135 @@
+//go:build windows && panetest
+
+package main
+
+// Проверка «чат клиента в той же вкладке WhatsApp» (wachat_windows.go) на своей странице вместо WhatsApp:
+//
+//	set QOLDAU_POC_DIR=<папка>
+//	qpoc.exe chattest
+//
+// Страница устроена похоже: список #side, чат #main, ссылки whatsapp:// понимает сама, а с ?plain=1 — нет.
+// Итог — в <папка>\chat-log.txt: «ок» или «ПЛОХО» по каждому пункту.
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	webview2 "github.com/jchv/go-webview2"
+)
+
+const chatFakeHTML = `<!doctype html><meta charset="utf-8"><title>чат: нет</title><style>body{margin:0}#app>div{min-width:900px;display:flex;height:100vh}.l{flex:0 0 340px;background:#111b21}.r{flex:1;max-width:60%%;background:#0b141a}</style>
+<div id="app"><div><div class="l"><div id="side">список чатов</div></div><div class="r" id="r"></div></div></div><script>
+const show=p=>{document.title='чат: '+p;document.getElementById('r').innerHTML='<div id="main">'+p+'</div>'};
+const q=new URLSearchParams(location.search).get('phone');if(q)setTimeout(()=>show(q+' заново'),300);
+if(%v)document.addEventListener('click',e=>{const a=e.target.closest('a');if(a&&a.href.startsWith('whatsapp://')){e.preventDefault();show(new URL(a.href).searchParams.get('phone')+' сразу')}});
+</script>`
+
+func init() {
+	old := probeMain
+	probeMain = func() bool {
+		if len(os.Args) > 1 && os.Args[1] == "chattest" {
+			cmdChatTest()
+			return true
+		}
+		return old != nil && old()
+	}
+}
+
+func cmdChatTest() {
+	runtime.LockOSThread()
+	base := os.Getenv("QOLDAU_POC_DIR")
+	if base == "" {
+		os.Exit(2)
+	}
+	lf, err := os.Create(filepath.Join(base, "chat-log.txt"))
+	if err != nil {
+		os.Exit(2)
+	}
+	defer lf.Close()
+	understands := true
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, chatFakeHTML, understands)
+	}))
+	waSites = append(waSites, "127.0.0.1")
+	webHome["wa"] = "http://" + ln.Addr().String() + "/"
+	webProfilesDir = filepath.Join(base, "web")
+	raw := webview2.NewWithOptions(webview2.WebViewOptions{DataPath: filepath.Join(base, "main"), WindowOptions: webview2.WindowOptions{Title: "Проверка чата", Width: 1200, Height: 800}})
+	if raw == nil {
+		fmt.Fprintln(lf, "нет движка")
+		return
+	}
+	defer raw.Destroy()
+	raw.SetHtml("<body>проверка")
+	h := newWebHost(raw, uintptr(raw.Window()))
+	do := func(c webCmd) { raw.Dispatch(func() { h.do(c) }) }
+	ask := func(js string) string {
+		ch := make(chan string, 1)
+		raw.Dispatch(func() {
+			if p := h.panes["wa"]; p != nil && p.wv != nil {
+				h.exec(p, js, func(s string) { ch <- s })
+			} else {
+				ch <- ""
+			}
+		})
+		select {
+		case s := <-ch:
+			return strings.Trim(s, `"`)
+		case <-time.After(3 * time.Second):
+			return "нет ответа"
+		}
+	}
+	want := func(what, js, exp string) {
+		got := ""
+		for i := 0; i < 40; i++ {
+			if got = ask(js); got == exp {
+				fmt.Fprintf(lf, "ок: %s\n", what)
+				return
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+		fmt.Fprintf(lf, "ПЛОХО: %s: %q, а надо %q\n", what, got, exp)
+	}
+	const (
+		title = `document.title`
+		list  = `document.querySelector('.l').getBoundingClientRect().width>0?'виден':'спрятан'`
+		wide  = `document.querySelector('.r').getBoundingClientRect().width===innerWidth&&document.documentElement.scrollWidth<=innerWidth?'во всю ширину':'нет'`
+	)
+	show := webCmd{Op: "show", Pane: "wa", W: 600, H: 600, One: true}
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		do(webCmd{Op: "profile", Profile: "t", Free: true})
+		do(show)
+		do(webCmd{Op: "chat", Phone: "77000001241"}) // движок ещё не готов: чат откроется вместе с ним
+		want("первый чат, вкладка ещё не была открыта", title, "чат: 77000001241 заново")
+		want("список чатов WhatsApp спрятан", list, "спрятан")
+		want("чат во всю ширину, без прокрутки вбок", wide, "во всю ширину")
+		do(webCmd{Op: "chat", Phone: "77000003705"})
+		want("второй чат — без перезагрузки", title, "чат: 77000003705 сразу")
+		want("список всё ещё спрятан", list, "спрятан")
+		do(webCmd{Op: "chat", Phone: `1"+alert(1)+"`})
+		time.Sleep(400 * time.Millisecond)
+		want("кривой номер не открывается", title, "чат: 77000003705 сразу")
+		do(webCmd{Op: "show", Pane: "wa", W: 1000, H: 600})
+		want("в пункте меню WhatsApp список виден", list, "виден")
+		do(show)
+		want("снова в «Лидах» — спрятан", list, "спрятан")
+		understands = false
+		do(webCmd{Op: "reload", Pane: "wa"})
+		want("страница загрузилась заново", `performance.getEntriesByType('navigation')[0].type`, "reload")
+		time.Sleep(600 * time.Millisecond)
+		do(webCmd{Op: "chat", Phone: "77000008419"})
+		want("страница ссылку не понимает — открыли адресом", title, "чат: 77000008419 заново")
+		want("после перезагрузки список спрятан", list, "спрятан")
+		fmt.Fprintln(lf, "вкладок открыто:", len(h.panes))
+		raw.Dispatch(raw.Terminate)
+	}()
+	raw.Run()
+}

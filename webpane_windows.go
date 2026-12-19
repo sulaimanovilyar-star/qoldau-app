@@ -181,6 +181,8 @@ type webPane struct {
 	ctl, wv *comObj
 	url     string // открыть, когда движок будет готов
 	dead    bool
+	one     bool // WhatsApp в «Лидах»: виден один чат, без списка (wachat_windows.go)
+	chat    int  // номер последней просьбы открыть чат
 }
 
 type webHost struct {
@@ -210,6 +212,8 @@ type webCmd struct {
 	Allow   []string `json:"allow"`
 	Tabs    bool     `json:"tabs"`
 	URL     string   `json:"url"`
+	Phone   string   `json:"phone"` // op "chat": чей чат открыть в WhatsApp
+	One     bool     `json:"one"`   // op "show": WhatsApp без списка чатов
 	X       float64  `json:"x"`
 	Y       float64  `json:"y"`
 	W       float64  `json:"w"`
@@ -269,10 +273,16 @@ func (h *webHost) do(c webCmd) {
 		h.pane(c.Pane, "")
 	case "show":
 		if p := h.pane(c.Pane, c.URL); p != nil {
+			if p.name == "wa" && p.one != c.One {
+				p.one = c.One
+				h.waOne(p)
+			}
 			h.cur = p.name
 			h.rect = [4]int32{int32(c.X), int32(c.Y), int32(c.W), int32(c.H)}
 			h.layout()
 		}
+	case "chat": // «Лиды»: чат клиента
+		h.waChat(c.Phone)
 	case "hide":
 		h.cur = ""
 		h.layout()
@@ -478,7 +488,10 @@ func (h *webHost) setup(p *webPane) {
 	on(wvAddSourceChanged, changed)
 	on(wvAddHistoryChanged, changed)
 	on(wvAddDocumentTitleChanged, changed)
-	on(wvAddNavigationCompleted, func(uintptr, *comObj) { h.emit(p, map[string]any{"loading": false}) })
+	on(wvAddNavigationCompleted, func(uintptr, *comObj) {
+		h.waOne(p)
+		h.emit(p, map[string]any{"loading": false})
+	})
 	h.hookDiskFiles(p) // «Диск»: перехват «Скачать» и «Прикрепить файл» — пока только в пробе (webfiles_windows.go)
 }
 

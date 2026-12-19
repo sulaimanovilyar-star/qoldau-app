@@ -634,7 +634,7 @@ const initials = n => { let s = String(n || '?').trim(); const m = s.match(/\(([
 function render() {
   const isDir = fullRole(S.me.role), as = !!S.me.as_by;
   const title = navTitle();
-  document.body.classList.toggle('webv', !!WEBV[S.view]);
+  document.body.classList.toggle('webv', !!WEBV[S.view] || mlOn());
   document.body.classList.remove('navopen');
   const sb = searchBox();
   clearTimeout(render.enterT); render.enterT = setTimeout(() => { const m = $('#main'); if (m) m.classList.remove('enter'); }, 1500);
@@ -892,11 +892,12 @@ function webSync() {
   if (!hasWeb()) return;
   const el = $('#webpane');
   let msg = { op: 'hide' };
-  if (el && S.me && WEBV[S.view] && !document.hidden && !$('.modal, .ov, .viewer, .menu, .away-ov, .kbpop')) {
+  const inner = el && el.dataset.pane; // «Лиды» продажника: WhatsApp внутри раздела (myleads.js)
+  if (el && S.me && (inner || WEBV[S.view]) && !document.hidden && !$('.modal, .ov, .viewer, .menu, .away-ov, .kbpop')) {
     const r = el.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    let pane = S.view, url = '';
+    let pane = inner || S.view, url = '';
     if (pane === 'web') { const t = wtCur(); if (t) { pane = t.id; url = t.url || ''; } }
-    if (r.width > 20 && r.height > 20) msg = { op: 'show', pane, url, x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
+    if (r.width > 20 && r.height > 20) msg = { op: 'show', pane, url, one: !!(inner && el.dataset.one), x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
   }
   const k = JSON.stringify(Object.assign({}, msg, { url: '' })); // адрес нужен только при первом показе вкладки
   if (k !== webLast) { webLast = k; window.qoldauWeb(msg).catch(() => { }); }
@@ -924,7 +925,7 @@ window.qoldauWebEvent = ev => {
   }
   if (ev.blocked) { toast(`Сайт ${ev.blocked} закрыт директором. Если он нужен для работы, попроси директора добавить его в настройках.`, true); wlLog(ev.blocked, '', true); }
   const isTab = /^web(-\d+)?$/.test(ev.pane || '');
-  if (ev.error && $('#webpane') && (S.view === ev.pane || (S.view === 'web' && isTab && ev.pane === WT.cur))) $('#webpane').innerHTML = `<p class="err">${esc(ev.error)}</p>`;
+  if (ev.error && $('#webpane') && (S.view === ev.pane || $('#webpane').dataset.pane === ev.pane || (S.view === 'web' && isTab && ev.pane === WT.cur))) $('#webpane').innerHTML = `<p class="err">${esc(ev.error)}</p>`;
   if (isTab) {
     const t = WT.tabs.find(x => x.id === ev.pane);
     if (t && (ev.url || ev.title)) {
