@@ -437,7 +437,117 @@ func hSaleLeads(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		wait = append(wait, l...)
 	}
-	writeJSON(w, map[string]any{"depts": depts, "sellers": sellers, "wait": wait, "statuses": slStatusList(), "now": nowS(), "all": u.IsDirector()})
+	out := map[string]any{"depts": depts, "sellers": sellers, "wait": wait, "statuses": slStatusList(), "now": nowS(), "all": u.IsDirector()}
+	if u.IsDirector() {
+		ensureSalesStaff() // у только что добавленного продажника карточки ещё нет, а без неё его не поставить в отдел
+		out["people"] = slPeople()
+	}
+	writeJSON(w, out)
+}
+
+type slPerson struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Head   bool   `json:"head"`
+	DeptID int64  `json:"dept_id"`
+	staff  int64
+}
+
+// slPeople: работающие продажники и руководители с отделом каждого (0 — отдела нет: лиды ему не раздаются).
+func slPeople() []*slPerson {
+	out := []*slPerson{}
+	rows, err := db.Query(`SELECT u.id,u.name,u.role='rop',IFNULL(d.id,0),s.id FROM users u JOIN sp_staff s ON s.user_id=u.id
+		LEFT JOIN sp_depts d ON d.id=s.dept_id AND d.archived=0
+		WHERE u.active=1 AND u.deleted=0 AND u.role IN ('sales','rop') AND s.archived_from='' ORDER BY u.role<>'rop', u.name COLLATE NOCASE, u.id`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		p := &slPerson{}
+		if rows.Scan(&p.ID, &p.Name, &p.Head, &p.DeptID, &p.staff) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// slMoveWith: продажник перешёл в другой отдел — его клиенты переходят с ним. Записи разговоров остаются у прежнего
+// руководителя: при нём они и были.
+func slMoveWith(staff, dept int64) {
+	db.Exec(`UPDATE sale_leads SET dept_id=? WHERE seller_id=(SELECT user_id FROM sp_staff WHERE id=?)
+		AND EXISTS(SELECT 1 FROM sp_depts WHERE id=? AND kind IN ('sales','center'))`, dept, staff, dept)
+}
+
+// POST /api/leads/dept {id, name, people}: новый отдел продаж или состав прежнего. people — учётки тех, кто в отделе.
+// Отдел тот же, что в зарплате и плане продаж.
+func hSaleLeadDept(w http.ResponseWriter, r *http.Request, u *User) {
+	var in struct {
+		ID     int64   `json:"id"`
+		Name   string  `json:"name"`
+		People []int64 `json:"people"`
+	}
+	if readJSON(r, &in) != nil {
+		fail(w, 400, "Неверные данные")
+		return
+	}
+	in.Name = spCleanText(in.Name, 200)
+	if in.Name == "" {
+		fail(w, 400, "Напиши название отдела")
+		return
+	}
+	depts, err := slAllDepts()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if in.ID != 0 && slFind(depts, in.ID) == nil {
+		fail(w, 404, "Отдел не найден")
+		return
+	}
+	for _, d := range depts {
+		if d.ID != in.ID && strings.EqualFold(d.Name, in.Name) {
+			fail(w, 409, "Отдел с таким названием уже есть")
+			return
+		}
+	}
+	ensureSalesStaff()
+	people := slPeople()
+	for _, id := range in.People {
+		if !slices.ContainsFunc(people, func(p *slPerson) bool { return p.ID == id }) {
+			fail(w, 400, "В отдел можно поставить только продажника или руководителя отдела продаж")
+			return
+		}
+	}
+	slMu.Lock()
+	defer slMu.Unlock()
+	if in.ID == 0 {
+		res, err := db.Exec(`INSERT INTO sp_depts(name,kind,created_at) VALUES(?,'sales',?)`, in.Name, nowS())
+		if err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		in.ID, _ = res.LastInsertId()
+	} else if m := applyDept(in.ID, &deptIn{Name: &in.Name}); m != "" {
+		fail(w, 400, m)
+		return
+	}
+	for _, p := range people {
+		want := p.DeptID
+		if slices.Contains(in.People, p.ID) {
+			want = in.ID
+		} else if p.DeptID == in.ID {
+			want = 0
+		}
+		if want != p.DeptID {
+			if m := applyStaff(p.staff, &staffIn{DeptID: &want}); m != "" {
+				fail(w, 500, p.Name+": "+m)
+				return
+			}
+		}
+	}
+	auditDetail(r, fmt.Sprintf("%s, человек: %d", in.Name, len(in.People)))
+	writeJSON(w, map[string]any{"id": in.ID})
 }
 
 // GET /api/leads/list?dept=&seller=&status=&q=&offset=: розданные лиды, по 100.

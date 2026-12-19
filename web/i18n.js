@@ -42,6 +42,13 @@ const I18N_SRC = `
 Мои клиенты|Менің клиенттерім|My clients|我的客户
 Вузы|ЖОО|Universities|大学
 Вузы-партнёры|Серіктес ЖОО|Partner universities|合作大学
++ Добавить отдел|+ Бөлім қосу|+ Add department|+ 添加部门
+Название и состав|Атауы мен құрамы|Name and members|名称与成员
+Новый отдел продаж|Жаңа сату бөлімі|New sales department|新销售部
+нет руководителя|жетекшісі жоқ|no manager|没有主管
+все розданы|барлығы таратылды|all assigned|全部已分配
+Руководитель|Жетекші|Manager|主管
+Всего|Барлығы|Total|合计
 Разговоры|Сөйлесулер|Calls|通话
 Записи звонков из WhatsApp|WhatsApp қоңырауларының жазбалары|WhatsApp call recordings|WhatsApp通话录音
 Клиент или телефон|Клиент немесе телефон|Client or phone|客户或电话

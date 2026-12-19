@@ -52,10 +52,12 @@ function slWaitHTML(l) {
 function slDraw() {
   const F = slF(), d = F.d, many = d.depts.length > 1;
   if (!d.depts.length) {
-    $('#main').innerHTML = `<h1>Лиды</h1><div class="panel"><p style="margin:0">${d.all ? 'Отделов продаж пока нет. Добавь отдел в «Зарплата» → «Продажники».' : 'Тебе не поставлен отдел продаж. Попроси директора: «Зарплата» → «Продажники» → твоя карточка → «Отдел».'}</p></div>`;
+    $('#main').innerHTML = `<h1>Лиды</h1><div class="panel"><p style="margin:0">${d.all ? 'Отделов продаж пока нет.' : 'Тебе не поставлен отдел продаж. Попроси директора: «Лиды» → твой отдел → «Название и состав».'}</p>${d.all ? '<button class="btn p" id="slDeptNew" style="margin-top:12px">+ Добавить отдел</button>' : ''}</div>`;
+    if ($('#slDeptNew')) $('#slDeptNew').onclick = () => slDeptForm(null);
     return;
   }
   const dept = F.dept || (many ? 0 : d.depts[0].id), D = d.depts.find(x => x.id === dept);
+  if (!dept && d.all) return slOverview();
   const ids = new Set(d.wait.map(l => l.id)); for (const id of F.sel) if (!ids.has(id)) F.sel.delete(id);
   const picked = d.wait.filter(l => F.sel.has(l.id)), pd = [...new Set(picked.map(l => l.dept_id))];
   const nWait = d.depts.filter(x => !dept || x.id === dept).reduce((a, x) => a + x.wait, 0);
@@ -70,20 +72,69 @@ function slDraw() {
       <div class="sl-wait">${slWaitHTML(l)}${many && !dept ? `<div class="sl-sub">${esc(nm(l.dept_id))}</div>` : ''}</div>
       <select data-slpick="${l.id}" aria-label="Кому отдать">${slOpts(l.dept_id, F.pick[l.id] || 0, 'Кому отдать')}</select>
       <button class="btn sm ${F.pick[l.id] ? 'p' : ''}" data-slgive="${l.id}">Отдать</button></div>`;
-  $('#main').innerHTML = `<div class="bar"><div><h1>Новые лиды</h1><p class="sub">${nWait ? `${nWait} ${plural(nWait, 'ждёт', 'ждут', 'ждут')} раздачи` : 'Все лиды розданы'}${D ? ' · ' + esc(D.name) : ''}${D && D.head && d.all ? ' · руководитель: ' + esc(D.head) : ''}</p></div>
-      <div class="row">${mine ? `<button class="btn" id="slMine">Мои лиды · ${mine}</button>` : ''}<button class="btn p" id="slAdd">+ Добавить лид</button></div></div>
-    ${many ? `<div class="filters" style="margin-bottom:10px">${[{ id: 0, name: 'Все отделы', wait: d.depts.reduce((a, x) => a + x.wait, 0) }, ...d.depts].map(x => `<button data-sldept="${x.id}" class="${dept === x.id ? 'on' : ''}">${esc(x.name)}${x.wait ? ` · ${x.wait}` : ''}</button>`).join('')}</div>` : ''}
+  $('#main').innerHTML = `<div class="bar"${d.all ? ' style="justify-content:flex-start;gap:12px 28px"' : ''}><div><h1>Новые лиды</h1><p class="sub">${nWait ? `${nWait} ${plural(nWait, 'ждёт', 'ждут', 'ждут')} раздачи` : 'Все лиды розданы'}${D ? ' · ' + esc(D.name) : ''}${D && D.head && d.all ? ' · руководитель: ' + esc(D.head) : ''}</p></div>
+      <div class="row">${mine ? `<button class="btn" id="slMine">Мои лиды · ${mine}</button>` : ''}${D && d.all ? '<button class="btn" id="slDeptEdit">Название и состав</button>' : ''}<button class="btn p" id="slAdd">+ Добавить лид</button></div></div>
+    ${many ? slDeptTabs(dept) : ''}
     ${D ? `<div class="sl-mode"><span class="sub">Раздача</span><div class="sl-seg" role="group" aria-label="Раздача лидов">${SL_MODES.map(([k, t]) => `<button data-slmode="${k}" class="${D.mode === k ? 'on' : ''}" aria-pressed="${D.mode === k}">${t}</button>`).join('')}</div></div>` : ''}
     <div class="sl-g"><div class="sl-box">
       ${d.wait.length ? `<div class="sl-bulk">${picked.length ? `<b>Выбрано ${picked.length}</b>${pd.length === 1 ? `<select id="slBulk" aria-label="Кому отдать выбранные">${slOpts(pd[0], F.bulk, 'Кому отдать')}</select><button class="btn p sm" id="slBulkGo">Отдать ${picked.length} ${plural(picked.length, 'лид', 'лида', 'лидов')}</button>` : '<span class="sub">Отметь лиды одного отдела</span>'}` : dept ? `<label class="row sub" style="gap:8px"><input type="checkbox" class="sl-cb" id="slAll"> Выбрать все</label><span class="sub">или отдай по одному</span>` : '<span class="sub">Отметь несколько лидов одного отдела или отдай по одному</span>'}</div>${d.wait.map(row).join('')}`
       : '<p class="sub sl-empty">Новых лидов нет. Когда клиент напишет, он появится здесь.</p>'}</div>
-      <div class="panel sl-team"><h3>${dept ? 'Продажники отдела' : 'Продажники'}</h3>${sellers.filter(s => !s.head || s.counts && Object.keys(s.counts).length).map(s => `<div class="sl-p"><span class="av" data-uid="${s.id}">${esc(initials(s.name))}</span><div><b>${esc(s.name)}</b><span class="sl-sub">${slLive(s)}</span></div><div class="n">в работе <b>${s.counts.work || 0}</b><span class="sl-sub">новых ${s.counts.new || 0}</span></div></div>`).join('') || '<p class="sub">В отделе пока нет продажников. Отдел сотруднику ставит директор: «Зарплата» → «Продажники».</p>'}</div></div>
+      <div class="panel sl-team"><h3>${dept ? 'Продажники отдела' : 'Продажники'}</h3>${sellers.filter(s => !s.head || s.counts && Object.keys(s.counts).length).map(s => `<div class="sl-p"><span class="av" data-uid="${s.id}">${esc(initials(s.name))}</span><div><b>${esc(s.name)}</b><span class="sl-sub">${slLive(s)}</span></div><div class="n">в работе <b>${s.counts.work || 0}</b><span class="sl-sub">новых ${s.counts.new || 0}</span></div></div>`).join('') || '<p class="sub">В отделе пока нет продажников. Их ставит директор: «Лиды» → отдел → «Название и состав».</p>'}</div></div>
     <div class="bar" style="margin-top:18px"><h2 style="margin:0">Розданные лиды</h2><div class="row"><select id="slSeller" style="width:230px" aria-label="Продажник"><option value="0">Все продажники</option>${sellers.map(s => `<option value="${s.id}" ${F.seller === s.id ? 'selected' : ''}>${esc(s.name)}${s.gone ? ' (не в отделе)' : ''}</option>`).join('')}</select>
       <input type="search" id="slQ" value="${esc(F.q)}" placeholder="Имя или телефон" style="width:200px" aria-label="Найти лид"></div></div>
     <div class="filters" style="margin-bottom:10px"><button data-slst="" class="${F.st ? '' : 'on'}">Все · ${total}</button>${d.statuses.map(s => `<button data-slst="${s.key}" class="${F.st === s.key ? 'on' : ''}">${slDot(s.key)}${esc(s.name)} · ${cnt(s.key)}</button>`).join('')}</div>
     <div id="slRows"></div>`;
   slRows();
   slBind(dept);
+}
+
+const slDeptTabs = cur => `<div class="filters" style="margin-bottom:12px">${[{ id: 0, name: 'Все отделы', wait: slF().d.depts.reduce((a, x) => a + x.wait, 0) }, ...slF().d.depts].map(x => `<button data-sldept="${x.id}" class="${cur === x.id ? 'on' : ''}">${esc(x.name)}${x.wait ? ` · ${x.wait}` : ''}</button>`).join('')}</div>`;
+
+// директор, «Все отделы»: у какого продажника сколько клиентов в каждом статусе. Число нажимается — открываются эти клиенты
+function slOverview() {
+  const F = slF(), d = F.d, wait = d.depts.reduce((a, x) => a + x.wait, 0), team = d.sellers.filter(s => !s.gone && !s.head).length;
+  const free = d.people.filter(p => !p.dept_id);
+  const cell = (D, s, k, v) => `<td class="n">${v ? `<button class="sl-num" data-slgo="${D}|${s}|${k}">${v}</button>` : '<span class="sub">0</span>'}</td>`;
+  $('#main').innerHTML = `<div class="bar" style="justify-content:flex-start;gap:12px 28px"><div><h1>Лиды</h1><p class="sub">${d.depts.length} ${plural(d.depts.length, 'отдел', 'отдела', 'отделов')} · ${team} ${plural(team, 'продажник', 'продажника', 'продажников')} · ${wait ? `${wait} ${plural(wait, 'лид ждёт', 'лида ждут', 'лидов ждут')} раздачи` : 'все лиды розданы'}</p></div>
+      <div class="row"><button class="btn" id="slAdd">+ Добавить лид</button><button class="btn p" id="slDeptNew">+ Добавить отдел</button></div></div>
+    ${slDeptTabs(0)}
+    ${free.length ? `<div class="banner warn"><b>Без отдела: ${free.map(p => esc(p.name) + (p.head ? ' (руководитель)' : '')).join(', ')}.</b> Лиды им не раздаются${free.some(p => p.head) ? ', а руководитель без отдела лидов не видит' : ''}. Открой «Название и состав» нужного отдела и отметь их.</div>` : ''}
+    ${d.depts.map(D => {
+    const list = d.sellers.filter(s => s.dept_id === D.id && (!s.head || Object.keys(s.counts).length)), sum = k => list.reduce((a, s) => a + (s.counts[k] || 0), 0);
+    return `<div class="sl-box sl-dp"><div class="sl-dh"><h2>${esc(D.name)}</h2><span class="sub">${D.head ? 'Руководитель: ' + esc(D.head) : ''}</span>${D.head ? '' : '<span class="tag bad">нет руководителя</span>'}${D.wait ? `<button class="tag warn sl-wt" data-slgo="${D.id}|0|">ждут раздачи: ${D.wait}</button>` : '<span class="tag ok">все розданы</span>'}<span class="row" style="margin-left:auto"><button class="btn sm" data-slcalls="${D.id}">Разговоры</button><button class="btn sm" data-sled="${D.id}">Название и состав</button></span></div>
+      ${list.length ? `<div style="overflow-x:auto"><table class="sl-tb"><tr><th>Продажник</th>${d.statuses.map(s => `<th class="n">${slDot(s.key)}<br>${esc(s.name)}</th>`).join('')}</tr>
+      ${list.map(s => `<tr><td><b>${esc(s.name)}</b>${s.head ? ' <span class="tag">руководитель</span>' : ''}<span class="sl-sub">${slLive(s)}</span></td>${d.statuses.map(k => cell(D.id, s.id, k.key, s.counts[k.key])).join('')}</tr>`).join('')}
+      ${list.length > 1 ? `<tr class="sum"><td>Всего</td>${d.statuses.map(k => cell(D.id, 0, k.key, sum(k.key))).join('')}</tr>` : ''}</table></div>` : '<p class="sub sl-empty">В отделе пока нет продажников. Нажми «Название и состав» и отметь их.</p>'}</div>`;
+  }).join('')}`;
+  $('#slAdd').onclick = () => slForm(null, 0);
+  $('#slDeptNew').onclick = () => slDeptForm(null);
+  $$('[data-sled]').forEach(b => b.onclick = () => slDeptForm(d.depts.find(x => x.id === +b.dataset.sled)));
+  $$('[data-slcalls]').forEach(b => b.onclick = () => { Object.assign(clF(), { dept: +b.dataset.slcalls, seller: 0, open: 0 }); S.view = 'calls'; render(); });
+  $$('[data-sldept]').forEach(b => b.onclick = run(() => { F.dept = +b.dataset.sldept; F.seller = 0; F.st = ''; return viewLeads(); }));
+  $$('[data-slgo]').forEach(b => b.onclick = run(async () => {
+    const [D, s, k] = b.dataset.slgo.split('|');
+    Object.assign(F, { dept: +D, seller: +s, st: k, q: '' }); await viewLeads();
+    if (k && $('#slRows')) $('#slRows').previousElementSibling.scrollIntoView({ block: 'center' }); else scrollTo(0, 0);
+  }));
+}
+
+// новый отдел или состав прежнего: отметить, кто в нём. Человек бывает только в одном отделе
+function slDeptForm(D) {
+  const d = slF().d, nm = id => (d.depts.find(x => x.id === id) || {}).name || '';
+  const line = p => `<label class="chk"><input type="checkbox" value="${p.id}" ${D && p.dept_id === D.id ? 'checked' : ''}><span>${esc(p.name)}${p.dept_id && !(D && p.dept_id === D.id) ? ` <span class="sub">сейчас: ${esc(nm(p.dept_id))}</span>` : p.dept_id ? '' : ' <span class="sub">без отдела</span>'}</span></label>`;
+  const part = (t, l) => `<h3 style="margin:14px 0 2px">${t}</h3>${l.map(line).join('') || '<p class="sub">Никого нет. Сотрудника добавь в «Сотрудниках».</p>'}`;
+  modal(`<h2>${D ? 'Отдел продаж' : 'Новый отдел продаж'}</h2><form id="slDf"><label class="f">Название<input name="name" required maxlength="200" value="${esc(D ? D.name : '')}" placeholder="Например: Отдел продаж 3"></label>
+      <div style="max-height:46vh;overflow-y:auto">${part('Руководитель', d.people.filter(p => p.head))}${part('Продажники', d.people.filter(p => !p.head))}</div>
+      <p class="sub" style="margin-top:10px">Отдел один и тот же для лидов, зарплаты и плана продаж: руководитель получает процент с продаж своего отдела. Клиенты переходят в новый отдел вместе с продажником.</p>
+      <div class="row" style="margin-top:12px"><button class="btn p">${D ? 'Сохранить' : 'Добавить отдел'}</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
+    const f = $('#slDf', el); f.name.focus();
+    f.onsubmit = run(async e => {
+      e.preventDefault();
+      const people = $$('input[type=checkbox]:checked', f).map(x => +x.value);
+      await api('POST', '/api/leads/dept', { id: D ? D.id : 0, name: f.name.value, people });
+      close(); toast(D ? 'Сохранено' : 'Отдел добавлен'); viewLeads();
+    });
+  });
 }
 
 function slRows() {
@@ -108,6 +159,7 @@ function slBind(dept) {
   const F = slF(), again = run(viewLeads);
   if ($('#slMine')) $('#slMine').onclick = () => { S.leadsMine = true; render(); };
   $('#slAdd').onclick = () => slForm(null, dept);
+  if ($('#slDeptEdit')) $('#slDeptEdit').onclick = () => slDeptForm(F.d.depts.find(x => x.id === dept));
   $$('[data-sldept]').forEach(b => b.onclick = () => { F.dept = +b.dataset.sldept; F.seller = 0; F.sel.clear(); again(); });
   $$('[data-slmode]').forEach(b => b.onclick = run(async () => {
     if (b.classList.contains('on')) return;

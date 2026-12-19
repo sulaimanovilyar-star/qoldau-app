@@ -89,6 +89,7 @@ var auditNames = map[string]string{
 	"POST /api/leads":                           "Добавил лид",
 	"POST /api/leads/give":                      "Отдал лиды продажнику",
 	"POST /api/leads/mode":                      "Изменил раздачу лидов",
+	"POST /api/leads/dept":                      "Отдел продаж: название и состав",
 	"POST /api/leads/{id}/status":               "Сменил статус лида",
 	"PATCH /api/leads/{id}":                     "Изменил лид",
 	"DELETE /api/leads/{id}":                    "Удалил лид",

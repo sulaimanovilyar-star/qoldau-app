@@ -335,6 +335,7 @@ func applyStaff(id int64, in *staffIn) string {
 				return "Отдел не найден"
 			}
 			set("dept_id", *in.DeptID)
+			slMoveWith(id, *in.DeptID) // клиенты («Лиды») переходят в новый отдел вместе с продажником
 		}
 	}
 	if in.UserID != nil {

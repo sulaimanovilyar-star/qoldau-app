@@ -620,6 +620,7 @@ func routes() http.Handler {
 	a("POST /api/leads", noRepeat(hSaleLeadAdd))
 	a("POST /api/leads/give", hSaleLeadGive)
 	a("POST /api/leads/mode", hSaleLeadMode)
+	d("POST /api/leads/dept", noRepeat(hSaleLeadDept)) // новый отдел продаж или состав
 	a("POST /api/leads/{id}/status", hSaleLeadStatus)
 	a("PATCH /api/leads/{id}", hSaleLeadEdit)
 	a("DELETE /api/leads/{id}", hSaleLeadDelete)

@@ -207,3 +207,55 @@ func TestSaleLeadsAuto(t *testing.T) {
 		t.Fatalf("утром 10 минут с начала дня: %v %v", at, ok)
 	}
 }
+
+// Директор добавляет отдел и меняет состав; клиенты переходят в новый отдел вместе с продажником.
+func TestSaleLeadsDept(t *testing.T) {
+	setClock(t, "2026-12-14 10:00:00")
+	dir, emp := setupTeam(t)
+	c, ids, depts := slTeam(t, dir)
+	a := slAdd(t, c["ropa"], "Дамир", "+77000001241", 0)
+	w := slAdd(t, c["ropa"], "Ждёт", "+77000001242", 0)
+	c["ropa"].ok("POST", "/api/leads/give", map[string]any{"items": []any{map[string]any{"id": a, "from": 0}}, "seller": ids["sela1"]})
+	free := num(dir.ok("POST", "/api/users", map[string]any{"login": "ropc", "name": "Новый Руководитель", "role": "rop", "password": "passropc"})["id"])
+	c["ropc"] = newClient(t, dir.srv)
+	c["ropc"].ok("POST", "/api/login", map[string]string{"login": "ropc", "password": "passropc"})
+	if m := c["ropc"].ok("GET", "/api/leads", nil); len(m["depts"].([]any)) != 0 || len(m["wait"].([]any)) != 0 || m["people"] != nil {
+		t.Fatalf("руководитель без отдела видит чужие лиды: %v", m)
+	}
+	seen := false // новый сотрудник сразу виден директору как «без отдела», «Зарплату» открывать не нужно
+	for _, x := range dir.ok("GET", "/api/leads", nil)["people"].([]any) {
+		p := x.(map[string]any)
+		seen = seen || num(p["id"]) == free && num(p["dept_id"]) == 0 && p["head"] == true
+	}
+	if !seen {
+		t.Fatal("нового руководителя нет в списке без отдела")
+	}
+	body := map[string]any{"name": "Отдел продаж 3", "people": []int64{free, ids["sela1"]}}
+	c["ropa"].no("POST", "/api/leads/dept", body)
+	dir.no("POST", "/api/leads/dept", map[string]any{"name": "  ", "people": []int64{}})
+	dir.no("POST", "/api/leads/dept", map[string]any{"name": "отдел а", "people": []int64{}})
+	dir.no("POST", "/api/leads/dept", map[string]any{"name": "С чужим", "people": []int64{teamIDs(t, dir)["docs"]}})
+	_ = emp
+	id := num(dir.ok("POST", "/api/leads/dept", body)["id"])
+	of := func(lead int64) (d int64) {
+		db.QueryRow(`SELECT dept_id FROM sale_leads WHERE id=?`, lead).Scan(&d)
+		return
+	}
+	eq(t, "клиент ушёл с продажником", of(a), id)
+	eq(t, "нераспределённый остался в своём отделе", of(w), depts["А"])
+	m := c["ropc"].ok("GET", "/api/leads", nil)
+	eq(t, "новый руководитель видит свой отдел", len(m["depts"].([]any)), 1)
+	eq(t, "и клиента продажника", len(c["ropc"].ok("GET", "/api/leads/list", nil)["rows"].([]any)), 1)
+	eq(t, "прежний — уже нет", len(c["ropa"].ok("GET", "/api/leads/list", nil)["rows"].([]any)), 0)
+	eq(t, "у продажника клиент на месте", len(c["sela1"].ok("GET", "/api/my/leads?status=new", nil)["rows"].([]any)), 1)
+	// переименовать и убрать человека из отдела: он остаётся без отдела, его клиенты — в отделе
+	dir.ok("POST", "/api/leads/dept", map[string]any{"id": id, "name": "Магистратура", "people": []int64{free}})
+	people := dir.ok("GET", "/api/leads", nil)["people"].([]any)
+	for _, x := range people {
+		if p := x.(map[string]any); num(p["id"]) == ids["sela1"] && num(p["dept_id"]) != 0 {
+			t.Fatalf("не убран из отдела: %v", p)
+		}
+	}
+	eq(t, "клиент остался в отделе", of(a), id)
+	eq(t, "передать другому можно", num(dir.ok("POST", "/api/leads/give", map[string]any{"items": []any{map[string]any{"id": a, "from": ids["sela1"]}}, "seller": free})["done"]), 1)
+}
