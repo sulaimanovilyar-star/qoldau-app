@@ -57,7 +57,7 @@
     .r{display:flex;align-items:center;gap:10px}
     button{all:unset;display:inline-flex;align-items:center;gap:7px;background:#e7fff7;color:#00473a;font-weight:600;font-size:13.5px;border-radius:16px;padding:6px 13px 6px 11px;cursor:pointer;white-space:nowrap}
     button:hover{background:#cff5e7} button:focus-visible{outline:2px solid #fff}
-    svg{width:13px;height:13px;fill:currentColor} input{flex:1;min-width:110px;accent-color:#00a884} span{font-size:12.5px;opacity:.85}
+    svg{width:13px;height:13px;fill:currentColor} input{flex:1;min-width:110px;accent-color:#00a884} span{font-size:12.5px;opacity:.85;white-space:nowrap}
     input[hidden],span[hidden]{display:none}`;
   const I = { play: '<svg viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>' };
   const ms = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
