@@ -263,6 +263,9 @@ func (sc *planScope) depts(sw *spWorld, month string) []*planDept {
 	for _, id := range order {
 		pd := byDept[id]
 		sort.SliceStable(pd.Members, func(i, j int) bool { return pd.Members[i].Name < pd.Members[j].Name })
+		if !sc.full && !sc.rop { // продажнику — только его личный план, без плана отдела (Илияр, 19.12.2026)
+			pd.ID, pd.Plan, pd.By, pd.At = 0, 0, "", ""
+		}
 		depts = append(depts, pd)
 	}
 	sort.SliceStable(depts, func(i, j int) bool { return depts[i].ID != 0 && (depts[j].ID == 0 || depts[i].Name < depts[j].Name) })

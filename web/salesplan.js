@@ -73,7 +73,7 @@ async function salesPlanBlock(el, month, opts = {}) {
     ? `<input type="number" min="0" step="1000" value="${x.plan || ''}" placeholder="нет плана" ${attr} style="width:150px" aria-label="План, ₸">`
     : (x.plan ? money(x.plan) : '<span class="sub">нет плана</span>');
   const pct = x => x.plan > 0 ? `<b${spPlanPct(x.fact, x.plan) >= 100 ? ' style="color:var(--ok)"' : ''}>${spPlanPct(x.fact, x.plan)}%</b>` : '—';
-  const w = d.window || {};
+  const w = d.window || {}, own = !d.full && !d.rop; // продажник: только его личный план, без строки отдела
   const note = d.rop && !d.full ? (edit ? `План на ${monthLabel(M)} можно поставить до ${fd(w.to)}.` : `План на ${monthLabel(M)} ставится с ${fd(w.from)} по ${fd(w.to)}.`) : '';
   const plan = d.depts.reduce((a, x) => a + (x.id ? x.plan : 0), 0) || d.depts.reduce((a, x) => a + x.members.reduce((b, m) => b + m.plan, 0), 0);
   const fact = d.depts.reduce((a, x) => a + x.fact, 0);
@@ -87,13 +87,13 @@ async function salesPlanBlock(el, month, opts = {}) {
       ${pace.forecast ? `<span class="sub">· прогноз на месяц ${money(pace.forecast)}</span>` : ''}`;
   const need = m => pace && pace.started && !pace.over && m.plan > m.fact && pace.left ? money(Math.ceil((m.plan - m.fact) / pace.left)) : '—';
   el.innerHTML = `<div class="panel spplan">
-    <div class="row" style="flex-wrap:wrap"><h3 style="margin:0">План продаж · ${esc(monthLabel(M))}</h3>
+    <div class="row" style="flex-wrap:wrap"><h3 style="margin:0">${own ? 'Мой план' : 'План продаж'} · ${esc(monthLabel(M))}</h3>
       <div class="row" style="margin-left:auto"><button class="btn sm" id="spRep">Отчёт по месяцам</button>
       <div class="smonth"><button class="btn sm" data-spm="-1" aria-label="Прошлый месяц">‹</button><button class="btn sm" data-spm="1" aria-label="Следующий месяц">›</button></div></div></div>
     <p class="sub" style="margin:6px 0 10px">Собрано — деньги, которые клиенты заплатили в этом месяце.${note ? ' ' + esc(note) : ''}</p>
     ${d.depts.map(dp => `<div class="spplan-d">
-      <div class="row" style="flex-wrap:wrap;gap:12px;font-size:15px"><b>${esc(dp.name)}</b>
-        ${dp.id ? `<span class="sub">общий план</span> ${planCell(dp, `data-pd="${dp.id}"`)} <span class="sub">собрано</span> <b>${money(dp.fact)}</b> ${pct(dp)}` : ''}</div>
+      ${own ? '' : `<div class="row" style="flex-wrap:wrap;gap:12px;font-size:15px"><b>${esc(dp.name)}</b>
+        ${dp.id ? `<span class="sub">общий план</span> ${planCell(dp, `data-pd="${dp.id}"`)} <span class="sub">собрано</span> <b>${money(dp.fact)}</b> ${pct(dp)}` : ''}</div>`}
       ${dp.id ? bar(dp.fact, dp.plan) : ''}
       <div class="tablewrap" style="margin-top:8px"><table><tr><th>Сотрудник</th><th>План</th><th class="n">Собрано</th><th class="n">%</th><th class="n">Нужно в день</th></tr>
       ${dp.members.map(m => `<tr><td>${esc(m.name)}${m.me ? ' <span class="tag">это ты</span>' : ''}</td><td>${planCell(m, `data-ps="${m.staff_id}"`)}</td>
@@ -132,7 +132,7 @@ async function spMonthsReport(openMonth) {
       const pc = (f, p) => p > 0 ? `${spPlanPct(f, p)}%` : '—';
       el.innerHTML = `<div class="row" style="flex-wrap:wrap"><h2 style="margin:0">Отчёт по продажам</h2>
           <div class="row" style="margin-left:auto"><button class="btn sm ${showAll ? '' : 'p'}" data-rr="12">Последние 12 месяцев</button><button class="btn sm ${showAll ? 'p' : ''}" data-rr="all">Все месяцы</button></div></div>
-        <p class="sub" style="margin:6px 0 4px">Собрано — деньги, которые клиенты заплатили в месяце; отметка над столбцом — план отдела. Нажми на месяц, чтобы открыть его план.</p>
+        <p class="sub" style="margin:6px 0 4px">Собрано — деньги, которые клиенты заплатили в месяце; отметка над столбцом — ${S.me.role === 'sales' ? 'твой план' : 'план отдела'}. Нажми на месяц, чтобы открыть его план.</p>
         <div id="spBars"></div>
         <div class="tablewrap" style="margin-top:10px"><table><tr><th>Месяц</th><th class="n">План</th><th class="n">Собрано</th><th class="n">%</th><th class="n">Договоров</th><th class="n">На сумму</th><th class="n">Продаж</th></tr>
           ${list.slice().reverse().map(x => `<tr class="click" data-rm="${x.month}"><td>${esc(monthLabel(x.month))}</td><td class="n">${x.plan ? money(x.plan) : '—'}</td><td class="n"><b>${money(x.fact)}</b></td><td class="n">${pc(x.fact, x.plan)}</td><td class="n">${x.deals}</td><td class="n">${money(x.amount)}</td><td class="n">${x.sales}</td></tr>`).join('') || '<tr><td colspan="7" class="sub">Данных нет</td></tr>'}

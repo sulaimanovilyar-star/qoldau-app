@@ -81,12 +81,17 @@ func TestSalesPlan(t *testing.T) {
 	}
 	dir.ok("POST", "/api/salesplan", map[string]any{"month": "2027-01", "staff_id": asel, "amount": 2_000_000})
 
-	// продажник план не ставит, видит свой и план отдела, но не чужие личные планы
+	// продажник план не ставит и видит только свой личный план: ни плана отдела, ни чужих
 	s1.no("POST", "/api/salesplan", map[string]any{"month": "2027-01", "staff_id": asel, "amount": 1})
 	sm := s1.ok("GET", "/api/salesplan?month=2027-01", nil)
 	raw, _ := json.Marshal(sm)
 	if strings.Contains(string(raw), "Ботагоз") || strings.Contains(string(raw), "Чужой") || !strings.Contains(string(raw), "2000000") {
 		t.Fatalf("продажник видит лишнее или не видит свой план: %s", raw)
+	}
+	var deptPlan int64
+	db.QueryRow(`SELECT COALESCE(MAX(amount),0) FROM sp_plans WHERE month='2027-01' AND dept_id<>0`).Scan(&deptPlan)
+	if d := sm["depts"].([]any)[0].(map[string]any); deptPlan == 0 || num(d["plan"]) != 0 || num(d["id"]) != 0 || len(d["members"].([]any)) != 1 || strings.Contains(string(raw), fmt.Sprint(deptPlan)) {
+		t.Fatalf("продажник видит план отдела (%d): %s", deptPlan, raw)
 	}
 	// РОП не видит чужой отдел
 	rr, _ := json.Marshal(rop.ok("GET", "/api/salesplan?month=2027-01", nil))

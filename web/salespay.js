@@ -374,7 +374,7 @@ async function viewMySales() {
   $('#myAll').onchange = e => { F.month = e.target.checked ? '' : thisMonth(); viewMySales(); };
   if ($('#myAdd')) $('#myAdd').onclick = () => myDealNew(d);
   $$('[data-myd]').forEach(r => r.onclick = () => myDealDialog(+r.dataset.myd));
-  // свой план на месяц и план отдела (salesplan.js); РОП ставит планы в «Отделе продаж»
+  // свой личный план на месяц, без плана отдела (salesplan.js); РОП ставит планы в «Отделе продаж»
   if (S.me.role !== 'rop') { const box = document.createElement('div'); $('#main .bar').after(box); salesPlanBlock(box, F.month || thisMonth()); }
 }
 
