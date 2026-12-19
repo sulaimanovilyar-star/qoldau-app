@@ -185,23 +185,34 @@ type queryer interface {
 
 // partnerByName: вуз-партнёр с таким названием — без учёта регистра (и русских букв: lower() в SQLite
 // их не меняет) и пробелов по краям. 0 — такого нет.
-func partnerByName(q queryer, name string) (int64, string) {
+func partnerByName(q queryer, name, program string) (int64, string) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return 0, ""
 	}
-	rows, err := q.Query(`SELECT id,name,deadline FROM partners ORDER BY id`)
+	rows, err := q.Query(`SELECT id,name,program,deadline FROM partners ORDER BY id`)
 	if err != nil {
 		return 0, ""
 	}
 	defer rows.Close()
+	var first int64
+	var firstDl string
 	for rows.Next() {
 		var id int64
-		var n, deadline string
-		rows.Scan(&id, &n, &deadline)
-		if strings.EqualFold(strings.TrimSpace(n), name) {
-			return id, deadline
+		var n, prog, deadline string
+		rows.Scan(&id, &n, &prog, &deadline)
+		if !strings.EqualFold(strings.TrimSpace(n), name) {
+			continue
 		}
+		if program != "" && strings.EqualFold(strings.TrimSpace(prog), strings.TrimSpace(program)) {
+			return id, deadline // у вуза несколько карточек-программ: нужна та же программа
+		}
+		if first == 0 {
+			first, firstDl = id, deadline
+		}
+	}
+	if first != 0 {
+		return first, firstDl
 	}
 	return 0, ""
 }
@@ -261,7 +272,7 @@ func applyAppIn(a *App, in *appIn) string {
 		a.PartnerID = 0
 	case in.Univ != nil:
 		// вписали название: если такой вуз есть среди партнёров — связываем
-		id, deadline := partnerByName(db, a.Univ)
+		id, deadline := partnerByName(db, a.Univ, a.Program)
 		a.PartnerID = id
 		if id != 0 && a.Deadline == "" && in.Deadline == nil {
 			a.Deadline = deadline
@@ -688,7 +699,7 @@ func legacyApp(tx *sql.Tx, sid int64) (bool, error) {
 	case stage == StApply && sub == 2:
 		status = "sent"
 	}
-	pid, _ := partnerByName(tx, name)
+	pid, _ := partnerByName(tx, name, "")
 	res, err := tx.Exec(`INSERT INTO applications(student_id,partner_id,univ,program,status,inv_no,inv_reg,inv_pay,inv_arr,chosen,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, sid, pid, trunc(name, 200), trunc(strings.TrimSpace(program), 200), status, invNo, invReg, invPay, invArr,
 		b2i(status == "invited"), nowS(), nowS())

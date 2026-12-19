@@ -117,7 +117,9 @@ func doubleClickCases(t *testing.T) []dblCase {
 		{"оплата у директора", "deal_payments", dir, "POST", fix(fmt.Sprintf("/api/deals/%d/items", dirDeal)), func(k int) any {
 			return map[string]any{"kind": "payment", "date": "2026-12-15", "amount": 2000 + k}
 		}},
-		{"партнёр", "partners", dir, "POST", fix("/api/partners"), func(k int) any { return map[string]any{"name": fmt.Sprintf("Университет %d", k)} }},
+		{"партнёр", "partners", dir, "POST", fix("/api/partners"), func(k int) any {
+			return map[string]any{"program": "Бакалавриат", "name": fmt.Sprintf("Университет %d", k), "city": "Ухань"}
+		}},
 		{"группа курсов", "lang_groups", dir, "POST", fix("/api/teaching/groups"), func(k int) any { return map[string]any{"name": fmt.Sprintf("HSK %d", k)} }},
 		{"сотрудник в зарплате продаж", "sp_staff", dir, "POST", fix("/api/salespay/staff"), func(k int) any { return map[string]any{"name": fmt.Sprintf("Продажник Двойной %d", k)} }},
 		{"отдел в зарплате продаж", "sp_depts", dir, "POST", fix("/api/salespay/depts"), func(k int) any { return map[string]any{"name": fmt.Sprintf("Отдел %d", k)} }},

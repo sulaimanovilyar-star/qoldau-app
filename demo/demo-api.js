@@ -802,20 +802,22 @@
   }, dir);
 
   // ---------- вузы-партнёры (как partners.go) ----------
-  const PFIELDS = ['name', 'city', 'programs', 'contact', 'phone', 'email', 'price', 'commission', 'note', 'deadline'];
+  const PFIELDS = ['program', 'name', 'city', 'deadline', 'price', 'specialties', 'about'];
   function partnerIn(b) {
-    const p = {}; PFIELDS.forEach(k => p[k] = String(b[k] ?? '').trim().slice(0, 2000));
+    const p = {}; PFIELDS.forEach(k => p[k] = String(b[k] ?? '').trim().slice(0, 4000));
+    if (!p.program) fail(400, 'Напиши название программы');
     if (!p.name) fail(400, 'Напиши название вуза');
+    if (!p.city) fail(400, 'Напиши город');
     if (p.deadline && !parseDay(p.deadline)) fail(400, 'Дедлайн: выбери дату в календаре');
     return p;
   }
-  // вузы видят все; продажникам — без контактов, комиссии и заметки (как partners.go)
-  route('GET', '/api/partners', () => D.partners.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(p => isDir(me)
+  // отдел продаж смотрит карточки; остальным — вуз, город, программа и срок для заявки в вуз
+  route('GET', '/api/partners', () => D.partners.slice().sort((a, b) => a.program.localeCompare(b.program, 'ru')).map(p => isDir(me)
     ? { media: [], ...p, students: D.students.filter(s => !s.archived && (s.inv_univ.includes(p.name) || s.university.includes(p.name))).length }
-    : { media: [], ...p, contact: '', phone: '', email: '', commission: '', note: '' }));
+    : me.role === 'sales' || me.role === 'rop' ? { media: [], ...p } : { id: p.id, program: p.program, name: p.name, city: p.city, deadline: p.deadline, media: [] }));
   route('POST', '/api/partners/{id}/media', () => fail(400, 'В демо фото и видео не сохраняются'), dir);
   route('POST', '/api/partners', (q, b) => { const p = { id: id(), ...partnerIn(b), created_at: nowS() }; D.partners.push(p); return { id: p.id }; }, dir);
-  route('PATCH', '/api/partners/{id}', (q, b, p) => { const x = D.partners.find(y => y.id === +p.id); if (!x) fail(404, 'Вуз не найден'); Object.assign(x, partnerIn(b)); return { ok: true }; }, dir);
+  route('PATCH', '/api/partners/{id}', (q, b, p) => { const x = D.partners.find(y => y.id === +p.id); if (!x) fail(404, 'Программа не найдена'); Object.assign(x, partnerIn(b)); return { ok: true }; }, dir);
   route('DELETE', '/api/partners/{id}', (q, b, p) => { D.partners = D.partners.filter(y => y.id !== +p.id); return { ok: true }; }, dir);
 
   // ---------- продажи: в демо только пустой раздел (настоящие деньги — только на сервере) ----------
@@ -1300,10 +1302,10 @@
     [[B, 9, 55], [A, 10, 2], [V, 10, 18], [E, 9, 58]].forEach(([uid, h, m]) => D.workdays.push({ user_id: uid, day: today, came: tstr(at(h, m)), left_at: '', last_ping: nowS() }));
     if (T > hm(today, '10:06')) D.violations.push({ id: id(), user_id: V, day: today, kind: 'late', minutes: 18, student_id: null, ref: '', note: 'Пришёл в 10:18', excused: false, created_at: tstr(at(10, 18)) });
     D.aways.push({ id: id(), user_id: E, day: today, kind: 'call', start: tstr(new Date(T.getTime() - 7 * 6e4)), end_at: '' });
-    // вузы-партнёры (выдуманные контакты)
-    [['Пекинский ун-т', 'Пекин', 'бакалавриат, языковые курсы', 'Ms. Li', '+86 10 0000 0001', 'admission@example.com', '30 000 юаней в год', '10% от первого года', 'Подача до 1 марта', dstr(addDays(T, 60))],
-      ['Уханьский ун-т', 'Ухань', 'бакалавриат, магистратура', 'Mr. Zhang', '+86 27 0000 0002', 'intl@example.com', '22 000 юаней в год', '8%', '', dstr(addDays(T, 35))],
-      ['Харбинский политех', 'Харбин', 'инженерия, IT', 'Ms. Wang', '+86 451 0000 0003', 'study@example.com', '25 000 юаней в год', '2 000 $ за студента', 'Гранты для отличников', '']]
+    // вузы-партнёры: карточка — программа обучения (выдуманные цены и сроки)
+    [['Бакалавриат: международная торговля', 'Пекинский ун-т', 'Пекин', dstr(addDays(T, 60)), '3 500 000', 'Менеджер по закупкам\nЛогист', '4 года, английский язык. Общежитие на территории.'],
+      ['Магистратура: архитектура', 'Уханьский ун-т', 'Ухань', dstr(addDays(T, 35)), '3 900 000', 'Архитектор\nГрадостроитель', '2 года, английский язык. Нужен диплом бакалавра.'],
+      ['Бакалавриат: робототехника', 'Харбинский политех', 'Харбин', '', '3 200 000', 'Инженер\nПрограммист', 'Гранты для отличников.']]
       .forEach(r => { const p = { id: id(), created_at: ago(15) }; PFIELDS.forEach((k, j) => p[k] = r[j]); D.partners.push(p); });
     // заявки в вузы: у каждого, кого уже подавали, — заявка из прежних данных (как appsMigrate), у части — ещё и запасной вуз
     D.students.forEach((s, i) => {

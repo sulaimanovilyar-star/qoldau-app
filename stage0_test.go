@@ -75,13 +75,13 @@ func TestFieldsByRole(t *testing.T) {
 	if strings.Contains(string(b), "1500000") || strings.Contains(string(b), "Продажник") {
 		t.Fatalf("в списке лишние поля: %s", b)
 	}
-	// вузы: меняет только директор; сотрудники видят карточку без контактов, комиссии и заметки
-	dir.ok("POST", "/api/partners", map[string]any{"name": "Уханьский", "price": "25000 юаней", "contact": "Ли", "commission": "10%", "deadline": "2027-03-15", "specialties": "Экономика\nПраво"})
-	dir.no("POST", "/api/partners", map[string]any{"name": "Плохая дата", "deadline": "15 марта"})
-	if ep := emp["visa"].list("/api/partners"); len(ep) != 1 || ep[0].(map[string]any)["contact"] != "" || ep[0].(map[string]any)["commission"] != "" || ep[0].(map[string]any)["deadline"] != "2027-03-15" || ep[0].(map[string]any)["price"] != "25000 юаней" {
+	// вузы-партнёры: меняет только директор; не отдел продаж видит лишь вуз, город, программу и срок — без цены (partners.go)
+	dir.ok("POST", "/api/partners", map[string]any{"program": "Бакалавриат: экономика", "name": "Уханьский", "city": "Ухань", "price": "3 500 000", "deadline": "2027-03-15", "specialties": "Экономист\nЮрист"})
+	dir.no("POST", "/api/partners", map[string]any{"program": "Магистратура", "name": "Плохая дата", "city": "Ухань", "deadline": "15 марта"})
+	if ep := emp["visa"].list("/api/partners"); len(ep) != 1 || ep[0].(map[string]any)["price"] != nil || ep[0].(map[string]any)["specialties"] != nil || ep[0].(map[string]any)["deadline"] != "2027-03-15" || ep[0].(map[string]any)["program"] != "Бакалавриат: экономика" {
 		t.Fatalf("вузы глазами сотрудника: %v", ep)
 	}
-	emp["docs"].no("POST", "/api/partners", map[string]any{"name": "X"})
+	emp["docs"].no("POST", "/api/partners", map[string]any{"program": "X", "name": "X", "city": "X"})
 	p := dir.list("/api/partners")
 	if len(p) != 1 || p[0].(map[string]any)["students"].(float64) != 1 {
 		t.Fatalf("партнёры: %v", p)

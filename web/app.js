@@ -274,7 +274,7 @@ function navItems0() {
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Новости'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ...tw, ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['partners', 'Вузы'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ['partners', 'Вузы-партнёры'], ...tw, ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // юрист: возвраты (отказы) и все студенты — только смотреть (refunds.go), задачи и сообщения, зарплата и аванс
   if (r === 'lawyer') return [['feed', 'Новости'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
@@ -300,7 +300,6 @@ const NAV_TABS = {
   sales: [['sales', 'Все сделки', 'deals'], ['sales', 'Кто должен заплатить', 'due'], ['salesplan', 'План продаж'], ['sales', 'Ошибки в сделках', 'control']],
   pay: [['pay', 'Зарплата'], ['payexec', 'Отдел исполнения'], ['spay', 'Продажники'], ['advances', 'Аванс']],
   users: [['users', 'Список'], ['time', 'Рабочее время'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов']],
-  settings: [['settings', 'Настройки'], ['partners', 'Вузы-партнёры']],
 };
 const grouped = () => !!S.me && fullRole(S.me.role);
 const salesF = () => S.sales || (S.sales = { mode: 'main', month: thisMonth(), q: '', status: '', commission: '', manager: '', link: '' });
@@ -312,7 +311,7 @@ function navMenu() {
   const label = { all: 'Студенты', pay: 'Зарплата', users: 'Сотрудники' };
   const pick = keys => keys.filter(k => items.some(([x]) => x === k)).map(k => [k, label[k] || items.find(([x]) => x === k)[1]]);
   return [
-    ['Каждый день', pick(['feed', 'summary', 'tasks', 'messages'])],
+    ['Каждый день', pick(['feed', 'summary', 'tasks', 'messages', 'partners'])],
     ['Клиенты', pick(['all', 'sales', 'contracts', 'crm', 'teaching', 'doclib', 'disk'])],
     ['Деньги', pick(['pay', 'expenses'])],
     ['Программы', items.filter(([k]) => WEBV[k])],
@@ -1780,22 +1779,27 @@ async function appDialog(d, a) {
   a = a || { status: 'prep' };
   if (!S.partners) S.partners = await api('GET', '/api/partners').catch(() => null);
   const P = S.partners || [];
-  const partnerOf = name => P.find(p => p.name.trim().toLowerCase() === String(name || '').trim().toLowerCase());
-  const progsOf = name => { const p = partnerOf(name); return p ? String(p.programs || '').split(/\n|,|;/).map(x => x.trim()).filter(Boolean) : []; };
+  const partnerOf = (name, prog) => { const l = P.filter(p => same(p.name, name)); return l.find(p => same(p.program, prog)) || l[0]; };
+  const same = (x, y) => String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase();
+  const progsOf = name => P.filter(p => same(p.name, name)).map(p => p.program).filter(Boolean);
   const f = (n, t, type = 'text', ph = '') => `<label class="f">${t}<input type="${type}" name="${n}" value="${esc(a[n] || '')}" placeholder="${ph}"${n === 'univ' ? ' list="apUnivs" required' : n === 'program' ? ' list="apProgs"' : ''}></label>`;
   modal(`<h2>${isNew ? 'Новая заявка в вуз' : 'Заявка в вуз: ' + esc(a.univ)}</h2><form id="apF">
     <div class="grid2">${f('univ', 'Вуз *', 'text', 'Выбери из списка или впиши')}${f('program', 'Программа', 'text', 'Языковой, бакалавриат…')}
     ${f('sent_at', 'Дата подачи', 'date')}${f('deadline', 'Срок подачи', 'date')}
     <label class="f">Статус<select name="status">${APP_ST.map(([k, t]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     ${f('inv_no', 'Номер приглашения / JW202', 'text', 'JW202 № ')}${f('inv_reg', 'Регистрация до (срок для тебя)', 'date')}${f('inv_pay', 'Оплата до', 'date')}${f('inv_arr', 'Заезд', 'date')}</div>
-    <datalist id="apUnivs">${P.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><datalist id="apProgs"></datalist>
+    <datalist id="apUnivs">${[...new Set(P.map(p => p.name))].map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="apProgs"></datalist>
     <p class="sub">Вуз из «Вузов-партнёров» подставит срок подачи. Когда пришло приглашение, поставь статус «Приглашение пришло». Данные выбранного вуза попадают в карточку студента и идут на визу.</p>
     <div class="row" style="margin-top:10px"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`, (el, close) => {
     el.parentElement.firstElementChild.style.width = 'min(760px,100%)';
     const F = $('#apF', el);
     const fillProgs = () => { $('#apProgs', el).innerHTML = progsOf(F.univ.value).map(x => `<option value="${esc(x)}">`).join(''); };
     fillProgs();
-    F.univ.onchange = () => { const p = partnerOf(F.univ.value); if (p && p.deadline && !F.deadline.value) F.deadline.value = p.deadline; fillProgs(); };
+    // срок подачи — из карточки выбранной программы этого вуза («Вузы-партнёры»); вписанный руками не меняем
+    let autoDl = '';
+    const fillDl = () => { const p = partnerOf(F.univ.value, F.program.value); if (p && p.deadline && (!F.deadline.value || F.deadline.value === autoDl)) F.deadline.value = autoDl = p.deadline; };
+    F.univ.onchange = () => { fillDl(); fillProgs(); };
+    F.program.onchange = fillDl;
     F.onsubmit = run(async e => {
       e.preventDefault();
       const o = {};
@@ -2345,75 +2349,7 @@ function importDialog() {
 // ---------- вузы ----------
 // Директор заполняет карточку вуза (дедлайн, программы, специальности, фото и видео), продажники её смотрят.
 // Контакты вуза, комиссию и заметку видит только директор (partners.go).
-const pnList = s => String(s || '').split(/\n|,|;/).map(x => x.trim()).filter(Boolean);
-const pnDays = d => d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null;
-const pnDeadline = d => {
-  const n = pnDays(d);
-  if (n == null) return '<span class="pdl none">дедлайн не указан</span>';
-  if (n < 0) return `<span class="pdl gone">дедлайн прошёл ${fd(d)}</span>`;
-  return `<span class="pdl ${n <= 14 ? 'soon' : ''}">дедлайн ${fd(d)} · ${n === 0 ? 'сегодня' : `осталось ${n} ${plural(n, 'день', 'дня', 'дней')}`}</span>`;
-};
-async function viewPartners() {
-  const list = await api('GET', '/api/partners');
-  if (S.view !== 'partners') return;
-  const dir = fullRole(S.me.role), q = (S.pnQ || '').toLowerCase();
-  const shown = list.filter(p => !q || (p.name + ' ' + p.city + ' ' + p.programs + ' ' + p.specialties).toLowerCase().includes(q));
-  const cover = p => { const im = p.media.find(m => m.kind === 'image'); return im ? `<img src="/api/attachments/${im.id}" alt="" loading="lazy">` : `<span>${esc((p.name || '?')[0].toUpperCase())}</span>`; };
-  $('#main').innerHTML = `<div class="bar"><div><h1>${dir ? 'Вузы-партнёры' : 'Вузы'}</h1></div>
-    ${dir ? '<button class="btn p" id="addP">+ Добавить вуз</button>' : ''}</div>
-    ${list.length > 6 ? `<input type="search" id="pnQ" class="uq" value="${esc(S.pnQ || '')}" placeholder="Найти вуз, город, программу или специальность">` : ''}
-    <div class="pgrid">${shown.map(p => `<button class="pcard" data-pn="${p.id}"><span class="pcover">${cover(p)}</span>
-      <span class="pbody"><b>${esc(p.name)}</b>${p.city ? `<span class="sub">${esc(p.city)}</span>` : ''}${pnDeadline(p.deadline)}
-      <span class="pchips">${pnList(p.programs).slice(0, 4).map(x => `<span class="tag">${esc(x)}</span>`).join('')}</span>
-      <span class="sub">${[p.media.filter(m => m.kind === 'image').length ? `фото: ${p.media.filter(m => m.kind === 'image').length}` : '', p.media.filter(m => m.kind === 'video').length ? `видео: ${p.media.filter(m => m.kind === 'video').length}` : '', dir && p.students ? `студентов: ${p.students}` : ''].filter(Boolean).join(' · ')}</span></span></button>`).join('')
-      || `<p class="sub">${list.length ? 'Ничего не нашлось.' : dir ? 'Пока пусто. Нажми «+ Добавить вуз».' : 'Директор ещё не добавил вузы.'}</p>`}</div>`;
-  const form = (p = {}) => modal(`<h2>${p.id ? 'Изменить вуз' : 'Новый вуз'}</h2><form id="pF" style="display:grid;gap:10px">
-    <div class="grid2"><label class="f">Название вуза<input name="name" required value="${esc(p.name || '')}"></label><label class="f">Город<input name="city" value="${esc(p.city || '')}"></label></div>
-    <div class="grid2"><label class="f">Дедлайн подачи<input type="date" name="deadline" value="${esc(p.deadline || '')}"></label><label class="f">Цена обучения<input name="price" value="${esc(p.price || '')}" placeholder="например: 25 000 юаней в год"></label></div>
-    <label class="f">Программы (через запятую)<input name="programs" value="${esc(p.programs || '')}" placeholder="бакалавриат, магистратура, языковой курс"></label>
-    <label class="f">Специальности (по одной в строке)<textarea name="specialties" rows="4" placeholder="Международная торговля&#10;Компьютерные науки">${esc(p.specialties || '')}</textarea></label>
-    <label class="f">О вузе: что рассказать клиенту<textarea name="about" rows="4">${esc(p.about || '')}</textarea></label>
-    <details class="setmore"><summary>Только для директора: контакты и комиссия</summary>
-      <div class="grid2"><label class="f">Контактное лицо<input name="contact" value="${esc(p.contact || '')}"></label><label class="f">Телефон / WeChat<input name="phone" value="${esc(p.phone || '')}"></label></div>
-      <div class="grid2"><label class="f">Почта<input name="email" value="${esc(p.email || '')}"></label><label class="f">Комиссия / условия для нас<input name="commission" value="${esc(p.commission || '')}"></label></div>
-      <label class="f">Заметка<input name="note" value="${esc(p.note || '')}"></label></details>
-    <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button>${p.id ? '<button type="button" class="btn bad sm" id="pDel" style="margin-left:auto">Удалить вуз</button>' : ''}</div></form>`, (el, close) => {
-    $('#pF', el).onsubmit = run(async e => {
-      e.preventDefault(); const o = Object.fromEntries(new FormData(e.target));
-      const r = await api(p.id ? 'PATCH' : 'POST', '/api/partners' + (p.id ? '/' + p.id : ''), o); close();
-      toast(p.id ? 'Сохранено' : 'Вуз добавлен. Теперь добавь фото и видео'); S.pnOpen = p.id || r.id; viewPartners();
-    });
-    if ($('#pDel', el)) $('#pDel', el).onclick = run(async () => { if (!confirm(`Удалить вуз «${p.name}» вместе с его фото и видео?`)) return; await api('DELETE', '/api/partners/' + p.id); close(); toast('Удалено'); viewPartners(); });
-  });
-  // карточка вуза: всё, что нужно рассказать клиенту
-  const card = p => modal(`<div class="pdhead"><div><h2 style="margin:0">${esc(p.name)}</h2>${p.city ? `<p class="sub" style="margin:2px 0 0">${esc(p.city)}</p>` : ''}</div>${dir ? '<button class="btn" id="pdEdit">Изменить</button>' : ''}</div>
-    <div class="pdline">${pnDeadline(p.deadline)}${p.price ? `<span class="pdl none">цена: ${esc(p.price)}</span>` : ''}</div>
-    ${p.media.length || dir ? `<div class="pmedia">${p.media.map(m => `<div class="pm">${m.kind === 'video' ? `<video src="/api/attachments/${m.id}" controls preload="metadata" controlslist="nodownload"></video>` : `<img src="/api/attachments/${m.id}" alt="${esc(m.name)}" data-pimg="${m.id}">`}${dir ? `<button class="pmx" data-pmdel="${m.id}" title="Убрать" aria-label="Убрать">×</button>` : ''}</div>`).join('')}
-      ${dir ? `<label class="pm padd"><input type="file" id="pdUp" accept="image/*,video/mp4,video/quicktime,video/webm" multiple hidden><span>+ Фото или видео</span></label>` : ''}</div><div id="pdProg" class="sub"></div>` : ''}
-    ${pnList(p.programs).length ? `<h3>Программы</h3><div class="pchips">${pnList(p.programs).map(x => `<span class="tag acc">${esc(x)}</span>`).join('')}</div>` : ''}
-    ${pnList(p.specialties).length ? `<h3>Специальности</h3><ul class="pspec">${pnList(p.specialties).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-    ${p.about ? `<h3>О вузе</h3><p style="white-space:pre-wrap">${esc(p.about)}</p>` : ''}
-    ${dir ? `<div class="pdir"><h3>Только для директора</h3><div class="rp-rows">${[['Контакт', p.contact], ['Телефон / WeChat', p.phone], ['Почта', p.email], ['Комиссия', p.commission], ['Заметка', p.note], ['Студентов сейчас', String(p.students || 0)]]
-      .map(([k, v]) => `<div class="rp-r"><span>${k}</span><b>${esc(v || '—')}</b></div>`).join('')}</div></div>` : ''}
-    <div class="row" style="margin-top:14px"><button class="btn" data-close>Закрыть</button></div>`, (el, close) => {
-    el.style.width = 'min(980px,96vw)'; el.style.maxWidth = '980px';
-    $$('[data-pimg]', el).forEach(i => i.onclick = () => tkViewFile(p.media.find(m => m.id === +i.dataset.pimg)));
-    if ($('#pdEdit', el)) $('#pdEdit', el).onclick = () => { close(); form(p); };
-    $$('[data-pmdel]', el).forEach(b => b.onclick = run(async () => { if (!confirm('Убрать это фото или видео из карточки вуза?')) return; await api('DELETE', `/api/partners/${p.id}/media/${b.dataset.pmdel}`); close(); S.pnOpen = p.id; viewPartners(); }));
-    if ($('#pdUp', el)) $('#pdUp', el).onchange = run(async e => {
-      const files = [...e.target.files], prog = $('#pdProg', el);
-      for (const [i, f] of files.entries()) {
-        const r = await tkUpload(f, pct => { prog.textContent = `Загружаю ${i + 1} из ${files.length}: ${pct}%`; });
-        await api('POST', `/api/partners/${p.id}/media`, { attachment_id: r.id });
-      }
-      close(); toast('Готово'); S.pnOpen = p.id; viewPartners();
-    });
-  });
-  if ($('#addP')) $('#addP').onclick = () => form();
-  $$('[data-pn]').forEach(b => b.onclick = () => card(list.find(p => p.id === +b.dataset.pn)));
-  if ($('#pnQ')) { let t; $('#pnQ').oninput = e => { clearTimeout(t); t = setTimeout(() => { S.pnQ = e.target.value.trim(); viewPartners(); }, 400); }; if (S.pnQ && document.activeElement === document.body) { const i = $('#pnQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-  if (S.pnOpen) { const p = list.find(x => x.id === S.pnOpen); S.pnOpen = 0; if (p) card(p); }
-}
+// «Вузы-партнёры» — web/partners.js
 
 // ---------- директор: журнал действий ----------
 async function viewAudit() {
@@ -4366,7 +4302,7 @@ async function diskView(id) {
   } catch (e) { body.innerHTML = `<p class="err" style="padding:20px">${esc(e.message)}</p>`; }
 }
 
-const VIEWS = { profile: viewProfile, refunds: viewRefunds, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), disk: viewDisk, archive: viewArchive, partners: viewPartners, summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, sitelog: viewSiteLog, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
+const VIEWS = { profile: viewProfile, refunds: viewRefunds, screen: () => viewScreenAs(), mine: viewMine, collected: viewCollected, all: viewAll, doclib: () => viewDocLib(), disk: viewDisk, archive: viewArchive, partners: () => viewPartners(), summary: viewSummary, sales: viewSales, admissions: viewAdmissions, expenses: viewExpenses, time: viewTime, pay: viewPayAll, payexec: viewPay, advance: viewMyAdvance, advances: viewAdvances, groups: viewGroups, mytime: viewMyTime, mypay: viewMyPay, stats: viewStats, users: viewUsers, audit: viewAudit, sitelog: viewSiteLog, settings: viewSettings, wa: viewWA, wx: viewWX, gpt: viewGPT, web: viewWeb,
   tasks: () => viewTasks(), messages: () => viewMessages(), feed: () => viewFeed() }; // разделы из tasks.js
 
 // запуск — когда загружены все файлы страницы (tasks.js, bugreport.js и др.): на быстром сервере ответ приходил раньше,

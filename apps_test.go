@@ -85,7 +85,7 @@ func appsSetup(t *testing.T) (dir *client, emp map[string]*client, ids map[strin
 func TestAppsRightsAndChoose(t *testing.T) {
 	dir, emp, _, sid := appsSetup(t)
 	apply, docs := emp["apply"], emp["docs"]
-	p := num(dir.ok("POST", "/api/partners", map[string]any{"name": "Вуз Бета", "deadline": "2027-02-01", "programs": "Бакалавриат, Языковой"})["id"])
+	p := num(dir.ok("POST", "/api/partners", map[string]any{"program": "Бакалавриат", "name": "Вуз Бета", "city": "Ухань", "deadline": "2027-02-01"})["id"])
 	base := fmt.Sprintf("/api/students/%d/apps", sid)
 
 	// сбор документов видит студента (он сборщик), но не заявки и не меняет их
@@ -287,7 +287,7 @@ func TestAppsDeleteWithDocsOnlyDirector(t *testing.T) {
 func TestAppsMigrateLegacy(t *testing.T) {
 	setClock(t, "2026-12-17 11:00:00")
 	dir, _ := setupTeam(t)
-	dir.ok("POST", "/api/partners", map[string]any{"name": "Вуз Гамма"})
+	dir.ok("POST", "/api/partners", map[string]any{"program": "Бакалавриат", "name": "Вуз Гамма", "city": "Ухань"})
 	add := func(name string, stage, sub int, univ, invUniv, invNo, invReg string, docs ...string) int64 {
 		res, err := db.Exec(`INSERT INTO students(name,stage,sub,university,inv_univ,inv_no,inv_reg,stage_since,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
 			name, stage, sub, univ, invUniv, invNo, invReg, nowS(), nowS(), nowS())

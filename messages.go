@@ -720,8 +720,8 @@ func canSeeAttachment(u *User, kind string, owner sql.NullInt64, by int64) bool 
 			return false
 		}
 		return room == "all" || u.IsDirector() || (s.Valid && s.Int64 == u.ID) || (rc.Valid && rc.Int64 == u.ID)
-	case "partner": // фото и видео вуза: все сотрудники (раздел «Вузы»)
-		return true
+	case "partner": // фото и видео программы («Вузы-партнёры»): директор, администратор и отдел продаж (partners.go)
+		return seesPartners(u)
 	case "expense": // чек расхода видит только директор
 		return u.IsDirector()
 	case "clcontract", "clreceipt": // договор и чеки клиента продажника (salesclients.go)
@@ -791,6 +791,12 @@ func hAttachment(w http.ResponseWriter, r *http.Request, u *User) {
 			return
 		}
 		b, err := readAllLimit(rs, size)
+		if err == nil && kind == "partner" { // фото вуза показывают клиенту — без знака с именем сотрудника
+			w.Header().Set("Content-Type", mt)
+			w.Header().Set("Content-Disposition", "inline")
+			w.Write(b)
+			return
+		}
 		if err == nil {
 			b, err = watermarkImage(b, wmText(u, r))
 		}
