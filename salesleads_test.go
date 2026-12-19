@@ -230,6 +230,23 @@ func TestSaleLeadsDept(t *testing.T) {
 	if !seen {
 		t.Fatal("нового руководителя нет в списке без отдела")
 	}
+	// отделы из «Зарплаты», где нет продажников, в лидах не показываются; новый пустой отдел — показывается
+	for _, n := range []string{"Отдел исполнители", "Отдел маркетинга"} {
+		db.Exec(`INSERT INTO sp_depts(name,kind,created_at) VALUES(?,'sales',?)`, n, nowS())
+	}
+	names := func() (l []string) {
+		for _, x := range dir.ok("GET", "/api/leads", nil)["depts"].([]any) {
+			l = append(l, x.(map[string]any)["name"].(string))
+		}
+		return
+	}
+	eq(t, "только отделы продаж", strings.Join(names(), ", "), "Отдел А, Отдел Б")
+	dir.ok("POST", "/api/leads/dept", map[string]any{"name": "Пустой пока", "people": []int64{}})
+	dir.ok("POST", "/api/leads/dept", map[string]any{"name": "отдел маркетинга", "people": []int64{}}) // решили, что маркетинг тоже продаёт
+	eq(t, "новый пустой и взятый из «Зарплаты»", strings.Join(names(), ", "), "Отдел А, Отдел Б, Пустой пока, отдел маркетинга")
+	var same int
+	db.QueryRow(`SELECT COUNT(*) FROM sp_depts WHERE name LIKE '%маркетинга'`).Scan(&same)
+	eq(t, "второго отдела с тем же именем нет", same, 1)
 	body := map[string]any{"name": "Отдел продаж 3", "people": []int64{free, ids["sela1"]}}
 	c["ropa"].no("POST", "/api/leads/dept", body)
 	dir.no("POST", "/api/leads/dept", map[string]any{"name": "  ", "people": []int64{}})

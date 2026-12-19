@@ -52,7 +52,7 @@ function slWaitHTML(l) {
 function slDraw() {
   const F = slF(), d = F.d, many = d.depts.length > 1;
   if (!d.depts.length) {
-    $('#main').innerHTML = `<h1>Лиды</h1><div class="panel"><p style="margin:0">${d.all ? 'Отделов продаж пока нет.' : 'Тебе не поставлен отдел продаж. Попроси директора: «Лиды» → твой отдел → «Название и состав».'}</p>${d.all ? '<button class="btn p" id="slDeptNew" style="margin-top:12px">+ Добавить отдел</button>' : ''}</div>`;
+    $('#main').innerHTML = `<h1>Лиды</h1><div class="panel"><p style="margin:0">${d.all ? 'Отделов продаж пока нет.' : 'Тебе не поставлен отдел продаж. Попроси директора: «CRM» → «Лиды» → твой отдел → «Название и состав».'}</p>${d.all ? '<button class="btn p" id="slDeptNew" style="margin-top:12px">+ Добавить отдел</button>' : ''}</div>`;
     if ($('#slDeptNew')) $('#slDeptNew').onclick = () => slDeptForm(null);
     return;
   }

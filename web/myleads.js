@@ -6,6 +6,17 @@
 const mlF = () => S.my && S.my.uid === S.me.id ? S.my : (S.my = { uid: S.me.id, st: '', q: '', rows: [], total: 0, counts: {}, statuses: [], lead: null });
 // экран продажника (а не раздача): занимает всё окно, как WhatsApp в меню
 const mlOn = () => S.view === 'leads' && (S.me.role === 'sales' || (S.me.role === 'rop' && !!S.leadsMine));
+// цвета нынешней темы Qoldau числами: программа красит ими чат WhatsApp, чтобы он не выглядел чужим сайтом
+function mlSkin() {
+  const t = document.createElement('i'), skin = {}; t.style.display = 'none'; document.body.appendChild(t);
+  for (const k of ['bg', 'win', 'pan', 'trk', 'inp', 'ink', 'mut', 'line', 'acc', 'acct', 'acc2']) {
+    t.style.color = `var(--${k})`;
+    const m = getComputedStyle(t).color.match(/[\d.]+/g); if (m && m.length >= 3) skin[k] = m.slice(0, 3).map(x => Math.round(+x));
+  }
+  t.remove(); skin.onacc = [255, 255, 255];
+  const [r, g, b] = skin.bg || [255, 255, 255];
+  return { skin, dark: (r * 3 + g * 6 + b) / 10 < 128 };
+}
 const mlCnt = k => mlF().counts[k] || 0;
 const mlStName = k => (mlF().statuses.find(x => x.key === k) || {}).name || '';
 const mlDigits = p => String(p || '').replace(/\D/g, '');

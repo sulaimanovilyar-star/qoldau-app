@@ -83,6 +83,54 @@ const waOneJS = `((on,phone,open)=>{
   }
   fit()})`
 
+// waSkinJS: чат WhatsApp в «Лидах» — в цветах Qoldau (Илияр, 19.12.2026: «не как веб-сайт»). У WhatsApp все цвета вынесены
+// в переменные --WDS-…: подставляем свои, фон с рисунками убираем. Таблица стилей отдельная, страницу не меняем;
+// null — убрать. Переменные переименуют — чат останется тёмным или светлым, как в Qoldau, но в цветах WhatsApp.
+const waSkinJS = `(c=>{
+  const st=window.__qoldauSkin||(window.__qoldauSkin={sheet:new CSSStyleSheet()});
+  const on=()=>{if(!document.adoptedStyleSheets.includes(st.sheet))document.adoptedStyleSheets=[...document.adoptedStyleSheets,st.sheet]};
+  if(!c){st.sheet.replaceSync('');return}
+  const m={
+    'surface-default':'win','surface-emphasized':'pan','surface-elevated-default':'win','surface-elevated-emphasized':'pan','surface-highlight':'trk','surface-pressed':'trk','components-surface-nav-bar':'win',
+    'content-default':'ink','content-deemphasized':'mut','content-action-default':'mut','content-action-emphasized':'acct','content-external-link':'acct','content-read':'acct','content-on-accent':'onacc',
+    'accent':'acc','accent-emphasized':'acct','accent-deemphasized':'acc2',
+    'systems-chat-background-wallpaper':'bg','systems-chat-foreground-wallpaper':'bg','systems-chat-surface-composer':'inp','systems-chat-surface-tray':'win',
+    'systems-bubble-surface-incoming':'win','systems-bubble-surface-outgoing':'acc2','systems-bubble-surface-overlay':'pan','systems-bubble-surface-system':'pan','systems-bubble-surface-e2e':'pan','systems-bubble-surface-business':'pan',
+    'systems-bubble-content-deemphasized':'mut','systems-bubble-content-e2e':'mut','systems-bubble-content-business':'mut','systems-bubble-outline':'line'};
+  let css='';
+  for(const k in m){const v=c[m[k]];if(v)css+='--WDS-'+k+':rgb('+v.join(',')+')!important;--WDS-'+k+'-RGB:'+v.join(',')+'!important;'}
+  css+='--qoldau-btn:rgb('+c.acc.join(',')+');--qoldau-btn-ink:rgb('+c.onacc.join(',')+');';
+  st.sheet.replaceSync(':root,body{'+css+'}[data-asset-chat-background-light],[data-asset-chat-background-dark]{background-image:none!important}');
+  on();if(!st.timer)st.timer=setInterval(on,3000)})`
+
+// waSkin: цвета присылает страница Qoldau вместе с местом чата; тема (тёмная или светлая) — её же.
+func (h *webHost) waSkin(p *webPane) {
+	if p.name != "wa" || p.wv == nil || !waOwn(p.wv.str(wvGetSource)) {
+		return
+	}
+	theme, c := "", "null"
+	if p.one && p.skin != "" {
+		theme, c = "light", p.skin
+		if p.dark {
+			theme = "dark"
+		}
+	}
+	// WhatsApp с темой «Как в системе» сам станет тёмным или светлым вслед за Qoldau
+	h.cdp(p, "Emulation.setEmulatedMedia", `{"features":[{"name":"prefers-color-scheme","value":"`+theme+`"}]}`, nil)
+	h.exec(p, waSkinJS+"("+c+")", nil)
+}
+
+// waSkinOf: цвета из команды страницы — только числа 0–255, в страницу WhatsApp больше ничего не попадёт.
+func waSkinOf(in map[string][3]uint8) string {
+	for _, k := range []string{"bg", "win", "pan", "trk", "inp", "ink", "mut", "line", "acc", "acct", "acc2", "onacc"} {
+		if _, ok := in[k]; !ok {
+			return ""
+		}
+	}
+	b, _ := json.Marshal(in)
+	return string(b)
+}
+
 // exec: выполнить js на странице вкладки; done получает ответ (JSON).
 func (h *webHost) exec(p *webPane, js string, done func(res string)) {
 	if p.wv == nil || p.dead {

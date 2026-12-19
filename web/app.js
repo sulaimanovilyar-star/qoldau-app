@@ -305,14 +305,20 @@ const grouped = () => !!S.me && fullRole(S.me.role);
 const salesF = () => S.sales || (S.sales = { mode: 'main', month: thisMonth(), q: '', status: '', commission: '', manager: '', link: '' });
 const SALES_DEAL_MODES = ['main', 'archive', 'refunds', 'all'];
 const salesTab = () => { const m = salesF().mode; return m === 'due' || m === 'control' ? m : 'deals'; };
+// «CRM» (Илияр, 19.12.2026: «всё в разделе CRM»): лиды, разговоры и прежние воронки — вкладками одного пункта, у всех ролей
+const CRM_TABS = [['leads', 'Лиды'], ['calls', 'Разговоры'], ['crm', 'Воронки']];
+const crmTabs = () => { const it = navItems(); return CRM_TABS.filter(t => it.some(([k]) => k === t[0])); };
+const groupTabs = g => g === 'crm' ? crmTabs() : grouped() ? NAV_TABS[g] : null; // вкладки пункта меню
 function navMenu() {
-  const items = navItems();
+  const all = navItems(), crm = crmTabs().map(t => t[0]);
+  const items = all.filter(([k]) => k !== 'crm' && !crm.includes(k));
+  if (crm.length) items.splice(all.findIndex(([k]) => crm.includes(k)), 0, ['crm', 'CRM']); // на месте первого из них
   if (!grouped()) return [['', items]];
   const label = { all: 'Студенты', pay: 'Зарплата', users: 'Сотрудники' };
   const pick = keys => keys.filter(k => items.some(([x]) => x === k)).map(k => [k, label[k] || items.find(([x]) => x === k)[1]]);
   return [
     ['Каждый день', pick(['feed', 'summary', 'tasks', 'messages', 'partners'])],
-    ['Клиенты', pick(['all', 'leads', 'calls', 'sales', 'contracts', 'crm', 'teaching', 'doclib', 'disk'])],
+    ['Клиенты', pick(['all', 'crm', 'sales', 'contracts', 'teaching', 'doclib', 'disk'])],
     ['Деньги', pick(['pay', 'expenses'])],
     ['Программы', items.filter(([k]) => WEBV[k])],
     ['Управление', pick(['users', 'settings'])],
@@ -320,6 +326,7 @@ function navMenu() {
 }
 // navGroupOf: пункт меню, под которым лежит раздел (Поступление → Студенты)
 function navGroupOf(v) {
+  if (CRM_TABS.some(t => t[0] === v)) return 'crm';
   if (!grouped()) return v;
   for (const [g, tabs] of Object.entries(NAV_TABS)) if (tabs.some(t => t[0] === v)) return g;
   return v;
@@ -331,7 +338,7 @@ function goTab([v, , sub]) {
   S.view = v; S.flt = 'all'; S.q = ''; render();
 }
 function navTitle() {
-  const g = navGroupOf(S.view), tabs = grouped() && NAV_TABS[g];
+  const g = navGroupOf(S.view), tabs = groupTabs(g);
   if (tabs) {
     const t = tabs.find(tabOn), gl = (navMenu().flatMap(([, l]) => l).find(([k]) => k === g) || [])[1] || '';
     return t ? (gl && gl !== t[1] ? gl + ' · ' + t[1] : t[1]) : gl;
@@ -348,7 +355,7 @@ function drawTabs() {
     $('#gtBack', el).onclick = () => { S.view = 'pay'; render(); };
     return;
   }
-  const tabs = grouped() && navGroupOf(S.view) !== 'pay' && NAV_TABS[navGroupOf(S.view)];
+  const g = navGroupOf(S.view), list = g !== 'pay' && groupTabs(g), tabs = list && list.length > 1 ? list : null; // одна вкладка — полоска не нужна
   el.hidden = !tabs;
   if (!tabs) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="tabs" role="tablist">${tabs.map((t, i) => { const n = tabBadge(t); return `<button data-gt="${i}" role="tab" aria-selected="${tabOn(t)}" class="${tabOn(t) ? 'on' : ''}">${esc(t[1])}${n ? ` <span class="cnt">${n}</span>` : ''}</button>`; }).join('')}</div>`;
@@ -569,7 +576,7 @@ const navIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 // красные счётчики в меню: разделы сами обновляют своё число, когда загружают данные
 S.badges = {};
 function navCount(k) {
-  const tabs = grouped() && NAV_TABS[k]; // у пункта с вкладками — сумма их счётчиков
+  const tabs = groupTabs(k); // у пункта с вкладками — сумма их счётчиков
   return k === 'mine' ? S.returns.filter(x => x.incoming).length + (S.badges.mine || 0) : tabs ? tabs.reduce((a, t) => a + tabBadge(t), 0) : (S.badges[k] || 0);
 }
 function navBadge(k) {
@@ -602,7 +609,7 @@ function drawNav() {
       if (F.id) Object.assign(F, { id: 0, deal_id: null, deal: '', fields: CTR_EMPTY() }); // скачанный договор не открываем на исправление
     }
     if (b.dataset.nav === 'all') S.stageFlt = ''; // этап из «Сводки» не остаётся, когда «Студенты» открыты из меню
-    S.view = b.dataset.nav; S.flt = 'all'; S.q = ''; render();
+    S.view = b.dataset.nav === 'crm' ? crmTabs()[0][0] : b.dataset.nav; S.flt = 'all'; S.q = ''; render();
   });
   // на телефоне меню спрятано за кнопкой ☰: на ней — сумма красных счётчиков
   const hc = $('#hambCnt');
@@ -899,7 +906,7 @@ function webSync() {
     const r = el.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     let pane = inner || S.view, url = '';
     if (pane === 'web') { const t = wtCur(); if (t) { pane = t.id; url = t.url || ''; } }
-    if (r.width > 20 && r.height > 20) msg = { op: 'show', pane, url, one: !!(inner && el.dataset.one), x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
+    if (r.width > 20 && r.height > 20) msg = { op: 'show', pane, url, one: !!(inner && el.dataset.one), ...(inner && el.dataset.one ? mlSkin() : {}), x: Math.round(r.left * d), y: Math.round(r.top * d), w: Math.round(r.width * d), h: Math.round(r.height * d) };
   }
   const k = JSON.stringify(Object.assign({}, msg, { url: '' })); // адрес нужен только при первом показе вкладки
   if (k !== webLast) { webLast = k; window.qoldauWeb(msg).catch(() => { }); }

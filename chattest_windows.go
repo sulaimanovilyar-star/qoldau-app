@@ -23,7 +23,7 @@ import (
 	webview2 "github.com/jchv/go-webview2"
 )
 
-const chatFakeHTML = `<!doctype html><meta charset="utf-8"><title>чат: нет</title><style>body{margin:0}#app>div{min-width:900px;display:flex;height:100vh}.l{flex:0 0 340px;background:#111b21}.r{flex:1;max-width:60%%;background:#0b141a}</style>
+const chatFakeHTML = `<!doctype html><html class="x"><meta charset="utf-8"><title>чат: нет</title><style>body{margin:0}#app>div{min-width:900px;display:flex;height:100vh}.l{flex:0 0 340px;background:#111b21}:root.x.x{--WDS-surface-default:rgb(255,255,255);--WDS-systems-chat-background-wallpaper:rgb(245,241,235)}.r{flex:1;max-width:60%%;background:var(--WDS-systems-chat-background-wallpaper)}</style>
 <div id="app"><div style="position:relative"><header id="rail" style="flex:0 0 64px;height:100vh">значки</header><div id="drawer" style="position:absolute;left:64px;top:0;width:340px;height:100vh;border-right:1px solid red;pointer-events:none"></div><div class="l"><div id="side">список чатов</div></div><div class="r" id="r"></div></div></div><script>
 const show=p=>{document.title='чат: '+p;document.getElementById('r').innerHTML='<div id="main">'+p+'</div>'};
 const shut=()=>{document.title='чат: закрыт';document.getElementById('r').innerHTML=''}; // как Esc и «Закрыть чат» в WhatsApp
@@ -107,7 +107,12 @@ func cmdChatTest() {
 		list  = `document.querySelector('.l').getBoundingClientRect().width>0?'виден':'спрятан'`
 		wide  = `document.querySelector('.r').getBoundingClientRect().width===innerWidth&&document.documentElement.scrollWidth<=innerWidth?'во всю ширину':'нет'`
 	)
-	show := webCmd{Op: "show", Pane: "wa", W: 600, H: 600, One: true}
+	skin := map[string][3]uint8{"bg": {21, 23, 27}, "win": {29, 32, 37}, "pan": {38, 42, 48}, "trk": {47, 52, 59}, "inp": {35, 39, 45}, "ink": {236, 238, 241}, "mut": {161, 168, 179}, "line": {74, 81, 91}, "acc": {77, 141, 255}, "acct": {126, 171, 255}, "acc2": {31, 42, 61}, "onacc": {255, 255, 255}}
+	const (
+		fon  = `getComputedStyle(document.getElementById('r')).backgroundColor`
+		tema = `matchMedia('(prefers-color-scheme: dark)').matches?'тёмная':'светлая'`
+	)
+	show := webCmd{Op: "show", Pane: "wa", W: 600, H: 600, One: true, Skin: skin, Dark: true}
 	go func() {
 		time.Sleep(500 * time.Millisecond)
 		do(webCmd{Op: "profile", Profile: "t", Free: true})
@@ -117,6 +122,8 @@ func cmdChatTest() {
 		want("список чатов WhatsApp спрятан", list, "спрятан")
 		want("чат во всю ширину, без прокрутки вбок", wide, "во всю ширину")
 		do(webCmd{Op: "chat", Phone: "77000003705"})
+		want("чат в цветах Qoldau", fon, "rgb(21, 23, 27)")
+		want("и тема тёмная", tema, "тёмная")
 		want("второй чат — без перезагрузки", title, "чат: 77000003705 сразу")
 		want("список всё ещё спрятан", list, "спрятан")
 		hidden := func(id string) string {
@@ -145,6 +152,7 @@ func cmdChatTest() {
 		do(webCmd{Op: "show", Pane: "wa", W: 1000, H: 600})
 		want("в пункте меню WhatsApp список виден", list, "виден")
 		want("и значки видны", hidden("rail"), "видно")
+		want("и цвета там свои, WhatsApp", fon, "rgb(245, 241, 235)")
 		ask(`esc()`)
 		want("там Esc работает как обычно", title, "чат: закрыт")
 		time.Sleep(900 * time.Millisecond)
@@ -159,6 +167,15 @@ func cmdChatTest() {
 		do(webCmd{Op: "chat", Phone: "77000008419"})
 		want("страница ссылку не понимает — открыли адресом", title, "чат: 77000008419 заново")
 		want("после перезагрузки список спрятан", list, "спрятан")
+		want("и цвета снова Qoldau", fon, "rgb(21, 23, 27)")
+		day := show
+		day.Dark, day.Skin = false, map[string][3]uint8{}
+		for k, v := range skin {
+			day.Skin[k] = v
+		}
+		day.Skin["bg"] = [3]uint8{243, 244, 246}
+		do(day)
+		want("сменили тему Qoldau — чат сменил цвета", fon, "rgb(243, 244, 246)")
 		ask(`document.title='был';shut()`)
 		want("закрыли, а страница ссылку не понимает — чат открылся адресом", title, "чат: 77000008419 заново")
 		fmt.Fprintln(lf, "вкладок открыто:", len(h.panes))

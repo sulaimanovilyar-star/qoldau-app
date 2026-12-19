@@ -181,9 +181,11 @@ type webPane struct {
 	ctl, wv *comObj
 	url     string // открыть, когда движок будет готов
 	dead    bool
-	one     bool    // WhatsApp в «Лидах»: виден один чат, без списка (wachat_windows.go)
-	chat    int     // номер последней просьбы открыть чат
-	phone   string  // чей чат просили открыть последним
+	one     bool   // WhatsApp в «Лидах»: виден один чат, без списка (wachat_windows.go)
+	chat    int    // номер последней просьбы открыть чат
+	phone   string // чей чат просили открыть последним
+	skin    string // цвета Qoldau для чата в «Лидах» (JSON), пусто — цвета WhatsApp
+	dark    bool
 	ctx     int64   // наш «мир» в странице WhatsApp (wacalls_windows.go)
 	wv8     *comObj // тот же движок, умеет сказать, идёт ли звук
 }
@@ -208,22 +210,24 @@ type webHost struct {
 
 // webCmd — команда от страницы Qoldau (web/app.js, window.qoldauWeb).
 type webCmd struct {
-	Op      string          `json:"op"`
-	Pane    string          `json:"pane"`
-	Profile string          `json:"profile"`
-	Free    bool            `json:"free"`
-	GptOne  bool            `json:"gpt_one"` // сотрудник: в ChatGPT только свой чат (gptchat.go)
-	Allow   []string        `json:"allow"`
-	Tabs    bool            `json:"tabs"`
-	URL     string          `json:"url"`
-	Phone   string          `json:"phone"` // op "chat": чей чат открыть в WhatsApp
-	One     bool            `json:"one"`   // op "show": WhatsApp без списка чатов
-	User    int64           `json:"user"`  // op "calls": чьи звонки записывать
-	JS      json.RawMessage `json:"js"`    // op "callItems", "callState": записи и что играет — для «Слушать» в чате
-	X       float64         `json:"x"`
-	Y       float64         `json:"y"`
-	W       float64         `json:"w"`
-	H       float64         `json:"h"`
+	Op      string              `json:"op"`
+	Pane    string              `json:"pane"`
+	Profile string              `json:"profile"`
+	Free    bool                `json:"free"`
+	GptOne  bool                `json:"gpt_one"` // сотрудник: в ChatGPT только свой чат (gptchat.go)
+	Allow   []string            `json:"allow"`
+	Tabs    bool                `json:"tabs"`
+	URL     string              `json:"url"`
+	Phone   string              `json:"phone"` // op "chat": чей чат открыть в WhatsApp
+	One     bool                `json:"one"`   // op "show": WhatsApp без списка чатов
+	Skin    map[string][3]uint8 `json:"skin"`  // op "show": цвета Qoldau для этого чата
+	Dark    bool                `json:"dark"`
+	User    int64               `json:"user"` // op "calls": чьи звонки записывать
+	JS      json.RawMessage     `json:"js"`   // op "callItems", "callState": записи и что играет — для «Слушать» в чате
+	X       float64             `json:"x"`
+	Y       float64             `json:"y"`
+	W       float64             `json:"w"`
+	H       float64             `json:"h"`
 }
 
 var (
@@ -280,9 +284,13 @@ func (h *webHost) do(c webCmd) {
 		h.pane(c.Pane, "")
 	case "show":
 		if p := h.pane(c.Pane, c.URL); p != nil {
-			if p.name == "wa" && p.one != c.One {
-				p.one = c.One
-				h.waOne(p)
+			if skin := waSkinOf(c.Skin); p.name == "wa" && (p.one != c.One || p.skin != skin || p.dark != c.Dark) {
+				was := p.one
+				p.one, p.skin, p.dark = c.One, skin, c.Dark
+				if was != p.one {
+					h.waOne(p)
+				}
+				h.waSkin(p)
 			}
 			h.cur = p.name
 			h.rect = [4]int32{int32(c.X), int32(c.Y), int32(c.W), int32(c.H)}
@@ -517,6 +525,7 @@ func (h *webHost) setup(p *webPane) {
 	on(wvAddDocumentTitleChanged, changed)
 	on(wvAddNavigationCompleted, func(uintptr, *comObj) {
 		h.waOne(p)
+		h.waSkin(p)
 		h.emit(p, map[string]any{"loading": false})
 	})
 	if p.name == "wa" {

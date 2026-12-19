@@ -3,7 +3,7 @@
 // Видят директор и администратор (в CRM — администратор), РОП (руководитель) и продажники (менеджер).
 // В демо (tools/demo) страницы /crm/ нет: CRM встроена в файл (window.__demoCrmDoc) и открывается через srcdoc.
 
-NAV_ICON.crm = NAV_ICON.sales || NAV_ICON.mysales || NAV_ICON.users;
+NAV_ICON.crm = NAV_ICON.leads || NAV_ICON.sales; // значок всего раздела CRM: лиды, разговоры, воронки (app.js, CRM_TABS)
 const crmAllowed = () => !!S.me && (fullRole(S.me.role) || salesRole(S.me.role));
 
 function viewCrm() {

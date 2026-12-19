@@ -141,12 +141,18 @@ type slSeller struct {
 	Counts map[string]int `json:"counts"`
 }
 
-// slAllDepts: отделы продаж, кроме убранных в архив.
+// slAllDepts: отделы продаж, кроме убранных в архив. Отделы в «Зарплате» бывают и не продажи (исполнители, маркетинг,
+// языковой центр), а пометки об этом у них может не быть: показываем те, где есть продажник или руководитель, есть лиды,
+// или отдел добавлен в самих «Лидах» (тогда у него есть запись в sale_lead_depts).
 func slAllDepts() ([]*slDept, error) {
 	rows, err := db.Query(`SELECT d.id,d.name,IFNULL(m.mode,?),IFNULL(m.last_seller,0),
 			(SELECT COUNT(*) FROM sale_leads l WHERE l.dept_id=d.id AND l.seller_id IS NULL)
 		FROM sp_depts d LEFT JOIN sale_lead_depts m ON m.dept_id=d.id
-		WHERE d.kind IN ('sales','center') AND d.archived=0 ORDER BY d.name COLLATE NOCASE, d.id`, slModeDef)
+		WHERE d.kind IN ('sales','center') AND d.archived=0 AND (m.dept_id IS NOT NULL
+			OR EXISTS(SELECT 1 FROM sale_leads l WHERE l.dept_id=d.id)
+			OR EXISTS(SELECT 1 FROM sp_staff s JOIN users u ON u.id=s.user_id
+				WHERE s.dept_id=d.id AND s.archived_from='' AND u.role IN ('sales','rop') AND u.active=1 AND u.deleted=0))
+		ORDER BY d.name COLLATE NOCASE, d.id`, slModeDef)
 	if err != nil {
 		return nil, err
 	}
@@ -521,6 +527,21 @@ func hSaleLeadDept(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	slMu.Lock()
 	defer slMu.Unlock()
+	if in.ID == 0 { // такой отдел уже есть в «Зарплате», но без продажников: берём его, второй с тем же именем не заводим
+		rows, err := db.Query(`SELECT id,name FROM sp_depts WHERE kind IN ('sales','center') AND archived=0`)
+		if err != nil {
+			fail(w, 500, err.Error())
+			return
+		}
+		for rows.Next() {
+			var id int64
+			var name string
+			if rows.Scan(&id, &name) == nil && strings.EqualFold(name, in.Name) {
+				in.ID = id
+			}
+		}
+		rows.Close()
+	}
 	if in.ID == 0 {
 		res, err := db.Exec(`INSERT INTO sp_depts(name,kind,created_at) VALUES(?,'sales',?)`, in.Name, nowS())
 		if err != nil {
@@ -532,6 +553,7 @@ func hSaleLeadDept(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 400, m)
 		return
 	}
+	db.Exec(`INSERT INTO sale_lead_depts(dept_id,mode) VALUES(?,?) ON CONFLICT(dept_id) DO NOTHING`, in.ID, slModeDef)
 	for _, p := range people {
 		want := p.DeptID
 		if slices.Contains(in.People, p.ID) {
