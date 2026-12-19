@@ -535,7 +535,7 @@ func hInbox(w http.ResponseWriter, r *http.Request, u *User) {
 	fp, fc, fEvents := feedLatest(u, num("fp"), num("fc"))
 	tc := taskCounts(u)
 	writeJSON(w, map[string]any{
-		"tasks": tc, "msg_unread": dmUnread(u) + chatUnread(u), "dm_unread": dmUnread(u), "chat_unread": chatUnread(u), "feed_new": feedNew(u), "leads": slBadge(u),
+		"tasks": tc, "msg_unread": dmUnread(u) + chatUnread(u), "dm_unread": dmUnread(u), "chat_unread": chatUnread(u), "feed_new": feedNew(u), "leads": slBadge(u), "leads_mine": slMineNew(u),
 		"tl": tl, "ml": ml, "fp": fp, "fc": fc,
 		"task_events": tEvents, "msg_events": mEvents, "feed_events": fEvents,
 	})

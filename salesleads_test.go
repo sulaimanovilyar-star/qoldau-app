@@ -274,5 +274,80 @@ func TestSaleLeadsDept(t *testing.T) {
 		}
 	}
 	eq(t, "клиент остался в отделе", of(a), id)
+	db.Exec(`UPDATE users SET rop_sells=1 WHERE id=?`, free)
 	eq(t, "передать другому можно", num(dir.ok("POST", "/api/leads/give", map[string]any{"items": []any{map[string]any{"id": a, "from": ids["sela1"]}}, "seller": free})["done"]), 1)
+}
+
+// РОП, который тоже продаёт: галочка у должности в «Сотрудниках». Без неё лиды ему не отдать, с ней он как продажник.
+func TestRopSells(t *testing.T) {
+	setClock(t, "2026-12-14 10:30:00")
+	dir, _ := setupTeam(t)
+	c, ids, depts := slTeam(t, dir)
+	rop := c["ropa"]
+	slPing(t, c, "ropa")
+	db.Exec(`DELETE FROM workdays WHERE user_id<>?`, ids["ropa"]) // на работе только он
+	db.Exec(`UPDATE workdays SET came='2026-12-14 10:00:00'`)
+	a := slAdd(t, rop, "Дамир", "+77000001241", 0)
+	give := func(lead int64) map[string]any {
+		return map[string]any{"items": []any{map[string]any{"id": lead, "from": 0}}, "seller": ids["ropa"]}
+	}
+	me := func() map[string]any {
+		for _, v := range rop.ok("GET", "/api/leads", nil)["sellers"].([]any) {
+			if s := v.(map[string]any); num(s["id"]) == ids["ropa"] {
+				return s
+			}
+		}
+		t.Fatal("руководителя нет в отделе")
+		return nil
+	}
+	flag := func() (n int) { db.QueryRow(`SELECT rop_sells FROM users WHERE id=?`, ids["ropa"]).Scan(&n); return }
+	eq(t, "сначала не продаёт", me()["sells"], any(false))
+	rop.no("POST", "/api/leads/give", give(a))
+	dir.no("POST", "/api/leads/give", give(a))
+	eq(t, "лид ждёт", slSellerOf(a), int64(0))
+	if _, ok := rop.ok("POST", "/api/time/ping", nil)["idle"]; ok {
+		t.Fatal("у руководителя, который не продаёт, таймера быть не должно")
+	}
+	db.Exec(`INSERT INTO sale_lead_depts(dept_id,mode) VALUES(?,'auto') ON CONFLICT(dept_id) DO UPDATE SET mode='auto'`, depts["А"])
+	slAutoTick()
+	eq(t, "сама программа ему не отдаёт", slSellerOf(a), int64(0))
+
+	user := fmt.Sprintf("/api/users/%d", ids["ropa"])
+	rop.no("PATCH", user, map[string]any{"rop_sells": true}) // сам себе не поставит
+	dir.ok("PATCH", user, map[string]any{"rop_sells": true})
+	eq(t, "галочка стоит", flag(), 1)
+	eq(t, "теперь продаёт", me()["sells"], any(true))
+	eq(t, "видит галочку", rop.ok("GET", "/api/meta", nil)["me"].(map[string]any)["rop_sells"], any(true))
+	if m, _ := rop.ok("POST", "/api/time/ping", nil)["idle"].(map[string]any); m == nil || num(m["min"]) != 30 {
+		t.Fatalf("таймер «Без звонка»: %v", m)
+	}
+	slAutoTick()
+	eq(t, "сама программа отдаёт и ему", slSellerOf(a), ids["ropa"])
+	b := slAdd(t, rop, "Айару", "+77000001242", 0)
+	if slSellerOf(b) == 0 {
+		eq(t, "и вручную", num(rop.ok("POST", "/api/leads/give", give(b))["done"]), int64(1))
+	}
+	in := rop.ok("GET", "/api/inbox", nil)
+	eq(t, "новых ему", num(in["leads_mine"]), int64(2))
+	eq(t, "число раздела", num(in["leads"]), int64(2))
+	eq(t, "открывает как продажник", num(rop.ok("POST", fmt.Sprintf("/api/my/leads/%d/open", a), nil)["lead"].(map[string]any)["id"]), a)
+	seen := false
+	for _, v := range dir.ok("GET", "/api/leads/stats", nil)["sellers"].([]any) {
+		s := v.(map[string]any)
+		seen = seen || num(s["id"]) == ids["ropa"] && s["sells"] == true && num(s["leads"]) == 2 && s["now"] != nil
+	}
+	eq(t, "в аналитике с лидами и таймером", seen, true)
+
+	// галочку сняли: новые не отдать, прежние клиенты остались
+	dir.ok("PATCH", user, map[string]any{"rop_sells": false})
+	x := slAdd(t, rop, "Ещё", "+77000001243", 0)
+	dir.no("POST", "/api/leads/give", give(x))
+	eq(t, "прежний клиент у него", slSellerOf(a), ids["ropa"])
+	// новому сотруднику — сразу при выборе должности; у другой должности галочка ничего не значит
+	id := num(dir.ok("POST", "/api/users", map[string]any{"login": "ropn", "name": "Новый Руководитель", "role": "rop", "password": "passropn", "rop_sells": true})["id"])
+	n, err := loadUser(id)
+	eq(t, "новому сразу", n.RopSells && err == nil, true)
+	dir.ok("PATCH", fmt.Sprintf("/api/users/%d", id), map[string]any{"role": "sales"})
+	n, _ = loadUser(id)
+	eq(t, "продажнику она не нужна", n.RopSells, false)
 }

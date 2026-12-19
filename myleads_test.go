@@ -76,6 +76,7 @@ func TestMyLeads(t *testing.T) {
 	eq(t, "у второго два новых", len(list(s2, "status=new")), 2)
 	eq(t, "статус сохранился", s2.ok("POST", p(a, "/open"), nil)["lead"].(map[string]any)["status"], any("push"))
 	// руководитель взял лид себе
+	db.Exec(`UPDATE users SET rop_sells=1 WHERE role='rop'`) // стоит галочка «Тоже продаёт»
 	give(w, 0, "ropa")
 	eq(t, "свой лид руководителя", len(list(rop, "status=new")), 1)
 	eq(t, "число руководителю: свой новый", num(rop.ok("GET", "/api/inbox", nil)["leads"]), 1)

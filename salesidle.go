@@ -285,19 +285,19 @@ func slIdleLive(users []int64, live func(int64) Live) map[int64]*slIdleNow {
 	return out
 }
 
-// slSetIdle ставит таймер продажникам отдела. Руководитель звонить не обязан — у него таймера нет.
+// slSetIdle ставит таймер продажникам отдела. Руководитель, который сам не продаёт, звонить не обязан — у него таймера нет.
 func slSetIdle(l []*slSeller) {
 	live := map[int64]Live{}
 	var ids []int64
 	for _, s := range l {
-		if !s.Head && !s.Gone {
+		if s.Sells && !s.Gone {
 			live[s.ID] = s.Live
 			ids = append(ids, s.ID)
 		}
 	}
 	now := slIdleLive(ids, func(id int64) Live { return live[id] })
 	for _, s := range l {
-		if !s.Head && !s.Gone {
+		if s.Sells && !s.Gone {
 			s.Idle = now[s.ID]
 		}
 	}

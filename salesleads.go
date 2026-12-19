@@ -136,7 +136,8 @@ type slSeller struct {
 	DeptID int64          `json:"dept_id"`
 	Name   string         `json:"name"`
 	Head   bool           `json:"head"`
-	Gone   bool           `json:"gone"` // ушёл, а лиды остались: их надо передать
+	Sells  bool           `json:"sells"` // получает лиды: продажник или РОП, у которого стоит галочка «Тоже продаёт»
+	Gone   bool           `json:"gone"`  // ушёл, а лиды остались: их надо передать
 	Live   Live           `json:"live"`
 	Counts map[string]int `json:"counts"`
 	Idle   *slIdleNow     `json:"idle,omitempty"` // таймер «Без звонка» (salesidle.go)
@@ -201,7 +202,7 @@ func slSellers(depts []*slDept) ([]*slSeller, error) {
 	byKey := map[[2]int64]*slSeller{}
 	day := todayS()
 	for _, d := range depts {
-		rows, err := db.Query(`SELECT u.id,u.name,u.role,u.active=0 OR u.deleted=1 OR s.archived_from<>'' FROM sp_staff s JOIN users u ON u.id=s.user_id
+		rows, err := db.Query(`SELECT u.id,u.name,u.role,u.role='sales' OR u.rop_sells=1,u.active=0 OR u.deleted=1 OR s.archived_from<>'' FROM sp_staff s JOIN users u ON u.id=s.user_id
 			WHERE s.dept_id=? AND u.role IN ('sales','rop') ORDER BY u.role='rop', u.name COLLATE NOCASE, u.id`, d.ID)
 		if err != nil {
 			return nil, err
@@ -209,7 +210,7 @@ func slSellers(depts []*slDept) ([]*slSeller, error) {
 		for rows.Next() {
 			s := &slSeller{DeptID: d.ID, Counts: map[string]int{}}
 			var role string
-			if err := rows.Scan(&s.ID, &s.Name, &role, &s.Gone); err != nil {
+			if err := rows.Scan(&s.ID, &s.Name, &role, &s.Sells, &s.Gone); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -328,7 +329,7 @@ func slAutoTick() error {
 		if err != nil {
 			return err
 		}
-		at := slices.DeleteFunc(all, func(s *slSeller) bool { return s.Gone || s.Head || s.Live.Color != "green" })
+		at := slices.DeleteFunc(all, func(s *slSeller) bool { return s.Gone || !s.Sells || s.Live.Color != "green" })
 		if len(at) == 0 {
 			continue // никого на работе нет: ждут дальше
 		}
@@ -883,6 +884,10 @@ func hSaleLeadGive(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	to := sellers[i]
+	if !to.Sells {
+		fail(w, 400, "Этот руководитель не продаёт. Чтобы отдавать ему лиды, поставь галочку «Тоже продаёт» у его должности в «Сотрудниках»")
+		return
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		fail(w, 500, err.Error())

@@ -22,6 +22,7 @@ type statRow struct {
 	Name    string     `json:"name"`
 	DeptID  int64      `json:"dept_id"`
 	Head    bool       `json:"head,omitempty"`
+	Sells   bool       `json:"sells,omitempty"`
 	Gone    bool       `json:"gone,omitempty"`
 	Live    *Live      `json:"live,omitempty"`
 	Leads   int        `json:"leads"`    // получил лидов за это время
@@ -134,7 +135,7 @@ func hSaleStats(w http.ResponseWriter, r *http.Request, u *User) {
 	for _, s := range list {
 		if only == 0 || s.ID == only {
 			live := s.Live
-			add(&statRow{ID: s.ID, Name: s.Name, DeptID: s.DeptID, Head: s.Head, Gone: s.Gone, Live: &live, Now: s.Idle, Idle: -1})
+			add(&statRow{ID: s.ID, Name: s.Name, DeptID: s.DeptID, Head: s.Head, Sells: s.Sells, Gone: s.Gone, Live: &live, Now: s.Idle, Idle: -1})
 		}
 	}
 	dsum := map[int64]*statDept{}
@@ -345,7 +346,7 @@ func hSaleStats(w http.ResponseWriter, r *http.Request, u *User) {
 	if !first.IsZero() && first.Format(dayLayout) <= to {
 		idleFrom = first.Format(dayLayout)
 		for id, s := range user {
-			if !s.Head {
+			if s.Sells {
 				callers = append(callers, id)
 			}
 		}

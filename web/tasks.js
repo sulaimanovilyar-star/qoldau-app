@@ -303,7 +303,7 @@ function tkBeep() {
 }
 async function tkPoll(force) {
   if (!S.me || INB.busy) return;
-  if (INB.uid !== S.me.id) Object.assign(INB, { uid: S.me.id, tl: '', ml: '', fp: '', fc: '', leads: null }); // вошёл другой человек
+  if (INB.uid !== S.me.id) Object.assign(INB, { uid: S.me.id, tl: '', ml: '', fp: '', fc: '', leads: null, mine: null }); // вошёл другой человек
   const every = S.view === 'messages' ? 5000 : 15000;
   if (!force && Date.now() - INB.at < every) return;
   INB.busy = true; INB.at = Date.now();
@@ -316,8 +316,10 @@ async function tkPoll(force) {
     setBadge('feed', S.view === 'feed' ? 0 : (r.feed_new || 0));
     const notes = [];
     if (S.meta.leads) { // новый лид ждёт раздачи (leads.js)
-      if (INB.leads != null && r.leads > INB.leads && S.view !== 'leads') notes.push(S.me.role === 'sales' ? `Тебе отдали новый лид. Новых: ${r.leads}` : `Новый лид. Ждут: ${r.leads}`);
-      INB.leads = r.leads; setBadge('leads', r.leads || 0);
+      const mine = r.leads_mine || 0, wait = r.leads - mine; // у РОП: отданные ему самому и те, что ждут раздачи
+      if (INB.leads != null && wait > INB.leads && S.view !== 'leads') notes.push(S.me.role === 'sales' ? `Тебе отдали новый лид. Новых: ${wait}` : `Новый лид. Ждут: ${wait}`);
+      if (INB.mine != null && mine > INB.mine && !(S.view === 'leads' && S.leadsMine)) notes.push(`Тебе отдали новый лид. Новых: ${mine}`);
+      INB.leads = wait; INB.mine = mine; setBadge('leads', r.leads || 0);
     }
     let msgNew = false;
     for (const m of r.msg_events || []) {

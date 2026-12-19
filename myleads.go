@@ -124,3 +124,11 @@ func hMyLeadName(w http.ResponseWriter, r *http.Request, u *User) {
 	auditDetail(r, slTitle(l)+" → "+name)
 	writeJSON(w, map[string]any{"ok": true})
 }
+
+// slMineNew: сколько новых лидов отдали самому РОП. В числе раздела (slBadge) они вместе с теми, что ждут раздачи.
+func slMineNew(u *User) (n int) {
+	if u.Role == "rop" {
+		db.QueryRow(`SELECT COUNT(*) FROM sale_leads WHERE seller_id=? AND opened_at=''`, u.ID).Scan(&n)
+	}
+	return
+}

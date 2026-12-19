@@ -680,6 +680,7 @@ var addColumns = [][3]string{
 	{"students", "school", "INTEGER NOT NULL DEFAULT 0"},    // ещё учится в школе: нужна справка из школы и табель (пакет документов)
 	{"users", "stud_edit", "INTEGER NOT NULL DEFAULT 0"},    // доступ к «Студентам»: «Смотреть и менять всех» (вместе с see_all)
 	{"users", "stud_money", "INTEGER NOT NULL DEFAULT 0"},   // «Видит сумму договора и оплаты» студентов
+	{"users", "rop_sells", "INTEGER NOT NULL DEFAULT 0"},    // РОП тоже продаёт: ему можно отдавать лиды (галочка у должности)
 	{"users", "teach_watch", "INTEGER NOT NULL DEFAULT 0"},  // «Контроль учителей»: видит раздел «Обучение» целиком, только смотреть (teaching.go)
 	{"users", "bm_uid", "TEXT NOT NULL DEFAULT ''"},         // id входа этого человека в Бугмашине: перенос обучения узнаёт учителя по нему (teachimport.go)
 	{"users", "net_access", "TEXT NOT NULL DEFAULT ''"},     // вход из дома: yes / no; пусто — как по должности (учителя и директор) (teachnet.go)

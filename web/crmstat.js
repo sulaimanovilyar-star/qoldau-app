@@ -50,7 +50,7 @@ function csDraw() {
     ${one ? '' : csNow()}
     <div class="cs-g"><div class="sl-box"><div class="sl-dh"><h2>По дням</h2><div class="sl-seg" role="group" aria-label="Что показать по дням" style="margin-left:auto">${CS_MET.map(([k, t]) => `<button data-csmet="${k}" class="${F.met === k ? 'on' : ''}" aria-pressed="${F.met === k}">${t}</button>`).join('')}</div></div><div class="cs-ch" id="csCh"></div></div>
       <div class="sl-box"><div class="sl-dh"><h2>Клиенты по статусам</h2><span class="sub">сейчас</span></div><div class="cs-st">${csStatus()}</div></div></div>
-    ${one ? '' : `${d.all && !F.dept && d.depts.length > 1 ? csTable('Отделы', d.depts, 'csgo', 'Отдел') : ''}${csTable('Продажники', d.sellers.filter(s => !s.head || s.leads || s.active || s.calls || s.deals || s.paid), 'cswho', 'Продажник')}`}
+    ${one ? '' : `${d.all && !F.dept && d.depts.length > 1 ? csTable('Отделы', d.depts, 'csgo', 'Отдел') : ''}${csTable('Продажники', d.sellers.filter(s => s.sells || s.leads || s.active || s.calls || s.deals || s.paid), 'cswho', 'Продажник')}`}
     <p class="sub" style="margin:10px 2px 0">«Без движения» — клиент, у которого ${d.stuck_days} ${plural(d.stuck_days, 'день', 'дня', 'дней')} не меняли статус и кому не звонили из Qoldau. Договоры и оплаты — из «Продаж», возвраты вычтены. «Открывает лид за» — обычное время от раздачи до первого открытия.${d.idle_from ? ` «Без звонков» — рабочее время, когда ${d.idle_min} ${plural(d.idle_min, 'минуту', 'минуты', 'минут')} и дольше не было ни одного звонка из WhatsApp в Qoldau; обед и «Отойти» не считаются, звонки с телефона программа не видит. Считается с ${fd(d.idle_from)}: тогда записан первый звонок.` : ''}</p>`;
   csChart();
   const again = run(viewCrmStat);
@@ -93,7 +93,7 @@ function csIdleForm() {
 
 // кто чем занят прямо сейчас: сверху те, кто дольше всех не звонит
 function csNow() {
-  const d = csF().d, l = d.sellers.filter(s => !s.head && !s.gone && s.live), rank = s => s.now ? (s.now.call ? 0 : 1 + s.now.min) : s.live.color === 'green' ? 0 : -1;
+  const d = csF().d, l = d.sellers.filter(s => s.sells && !s.gone && s.live), rank = s => s.now ? (s.now.call ? 0 : 1 + s.now.min) : s.live.color === 'green' ? 0 : -1;
   if (!l.length) return '';
   const red = l.filter(s => s.now && s.now.red).length;
   return `<div class="sl-box sl-dp"><div class="sl-dh"><h2>Сейчас</h2><span class="sub">${red ? `${red} ${plural(red, 'продажник', 'продажника', 'продажников')} не ${plural(red, 'звонит', 'звонят', 'звонят')} ${d.idle_min} ${plural(d.idle_min, 'минуту', 'минуты', 'минут')} и дольше` : 'кто чем занят'}</span><span class="row sub" style="margin-left:auto;gap:10px">Таймер красный через ${d.idle_min} мин${d.idle_edit ? '<button class="btn sm" id="csIdle">Изменить</button>' : ''}</span></div><div class="cs-now">${l.sort((a, b) => rank(b) - rank(a)).map(s => `<button class="cs-w${s.now && s.now.red ? ' red' : ''}" data-cswho="${s.dept_id}|${s.id}"><span class="av" data-uid="${s.id}">${esc(initials(s.name))}</span><span><b>${esc(s.name)}</b><span class="sl-sub">${slLive(s)}</span>${idleTag(s.now)}</span><span class="n"><b>${s.today}</b><span class="sl-sub">${plural(s.today, 'звонок', 'звонка', 'звонков')} сегодня</span></span></button>`).join('')}</div></div>`;

@@ -3067,9 +3067,11 @@ const ucLocked = u => !ucAmDirector() && u.id !== S.me.id && fullRole(u.role); /
 async function ucRefresh(msg) { S.meta = await api('GET', '/api/meta'); toast(msg); render(); }
 // директора и администратора может назначить только директор
 const ucRoleSel = r => `<select name="role">${Object.entries(S.meta.roles).filter(([k]) => k === r || ((!fullRole(k) || ucAmDirector()) && k !== 'travel')) /* «Вылет и сопровождение» закрыт */.map(([k, t]) => `<option value="${k}" ${k === r ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+const ROP_SELLS = 'Тоже продаёт: ему можно отдавать лиды, как продажнику';
 const ucForm = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label class="f">Имя и фамилия<input type="text" name="name" value="${esc(u.name || '')}" required></label>
   <label class="f">Логин (латиницей, без пробелов)<input type="text" name="login" value="${esc(u.login || '')}" required></label>
   <label class="f">Должность${ucRoleSel(u.role || 'docs')}</label>
+  <label class="chk" data-ropsells hidden><input type="checkbox" name="rop_sells" ${u.rop_sells ? 'checked' : ''}> ${ROP_SELLS}</label>
   <div class="grid2"><label class="f">Оклад, ₸<input type="number" name="salary" min="0" value="${u.salary ?? 280000}"></label><label class="f" data-bonus>Премия, ₸<input type="number" name="bonus" min="0" value="${u.bonus ?? 70000}"></label></div>
   ${u.id ? `<label class="chk"><input type="checkbox" name="active" ${u.active ? 'checked' : ''} ${u.id === S.me.id ? 'disabled' : ''}> Работает (сними галочку, если сотрудник уволился: войти он больше не сможет, история останется)</label>` : `<label class="f" data-pw>Пароль (не короче 8 символов)<input type="text" name="password" required minlength="8" value="${genPass()}"></label><p class="sub" data-nopw hidden>Пароль сотруднику поставит администратор.</p>`}
   <div data-seeall style="display:grid;gap:6px"><label class="f">Доступ к «Студентам»<select name="stud_access">
@@ -3080,9 +3082,10 @@ const ucForm = (u = {}) => `<form id="uf" style="display:grid;gap:10px"><label c
   <label class="chk" data-teachw><input type="checkbox" name="teach_watch" ${u.teach_watch ? 'checked' : ''}> Контроль учителей: раздел «Обучение» целиком — все учителя, ученики, журналы (только смотреть, без денег учителей)</label>
   <div class="row"><button class="btn p">Сохранить</button><button type="button" class="btn" data-close>Отмена</button></div></form>`;
 const ucRead = f => ({ name: f.name.value, login: f.login.value, role: f.role.value, salary: +f.salary.value, bonus: +f.bonus.value, see_all: !fullRole(f.role.value) && f.stud_access.value !== 'own', stud_edit: !fullRole(f.role.value) && f.stud_access.value === 'edit', stud_money: !fullRole(f.role.value) && f.stud_money.checked,
-  teach_watch: !fullRole(f.role.value) && f.role.value !== 'teacher' && f.teach_watch.checked });
+  teach_watch: !fullRole(f.role.value) && f.role.value !== 'teacher' && f.teach_watch.checked, rop_sells: f.role.value === 'rop' && f.rop_sells.checked });
 // галочка «Видит всех» нужна только сотрудникам: директор и так видит всё
 const ucSeeAllShow = el => { const f = $('#uf', el); if (!f) return; const upd = () => {
+  $('[data-ropsells]', f).hidden = f.role.value !== 'rop';
   $('[data-seeall]', f).hidden = fullRole(f.role.value);
   $('[data-teachw]', f).hidden = fullRole(f.role.value) || f.role.value === 'teacher'; // директору и учителю «Обучение» и так открыто
   $('[data-bonus]', f).hidden = ['sales', 'rop'].includes(f.role.value); // у продажников премии нет: оклад + бонус с продаж
@@ -3197,6 +3200,7 @@ async function viewUsers() {
   $('#main').innerHTML = `${pend.length ? `<div class="panel" style="border-color:var(--warn)"><h3>Новые заявки на учётку (${pend.length})</h3><p class="sub">Сотрудник сам заполнил заявку на странице входа: ФИО и логин. Пароль для входа ставит администратор при одобрении. Проверь, что это ваш сотрудник, выбери должность, впиши оклад и премию и нажми «Одобрить». Чужую заявку — «Отказать».</p>
       ${pend.map(u => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);align-items:flex-end"><span style="flex:1;min-width:200px"><b>${esc(u.name)}</b><br><span class="sub">логин ${esc(u.login)} · заявка ${fdt(u.created_at)}</span></span>
         <label class="f" style="width:220px">Должность<select data-prole="${u.id}"><option value="">— выбери —</option>${roles.filter(([k]) => (!fullRole(k) || amDirector) && k !== 'travel').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+        <label class="chk" data-prop="${u.id}" hidden style="width:230px"><input type="checkbox"> ${ROP_SELLS}</label>
         <label class="f" style="width:120px">Оклад, ₸<input type="number" min="0" step="1000" data-psal="${u.id}" value="280000"></label>
         <label class="f" style="width:110px">Премия, ₸<input type="number" min="0" step="1000" data-pbon="${u.id}" value="70000"></label>
         <button class="btn ok sm" data-pok="${u.id}">Одобрить</button><button class="btn bad sm" data-pdel="${u.id}">Отказать</button></div>`).join('')}</div>` : ''}
@@ -3204,7 +3208,7 @@ async function viewUsers() {
     ${appSummary(list)}
     ${list.length > 8 ? '<input type="search" id="uQ" class="uq" placeholder="Найти сотрудника: имя или логин">' : ''}
     <div class="ulist">${uGroups.map(([t, us]) => `<h3 class="ugrp">${esc(t)} <span class="sub">${us.length}</span></h3>${us.map(u => `<button class="urow" data-uc="${u.id}" data-uq="${esc((u.name + ' ' + u.login).toLowerCase())}">
-        <span class="ava-wrap"><span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span>${u.active ? presDot(u) : ''}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)} · логин ${esc(u.login)}${!fullRole(u.role) && (u.see_all || u.stud_money) && u.role !== 'lawyer' ? ` · ${u.see_all ? (u.stud_edit ? 'меняет всех студентов' : 'видит всех студентов') : 'свои студенты'}${u.stud_money ? ', видит оплаты' : ''}` : ''}</span>${u.active ? `<span class="sub pres-txt ${u.online ? 'on' : ''}">${esc(presText(u))}</span>` : ''}</span>
+        <span class="ava-wrap"><span class="ava" data-uid="${u.id}">${esc(initials(u.name))}</span>${u.active ? presDot(u) : ''}</span><span class="un"><b>${esc(u.name)}</b><span class="sub">${esc(S.meta.roles[u.role] || u.role)}${u.rop_sells ? ', тоже продаёт' : ''} · логин ${esc(u.login)}${!fullRole(u.role) && (u.see_all || u.stud_money) && u.role !== 'lawyer' ? ` · ${u.see_all ? (u.stud_edit ? 'меняет всех студентов' : 'видит всех студентов') : 'свои студенты'}${u.stud_money ? ', видит оплаты' : ''}` : ''}</span>${u.active ? `<span class="sub pres-txt ${u.online ? 'on' : ''}">${esc(presText(u))}</span>` : ''}</span>
         <span class="usal">${fullRole(u.role) ? '' : `${money(u.salary)}${u.bonus ? `<span class="sub">+ премия ${money(u.bonus)}</span>` : ''}`}</span>
         ${u.active && !u.has_pass && !fullRole(u.role) ? `<span class="tag warn" title="${esc(T('Пароль сотруднику ставит администратор'))}">${T('нет пароля')}</span>` : ''}${appTag(u)}${dupTag(u)}${u.active ? '' : '<span class="tag">отключён</span>'}<span class="uarr" aria-hidden="true">›</span></button>`).join('')}`).join('')}</div>`;
   const refresh = async msg => { S.meta = await api('GET', '/api/meta'); toast(msg); viewUsers(); };
@@ -3213,18 +3217,19 @@ async function viewUsers() {
     ucSeeAllShow(el);
     $('#uf', el).onsubmit = run(async e => { e.preventDefault(); await api('POST', '/api/users', { ...ucRead(e.target), password: $('[data-pw]', e.target).hidden ? '' : e.target.password.value }); close(); await refresh('Сотрудник добавлен. Скажи ему логин и пароль.'); });
   });
+  $$('[data-prole]').forEach(s => s.onchange = () => { $(`[data-prop="${s.dataset.prole}"]`).hidden = s.value !== 'rop'; });
   $$('[data-pok]').forEach(b => b.onclick = run(async () => {
-    const role = $(`[data-prole="${b.dataset.pok}"]`).value;
+    const role = $(`[data-prole="${b.dataset.pok}"]`).value, rop_sells = role === 'rop' && $(`[data-prop="${b.dataset.pok}"] input`).checked;
     if (!role) throw new Error('Сначала выбери должность');
     const salary = Math.max(0, +$(`[data-psal="${b.dataset.pok}"]`).value || 0), bonus = Math.max(0, +$(`[data-pbon="${b.dataset.pok}"]`).value || 0);
     const u = pend.find(x => x.id === +b.dataset.pok);
     if (!S.meta.pass_edit) { // пароль поставит администратор
-      await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus });
+      await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus, rop_sells });
       await refresh(T('Заявка одобрена. Пароль сотруднику поставит администратор'));
       return;
     }
     const password = genPass();
-    await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus, password });
+    await api('PATCH', '/api/users/' + b.dataset.pok, { role, active: true, salary, bonus, rop_sells, password });
     await refresh(T('Заявка одобрена'));
     modal(`<h2>${T('Пароль для входа')}</h2><p>${T('Скажи сотруднику лично, сам он пароль не меняет.')}</p>
       <div class="rp-rows" style="margin:12px 0"><div class="rp-r"><span>${T('Сотрудник')}</span><b>${esc(u ? u.name : '')}</b></div><div class="rp-r"><span>${T('Логин')}</span><b>${esc(u ? u.login : '')}</b></div><div class="rp-r"><span>${T('Пароль')}</span><b style="font-family:monospace;font-size:17px">${esc(password)}</b></div></div>

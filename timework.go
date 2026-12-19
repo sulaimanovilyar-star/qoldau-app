@@ -235,7 +235,7 @@ func myStatus(uid int64) map[string]any {
 	lv := liveStatus(uid, day, wd, ok)
 	out["live"] = lv
 	var role string
-	if db.QueryRow(`SELECT role FROM users WHERE id=?`, uid).Scan(&role); role == "sales" {
+	if db.QueryRow(`SELECT role FROM users WHERE id=? AND (role<>'rop' OR rop_sells=1)`, uid).Scan(&role); salesRole(role) {
 		out["idle"] = slIdleLive([]int64{uid}, func(int64) Live { return lv })[uid] // таймер «Без звонка»
 	}
 	return out

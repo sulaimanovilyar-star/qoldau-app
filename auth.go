@@ -33,6 +33,7 @@ type User struct {
 	SeeAll     bool   `json:"see_all,omitempty"`     // директор разрешил смотреть всех студентов (менять — только своих)
 	StudEdit   bool   `json:"stud_edit,omitempty"`   // доступ «Смотреть и менять всех» (вместе с SeeAll): данные и документы любого студента
 	StudMoney  bool   `json:"stud_money,omitempty"`  // «Видит сумму договора и оплаты» студентов
+	RopSells   bool   `json:"rop_sells,omitempty"`   // РОП, который тоже продаёт: получает лиды, как продажник
 	TeachWatch bool   `json:"teach_watch,omitempty"` // «Контроль учителей»: раздел «Обучение» целиком, только смотреть
 	NetAccess  string `json:"-"`                     // вход из дома: yes / no / пусто — как по должности (teachnet.go, netAllowed)
 }
@@ -114,9 +115,10 @@ func dropCookie(r *http.Request, name string) {
 func loadUser(id int64) (*User, error) {
 	u := &User{}
 	var pass string
-	var active, must, seeAll, teachWatch, studEdit, studMoney int
-	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch,net_access,stud_edit,stud_money FROM users WHERE id=?`, id).
-		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch, &u.NetAccess, &studEdit, &studMoney)
+	var active, must, seeAll, teachWatch, studEdit, studMoney, ropSells int
+	err := db.QueryRow(`SELECT id,login,name,role,pass,active,salary,bonus,created_at,must_change,see_all,teach_watch,net_access,stud_edit,stud_money,rop_sells FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Login, &u.Name, &u.Role, &pass, &active, &u.Salary, &u.Bonus, &u.Created, &must, &seeAll, &teachWatch, &u.NetAccess, &studEdit, &studMoney, &ropSells)
+	u.RopSells = ropSells == 1 && u.Role == "rop"
 	u.Active = active == 1
 	u.MustChange = must == 1 && fullRole(u.Role)                               // сотрудник свой пароль не меняет (passEditor)
 	u.SeeAll = (seeAll == 1 || u.Role == "lawyer") && !fullRole(u.Role)        // директору и так видно всё; юрист видит всех студентов (возвраты)
@@ -640,6 +642,7 @@ type userIn struct {
 	Bonus      *int    `json:"bonus"`
 	Password   *string `json:"password"`
 	SeeAll     *bool   `json:"see_all"`     // «Видит всех студентов»: только смотреть
+	RopSells   *bool   `json:"rop_sells"`   // РОП тоже продаёт
 	TeachWatch *bool   `json:"teach_watch"` // «Контроль учителей»: «Обучение» целиком, только смотреть
 	StudEdit   *bool   `json:"stud_edit"`   // доступ к «Студентам»: «Смотреть и менять всех» (вместе с see_all)
 	StudMoney  *bool   `json:"stud_money"`  // «Видит сумму договора и оплаты»
@@ -685,7 +688,7 @@ func hCreateUser(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	id, _ := res.LastInsertId()
-	r2 := &userIn{Salary: in.Salary, Bonus: in.Bonus, Password: in.Password, SeeAll: in.SeeAll, TeachWatch: in.TeachWatch, StudEdit: in.StudEdit, StudMoney: in.StudMoney}
+	r2 := &userIn{Salary: in.Salary, Bonus: in.Bonus, Password: in.Password, SeeAll: in.SeeAll, RopSells: in.RopSells, TeachWatch: in.TeachWatch, StudEdit: in.StudEdit, StudMoney: in.StudMoney}
 	if msg := applyUser(id, r2, u); msg != "" {
 		fail(w, 400, msg)
 		return
@@ -878,6 +881,9 @@ func applyUser(id int64, in *userIn, me *User) string {
 	}
 	if in.SeeAll != nil {
 		db.Exec(`UPDATE users SET see_all=? WHERE id=?`, b2i(*in.SeeAll), id)
+	}
+	if in.RopSells != nil {
+		db.Exec(`UPDATE users SET rop_sells=? WHERE id=?`, b2i(*in.RopSells), id)
 	}
 	if in.TeachWatch != nil {
 		db.Exec(`UPDATE users SET teach_watch=? WHERE id=?`, b2i(*in.TeachWatch), id)
