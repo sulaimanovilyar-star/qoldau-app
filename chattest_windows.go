@@ -24,8 +24,13 @@ import (
 )
 
 const chatFakeHTML = `<!doctype html><meta charset="utf-8"><title>чат: нет</title><style>body{margin:0}#app>div{min-width:900px;display:flex;height:100vh}.l{flex:0 0 340px;background:#111b21}.r{flex:1;max-width:60%%;background:#0b141a}</style>
-<div id="app"><div><div class="l"><div id="side">список чатов</div></div><div class="r" id="r"></div></div></div><script>
+<div id="app"><div style="position:relative"><header id="rail" style="flex:0 0 64px;height:100vh">значки</header><div id="drawer" style="position:absolute;left:64px;top:0;width:340px;height:100vh;border-right:1px solid red;pointer-events:none"></div><div class="l"><div id="side">список чатов</div></div><div class="r" id="r"></div></div></div><script>
 const show=p=>{document.title='чат: '+p;document.getElementById('r').innerHTML='<div id="main">'+p+'</div>'};
+const shut=()=>{document.title='чат: закрыт';document.getElementById('r').innerHTML=''}; // как Esc и «Закрыть чат» в WhatsApp
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('[role=dialog]');if(d)d.remove();else shut()});
+const esc=()=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+const dialog=()=>{const d=document.createElement('div');d.setAttribute('role','dialog');d.style.cssText='position:fixed;inset:0';document.getElementById('app').append(d)};
+const info=()=>{const d=document.createElement('div');d.id='info';d.style.cssText='flex:0 0 200px;height:100vh';document.getElementById('r').parentElement.append(d)};
 const q=new URLSearchParams(location.search).get('phone');if(q)setTimeout(()=>show(q+' заново'),300);
 if(%v)document.addEventListener('click',e=>{const a=e.target.closest('a');if(a&&a.href.startsWith('whatsapp://')){e.preventDefault();show(new URL(a.href).searchParams.get('phone')+' сразу')}});
 </script>`
@@ -114,11 +119,37 @@ func cmdChatTest() {
 		do(webCmd{Op: "chat", Phone: "77000003705"})
 		want("второй чат — без перезагрузки", title, "чат: 77000003705 сразу")
 		want("список всё ещё спрятан", list, "спрятан")
+		hidden := func(id string) string {
+			return `document.getElementById('` + id + `').getBoundingClientRect().width>0?'видно':'спрятано'`
+		}
+		want("полоса значков спрятана", hidden("rail"), "спрятано")
+		want("пустая рамка слева спрятана", hidden("drawer"), "спрятано")
+		ask(`esc()`)
+		time.Sleep(700 * time.Millisecond)
+		want("Esc не закрывает чат", title, "чат: 77000003705 сразу")
+		ask(`dialog()`)
+		ask(`esc()`)
+		want("Esc закрывает окно поверх чата", `document.querySelector('[role=dialog]')?'открыто':'закрыто'`, "закрыто")
+		want("и чат при этом на месте", title, "чат: 77000003705 сразу")
+		ask(`info()`)
+		time.Sleep(300 * time.Millisecond)
+		want("данные контакта справа видны", hidden("info"), "видно")
+		ask(`document.getElementById('info').remove()`)
+		ask(`shut()`)
+		time.Sleep(200 * time.Millisecond)
+		want("закрыли через меню — чат открылся снова", title, "чат: 77000003705 сразу")
+		want("и список снова спрятан", list, "спрятан")
 		do(webCmd{Op: "chat", Phone: `1"+alert(1)+"`})
 		time.Sleep(400 * time.Millisecond)
 		want("кривой номер не открывается", title, "чат: 77000003705 сразу")
 		do(webCmd{Op: "show", Pane: "wa", W: 1000, H: 600})
 		want("в пункте меню WhatsApp список виден", list, "виден")
+		want("и значки видны", hidden("rail"), "видно")
+		ask(`esc()`)
+		want("там Esc работает как обычно", title, "чат: закрыт")
+		time.Sleep(900 * time.Millisecond)
+		want("и сам чат там не открывается", title, "чат: закрыт")
+		do(webCmd{Op: "chat", Phone: "77000003705"})
 		do(show)
 		want("снова в «Лидах» — спрятан", list, "спрятан")
 		understands = false
@@ -128,6 +159,8 @@ func cmdChatTest() {
 		do(webCmd{Op: "chat", Phone: "77000008419"})
 		want("страница ссылку не понимает — открыли адресом", title, "чат: 77000008419 заново")
 		want("после перезагрузки список спрятан", list, "спрятан")
+		ask(`document.title='был';shut()`)
+		want("закрыли, а страница ссылку не понимает — чат открылся адресом", title, "чат: 77000008419 заново")
 		fmt.Fprintln(lf, "вкладок открыто:", len(h.panes))
 		raw.Dispatch(raw.Terminate)
 	}()

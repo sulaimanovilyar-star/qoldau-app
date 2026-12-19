@@ -34,22 +34,53 @@ const waChatJS = `(phone=>{
   }
   return 'no'})`
 
-// waOneJS: спрятать или вернуть список чатов WhatsApp. Пока чат не открыт, список виден — иначе было бы пусто.
-const waOneJS = `(on=>{
-  const st=window.__qoldauOne||(window.__qoldauOne={set:[]});st.on=on;
-  const put=(e,k,v)=>{st.set.push([e,k]);e.style.setProperty(k,v,'important')};
-  const clean=()=>{for(const [e,k] of st.set)e.style.removeProperty(k);st.set=[];st.a=st.b=null};
+// waOneJS: в «Лидах» из чата клиента не выйти (Илияр, 19.12.2026: «нажал Esc, и она вышла с чата»).
+//   - прячем всё, что слева от чата: список чатов, полосу значков, выезжающие слева окна. Панель справа (данные
+//     контакта, поиск) и окна поверх страницы остаются;
+//   - Esc чат не закрывает; окно, просмотр фото или меню — закрывает, как обычно;
+//   - закрыли чат через меню — он сам открывается снова (phone).
+//
+// Пока чат не открыт (или WhatsApp просит войти), ничего не прячем — иначе было бы пусто. on=false — всё как было.
+const waOneJS = `((on,phone,open)=>{
+  const st=window.__qoldauOne||(window.__qoldauOne={set:[],had:false,tries:0});st.on=on;st.open=open;
+  if(st.phone!==phone){st.phone=phone;st.had=false;st.tries=0}
+  const has=(e,k)=>st.set.some(x=>x[0]===e&&x[1]===k);
+  const put=(e,k,v)=>{if(!has(e,k))st.set.push([e,k]);if(e.style.getPropertyValue(k)!==v)e.style.setProperty(k,v,'important')};
+  const clean=()=>{for(const [e,k] of st.set)e.style.removeProperty(k);st.set=[]};
   const fit=st.fit=()=>{
     const side=document.querySelector('#side')||document.querySelector('#pane-side'),main=document.querySelector('#main');
-    let c=st.on&&side&&main?main.parentElement:null;while(c&&!c.contains(side))c=c.parentElement;
+    if(!st.on){if(st.set.length)clean();return}
+    if(!main){
+      if(st.set.length)clean();
+      // чат был открыт и пропал — открываем снова; не больше трёх раз подряд (номер мог не открыться)
+      if(side&&st.had&&st.phone&&st.tries<3&&!st.back){st.back=setTimeout(()=>{st.back=0;if(st.on&&!document.querySelector('#main')){st.tries++;if(st.open(st.phone)!=='in')location.href=location.origin+'/send?phone='+st.phone}},350)}
+      return;
+    }
+    st.had=true;clearTimeout(st.calm);st.calm=setTimeout(()=>{if(document.querySelector('#main'))st.tries=0},4000);
+    if(!side)return;
+    let c=main.parentElement;while(c&&!c.contains(side))c=c.parentElement;
     const a=c&&[...c.children].find(e=>e.contains(side)),b=c&&[...c.children].find(e=>e.contains(main));
-    if(!a||!b||a===b){if(st.set.length)clean();return}
-    if(a===st.a&&b===st.b)return;
-    clean();st.a=a;st.b=b;
+    if(!a||!b||a===b)return;
     put(a,'display','none');put(b,'flex','1 1 100%');put(b,'width','100%');put(b,'max-width','none');
-    for(let e=c;e&&e!==document.documentElement;e=e.parentElement)put(e,'min-width','0');
+    for(let e=b;e.parentElement&&e!==document.body;e=e.parentElement){
+      if(e!==b)put(e,'min-width','0');
+      for(const x of e.parentElement.children){
+        if(x===e||/^(SCRIPT|STYLE|LINK)$/.test(x.tagName)||has(x,'display'))continue;
+        const r=x.getBoundingClientRect();
+        if(r.width>0&&r.height>innerHeight*.4&&r.left<innerWidth*.3&&r.right<innerWidth-8)put(x,'display','none');
+      }
+    }
   };
-  if(!st.obs){st.obs=new MutationObserver(()=>{if(!st.t)st.t=setTimeout(()=>{st.t=0;st.fit()},150)});st.obs.observe(document.documentElement,{childList:true,subtree:true})}
+  if(!st.obs){
+    st.obs=new MutationObserver(()=>{if(!st.t)st.t=setTimeout(()=>{st.t=0;st.fit()},120)});st.obs.observe(document.documentElement,{childList:true,subtree:true});
+    window.addEventListener('resize',()=>{if(st.on){clean();fit()}});
+    window.addEventListener('keydown',e=>{
+      if(!st.on||!document.querySelector('#main'))return;
+      const over=document.querySelector('[role=dialog],[aria-modal=true],[role=menu],[data-animate-modal-popup],[data-animate-media-viewer],[data-animate-dropdown-item]');
+      const leave=e.key==='Escape'&&!over||e.ctrlKey&&e.altKey&&(e.key==='Tab'||e.key==='Backspace'); // следующий чат, удалить чат
+      if(leave){e.preventDefault();e.stopImmediatePropagation()}
+    },true);
+  }
   fit()})`
 
 // exec: выполнить js на странице вкладки; done получает ответ (JSON).
@@ -80,6 +111,7 @@ func (h *webHost) waChat(phone string) {
 		return
 	}
 	p.phone = phone
+	defer h.waOne(p) // «чат закрылся — открыть снова» теперь про этого клиента
 	u := waChatURL(phone)
 	if p.wv == nil || !waOwn(p.wv.str(wvGetSource)) || p.wv.str(wvGetSource) == "about:blank" {
 		p.url = u // страница ещё не открывалась: откроется сразу с этим чатом
@@ -103,6 +135,7 @@ func (h *webHost) waOne(p *webPane) {
 		if p.one {
 			on = "true"
 		}
-		h.exec(p, waOneJS+"("+on+")", nil)
+		ph, _ := json.Marshal(p.phone)
+		h.exec(p, waOneJS+"("+on+","+string(ph)+","+waChatJS+")", nil)
 	}
 }
