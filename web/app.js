@@ -270,11 +270,11 @@ function navItems0() {
   // «Контроль учителей» (директор включил галочку): раздел «Обучение» целиком, только смотреть
   const tw = !fullRole(r) && S.me.teach_watch ? [['teaching', 'Обучение']] : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
-  if (fullRole(r)) return [['feed', 'Новости'], ['summary', 'Отчёты'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['salesplan', 'План продаж'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['feed', 'Новости'], ['summary', 'Отчёты'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.leads ? [['leads', 'Лиды']] : []), ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['salesplan', 'План продаж'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Новости'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ['partners', 'Вузы-партнёры'], ...tw, ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ['partners', 'Вузы-партнёры'], ...tw, ...(S.meta.leads ? [['leads', 'Лиды']] : []), ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // юрист: возвраты (отказы) и все студенты — только смотреть (refunds.go), задачи и сообщения, зарплата и аванс
   if (r === 'lawyer') return [['feed', 'Новости'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
@@ -312,7 +312,7 @@ function navMenu() {
   const pick = keys => keys.filter(k => items.some(([x]) => x === k)).map(k => [k, label[k] || items.find(([x]) => x === k)[1]]);
   return [
     ['Каждый день', pick(['feed', 'summary', 'tasks', 'messages', 'partners'])],
-    ['Клиенты', pick(['all', 'sales', 'contracts', 'crm', 'teaching', 'doclib', 'disk'])],
+    ['Клиенты', pick(['all', 'leads', 'sales', 'contracts', 'crm', 'teaching', 'doclib', 'disk'])],
     ['Деньги', pick(['pay', 'expenses'])],
     ['Программы', items.filter(([k]) => WEBV[k])],
     ['Управление', pick(['users', 'settings'])],

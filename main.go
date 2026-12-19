@@ -197,6 +197,7 @@ var startBackground = func(stop <-chan struct{}) {
 	go backgroundLoop()
 	go minuteLoop()
 	crmRemoveSamples()                // пример данных CRM в общей базе не нужен: удаляется один раз (crmsample.go)
+	go slStart()                      // лиды продаж: раздача, если руководитель не успел (salesleads.go)
 	go crmLeadsStart()                // заявки из соцсетей → сделки CRM (crmleads.go)
 	go teachNetApply()                // вход из дома через интернет, если администратор его включил (teachnet.go)
 	go serveDiscovery(stop, cfg.Port) // приложения сотрудников находят сервер сами (discover.go)
@@ -613,6 +614,15 @@ func routes() http.Handler {
 	a("POST /api/salesplan", noRepeat(hSetSalesPlan)) // ставят директор и администратор; РОП — в последние 5 дней месяца
 	a("GET /api/salesplan/months", hSalesPlanMonths)  // отчёт по месяцам: план, собрано, договоры, продажи
 	a("POST /api/team/hide", hTeamHide)
+	a("GET /api/leads", hSaleLeads) // лиды отдела продаж: раздача руководителем (salesleads.go)
+	a("GET /api/leads/list", hSaleLeadsList)
+	a("GET /api/leads/{id}", hSaleLead)
+	a("POST /api/leads", noRepeat(hSaleLeadAdd))
+	a("POST /api/leads/give", hSaleLeadGive)
+	a("POST /api/leads/mode", hSaleLeadMode)
+	a("POST /api/leads/{id}/status", hSaleLeadStatus)
+	a("PATCH /api/leads/{id}", hSaleLeadEdit)
+	a("DELETE /api/leads/{id}", hSaleLeadDelete)
 	a("POST /api/team/clients/{id}/archive", hTeamClientArchive) // РОП: клиент продажника своего отдела — в архив или обратно
 	a("DELETE /api/team/clients/{id}", hTeamClientDelete)        // РОП: удалить черновик клиента своего отдела
 	a("GET /api/my/clients", hMyClients)

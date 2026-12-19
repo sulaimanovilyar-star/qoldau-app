@@ -303,7 +303,7 @@ function tkBeep() {
 }
 async function tkPoll(force) {
   if (!S.me || INB.busy) return;
-  if (INB.uid !== S.me.id) Object.assign(INB, { uid: S.me.id, tl: '', ml: '', fp: '', fc: '' }); // вошёл другой человек
+  if (INB.uid !== S.me.id) Object.assign(INB, { uid: S.me.id, tl: '', ml: '', fp: '', fc: '', leads: null }); // вошёл другой человек
   const every = S.view === 'messages' ? 5000 : 15000;
   if (!force && Date.now() - INB.at < every) return;
   INB.busy = true; INB.at = Date.now();
@@ -315,6 +315,10 @@ async function tkPoll(force) {
     setBadge('messages', r.msg_unread || 0);
     setBadge('feed', S.view === 'feed' ? 0 : (r.feed_new || 0));
     const notes = [];
+    if (S.meta.leads) { // новый лид ждёт раздачи (leads.js)
+      if (INB.leads != null && r.leads > INB.leads && S.view !== 'leads') notes.push(`Новый лид ждёт раздачи. Всего ждут: ${r.leads}`);
+      INB.leads = r.leads; setBadge('leads', r.leads || 0);
+    }
     let msgNew = false;
     for (const m of r.msg_events || []) {
       msgNew = true;
