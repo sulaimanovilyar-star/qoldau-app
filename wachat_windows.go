@@ -79,8 +79,10 @@ func (h *webHost) waChat(phone string) {
 	if p == nil {
 		return
 	}
+	p.phone = phone
 	u := waChatURL(phone)
 	if p.wv == nil || !waOwn(p.wv.str(wvGetSource)) || p.wv.str(wvGetSource) == "about:blank" {
+		p.url = u // страница ещё не открывалась: откроется сразу с этим чатом
 		h.navigate(p, u)
 		return
 	}

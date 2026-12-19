@@ -42,6 +42,19 @@ const I18N_SRC = `
 Мои клиенты|Менің клиенттерім|My clients|我的客户
 Вузы|ЖОО|Universities|大学
 Вузы-партнёры|Серіктес ЖОО|Partner universities|合作大学
+Разговоры|Сөйлесулер|Calls|通话
+Записи звонков из WhatsApp|WhatsApp қоңырауларының жазбалары|WhatsApp call recordings|WhatsApp通话录音
+Клиент или телефон|Клиент немесе телефон|Client or phone|客户或电话
+Настройки записи|Жазу баптаулары|Recording settings|录音设置
+Запись звонков|Қоңырауларды жазу|Call recording|通话录音
+Записывать звонки продажников|Сатушылардың қоңырауларын жазу|Record salespeople's calls|录制销售通话
+Папка на сервере|Сервердегі қалта|Folder on the server|服务器文件夹
+За эти дни разговоров нет|Бұл күндері сөйлесу жоқ|No calls in these days|这些天没有通话
+Идёт запись звонка|Қоңырау жазылып жатыр|Recording the call|正在录音
+Клиент не определён|Клиент анықталмады|Client unknown|未识别客户
+не слышно клиента|клиент естілмейді|client not audible|听不到客户
+не слышно продажника|сатушы естілмейді|salesperson not audible|听不到销售
+Удалить запись|Жазбаны жою|Delete recording|删除录音
 Мои лиды|Менің лидтерім|My leads|我的线索
 Выбери клиента слева|Сол жақтан клиентті таңда|Choose a client on the left|请在左侧选择客户
 Здесь откроется чат с ним в твоём рабочем WhatsApp.|Мұнда оның чаты жұмыс WhatsApp-ыңда ашылады.|The chat opens here in your work WhatsApp.|聊天将在你的工作WhatsApp中打开。

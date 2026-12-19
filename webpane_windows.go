@@ -181,8 +181,11 @@ type webPane struct {
 	ctl, wv *comObj
 	url     string // открыть, когда движок будет готов
 	dead    bool
-	one     bool // WhatsApp в «Лидах»: виден один чат, без списка (wachat_windows.go)
-	chat    int  // номер последней просьбы открыть чат
+	one     bool    // WhatsApp в «Лидах»: виден один чат, без списка (wachat_windows.go)
+	chat    int     // номер последней просьбы открыть чат
+	phone   string  // чей чат просили открыть последним
+	ctx     int64   // наш «мир» в странице WhatsApp (wacalls_windows.go)
+	wv8     *comObj // тот же движок, умеет сказать, идёт ли звук
 }
 
 type webHost struct {
@@ -200,24 +203,27 @@ type webHost struct {
 	cur     string   // какая видна сейчас
 	shown   string   // какая была видна в прошлый раз (чтобы передать ей клавиатуру один раз)
 	rect    [4]int32 // где показывать: x, y, ширина, высота в точках окна
+	calls   *waCalls // запись звонков продажника; nil — не записываем (wacalls_windows.go)
 }
 
 // webCmd — команда от страницы Qoldau (web/app.js, window.qoldauWeb).
 type webCmd struct {
-	Op      string   `json:"op"`
-	Pane    string   `json:"pane"`
-	Profile string   `json:"profile"`
-	Free    bool     `json:"free"`
-	GptOne  bool     `json:"gpt_one"` // сотрудник: в ChatGPT только свой чат (gptchat.go)
-	Allow   []string `json:"allow"`
-	Tabs    bool     `json:"tabs"`
-	URL     string   `json:"url"`
-	Phone   string   `json:"phone"` // op "chat": чей чат открыть в WhatsApp
-	One     bool     `json:"one"`   // op "show": WhatsApp без списка чатов
-	X       float64  `json:"x"`
-	Y       float64  `json:"y"`
-	W       float64  `json:"w"`
-	H       float64  `json:"h"`
+	Op      string          `json:"op"`
+	Pane    string          `json:"pane"`
+	Profile string          `json:"profile"`
+	Free    bool            `json:"free"`
+	GptOne  bool            `json:"gpt_one"` // сотрудник: в ChatGPT только свой чат (gptchat.go)
+	Allow   []string        `json:"allow"`
+	Tabs    bool            `json:"tabs"`
+	URL     string          `json:"url"`
+	Phone   string          `json:"phone"` // op "chat": чей чат открыть в WhatsApp
+	One     bool            `json:"one"`   // op "show": WhatsApp без списка чатов
+	User    int64           `json:"user"`  // op "calls": чьи звонки записывать
+	JS      json.RawMessage `json:"js"`    // op "callItems", "callState": записи и что играет — для «Слушать» в чате
+	X       float64         `json:"x"`
+	Y       float64         `json:"y"`
+	W       float64         `json:"w"`
+	H       float64         `json:"h"`
 }
 
 var (
@@ -247,6 +253,7 @@ func newWebHost(w webview2.WebView, parent uintptr) *webHost {
 	webMain = h
 	webPrevProc, _, _ = procSetWinLong.Call(parent, ^uintptr(3), webWndProc) // GWLP_WNDPROC
 	w.Bind("qoldauWeb", func(c webCmd) { w.Dispatch(func() { h.do(c) }) })
+	h.bindCalls()
 	return h
 }
 
@@ -283,6 +290,17 @@ func (h *webHost) do(c webCmd) {
 		}
 	case "chat": // «Лиды»: чат клиента
 		h.waChat(c.Phone)
+	case "calls": // продажник вошёл (или вышел): записывать его звонки
+		h.callsSet(c.User)
+	case "callItems", "callState":
+		if h.calls != nil && json.Valid(c.JS) {
+			if c.Op == "callItems" {
+				h.calls.items = string(c.JS)
+			} else {
+				h.calls.state = string(c.JS)
+			}
+			h.callsPaint()
+		}
 	case "hide":
 		h.cur = ""
 		h.layout()
@@ -428,6 +446,15 @@ func (h *webHost) createController(p *webPane) {
 				return
 			}
 		}
+		if p.name == "wa" && h.calls != nil {
+			// сначала наша часть страницы («Слушать» на звонках), потом открываем WhatsApp
+			h.waCallsHook(p, func() {
+				if gen == h.gen && !p.dead {
+					h.navigate(p, p.url)
+				}
+			})
+			return
+		}
 		h.navigate(p, p.url)
 	})
 	if hr := h.env.call(envCreateController, p.host, done.ptr()); int32(hr) < 0 {
@@ -492,6 +519,9 @@ func (h *webHost) setup(p *webPane) {
 		h.waOne(p)
 		h.emit(p, map[string]any{"loading": false})
 	})
+	if p.name == "wa" {
+		h.waPermission(p)
+	}
 	h.hookDiskFiles(p) // «Диск»: перехват «Скачать» и «Прикрепить файл» — пока только в пробе (webfiles_windows.go)
 }
 
@@ -561,6 +591,7 @@ func (h *webHost) parentMoved() {
 
 // closeAll: сотрудник вышел из Qoldau или вошёл другой — закрываем его WhatsApp и браузер.
 func (h *webHost) closeAll() {
+	h.callsStop(0)
 	h.gen++
 	for _, p := range h.panes {
 		h.closePane(p)
@@ -622,6 +653,10 @@ func (h *webHost) closePane(p *webPane) {
 		p.ctl.call(ctlClose)
 		p.ctl.release()
 		p.ctl = nil
+	}
+	if p.wv8 != nil {
+		p.wv8.release()
+		p.wv8 = nil
 	}
 	if p.wv != nil {
 		p.wv.release()

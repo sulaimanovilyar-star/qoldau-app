@@ -80,6 +80,7 @@ function mlCard() {
       <div class="ml-ph">${esc(l.phone)}</div><div class="sub">${l.source ? esc(l.source) + ' · ' : ''}получен ${fdt(l.given_at)}</div>
       ${l.text ? `<div class="ml-say">${esc(l.text)}</div>` : ''}${hasWeb() && !S.me.as_by ? '<button class="btn sm" id="mlAgain" style="margin-top:10px">Открыть чат ещё раз</button>' : ''}</div>
     <div class="ml-box"><h3>Статус</h3><div class="ml-ss" role="group" aria-label="Статус клиента">${M.statuses.filter(s => s.key !== 'new').map(s => `<button data-mlset="${s.key}" class="${l.status === s.key ? 'on' : ''}" aria-pressed="${l.status === s.key}">${slDot(s.key)}${esc(s.name)}</button>`).join('')}</div></div>`;
+  mlCalls();
   if ($('#mlAgain')) $('#mlAgain').onclick = () => mlChat(true);
   $$('[data-mlset]', el).forEach(b => b.onclick = run(async () => {
     const st = b.dataset.mlset; if (st === l.status) return;

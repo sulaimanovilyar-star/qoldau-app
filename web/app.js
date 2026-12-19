@@ -270,11 +270,11 @@ function navItems0() {
   // «Контроль учителей» (директор включил галочку): раздел «Обучение» целиком, только смотреть
   const tw = !fullRole(r) && S.me.teach_watch ? [['teaching', 'Обучение']] : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
-  if (fullRole(r)) return [['feed', 'Новости'], ['summary', 'Отчёты'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.leads ? [['leads', 'Лиды']] : []), ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['salesplan', 'План продаж'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['feed', 'Новости'], ['summary', 'Отчёты'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.leads ? [['leads', 'Лиды'], ['calls', 'Разговоры']] : []), ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['salesplan', 'План продаж'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Новости'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ['partners', 'Вузы-партнёры'], ...tw, ...(S.meta.leads ? [['leads', 'Лиды']] : []), ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ['partners', 'Вузы-партнёры'], ...tw, ...(S.meta.leads ? [['leads', 'Лиды'], ...(r === 'rop' ? [['calls', 'Разговоры']] : [])] : []), ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // юрист: возвраты (отказы) и все студенты — только смотреть (refunds.go), задачи и сообщения, зарплата и аванс
   if (r === 'lawyer') return [['feed', 'Новости'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
@@ -312,7 +312,7 @@ function navMenu() {
   const pick = keys => keys.filter(k => items.some(([x]) => x === k)).map(k => [k, label[k] || items.find(([x]) => x === k)[1]]);
   return [
     ['Каждый день', pick(['feed', 'summary', 'tasks', 'messages', 'partners'])],
-    ['Клиенты', pick(['all', 'leads', 'sales', 'contracts', 'crm', 'teaching', 'doclib', 'disk'])],
+    ['Клиенты', pick(['all', 'leads', 'calls', 'sales', 'contracts', 'crm', 'teaching', 'doclib', 'disk'])],
     ['Деньги', pick(['pay', 'expenses'])],
     ['Программы', items.filter(([k]) => WEBV[k])],
     ['Управление', pick(['users', 'settings'])],
@@ -405,6 +405,7 @@ const IC = {
   video: 'M22 7l-6 5 6 5zM2 6h14v12H2z',
   file: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6',
   edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[n] || ''}"/></svg>`;
 // имя для приветствия: «Серікова Айгерім Нұрланқызы» → «Айгерім», «Мадина Учитель» → «Мадина»
@@ -884,6 +885,7 @@ function webProfile(start) {
   if (!S.me || S.me.as_by) { webCall({ op: 'profile', profile: '' }); S.badges.wa = 0; S.badges.wx = 0; return; } // под учёткой сотрудника его WhatsApp не открываем
   webCall({ op: 'profile', profile: 'u' + S.me.id, free: fullRole(S.me.role), allow: (S.meta.web && S.meta.web.allow) || [], tabs: wtOK(), gpt_one: gptOne() });
   if (gptOne() && S.gptFor !== S.me.id) { S.gptFor = S.me.id; S.gptChat = undefined; api('GET', '/api/me/gpt-chat').then(r => { S.gptChat = r.url || ''; if (webState.gpt.url) gptGuard(webState.gpt); }).catch(() => { S.gptFor = 0; }); }
+  crProfile(); // звонки продажника: запись и «Слушать» в чате (callrec.js)
   if (start) setTimeout(() => S.me && webCall({ op: 'start', pane: 'wa' }), 2000);
   webSoon();
 }
@@ -908,12 +910,13 @@ if (hasWeb()) {
   window.addEventListener('resize', webSoon);
   document.addEventListener('visibilitychange', webSoon);
   // правила директора о сайтах могли поменяться: раз в 10 минут берём свежие
-  setInterval(() => { if (S.me) api('GET', '/api/meta').then(m => { S.meta.web = m.web; if (S.me && fullRole(S.me.role)) setBadge('advances', m.adv_pending || 0); webProfile(); }).catch(() => { }); }, 600000);
+  setInterval(() => { if (S.me) api('GET', '/api/meta').then(m => { S.meta.web = m.web; S.meta.calls_rec = m.calls_rec; if (S.me && fullRole(S.me.role)) setBadge('advances', m.adv_pending || 0); webProfile(); }).catch(() => { }); }, 600000);
 }
 
 // события от программы: адрес и заголовок страницы, новые сообщения WhatsApp, закрытый сайт, новая вкладка
 window.qoldauWebEvent = ev => {
   if (!S.me) return;
+  if (ev.call) { crEvent(ev); return; }
   if (ev.newtab) { wtNew(ev.newtab); return; }
   if (ev.open) { if (S.view !== ev.open) { S.view = ev.open; render(); } return; }
   const st = webState[ev.pane] = Object.assign(webState[ev.pane] || {}, ev);

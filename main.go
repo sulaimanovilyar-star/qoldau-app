@@ -627,6 +627,13 @@ func routes() http.Handler {
 	a("POST /api/my/leads/{id}/open", hMyLeadOpen)
 	a("POST /api/my/leads/{id}/status", hMyLeadStatus)
 	a("PATCH /api/my/leads/{id}", hMyLeadName)
+	a("POST /api/my/calls", hMyCallAdd) // записи звонков отдела продаж (salescalls.go)
+	a("GET /api/my/calls", hMyCalls)
+	a("POST /api/my/calls/{id}/match", hMyCallMatch)
+	a("GET /api/calls", hSaleCalls)
+	a("GET /api/calls/{id}/audio", hSaleCallAudio)
+	d("DELETE /api/calls/{id}", hSaleCallDelete)
+	d("POST /api/calls/settings", hSaleCallSettings)
 	a("POST /api/team/clients/{id}/archive", hTeamClientArchive) // РОП: клиент продажника своего отдела — в архив или обратно
 	a("DELETE /api/team/clients/{id}", hTeamClientDelete)        // РОП: удалить черновик клиента своего отдела
 	a("GET /api/my/clients", hMyClients)

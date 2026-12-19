@@ -825,3 +825,18 @@ body.webv .main.enter>*{animation:none}
 @media (max-width:1560px){.ml{grid-template-columns:244px minmax(0,1fr) 246px}.ml-st{display:none}.ml-chat:has(+.ml-card:empty){grid-column:2/-1}.ml-q select{display:block}}
 @media (max-width:1180px){.ml{grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.ml-list{grid-row:1/3}.ml-card{grid-column:2;grid-row:1;max-height:42vh;border-bottom:1px solid var(--line)}.ml-chat{grid-column:2}.ml-chat:has(+.ml-card:empty){grid-row:1/3}.ml-ss{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){.ml{display:flex;flex-direction:column;overflow-y:auto}.ml>div{border-right:0;flex:none}.ml-card{order:0;max-height:none;overflow:visible}.ml-chat{order:1;flex:none;min-height:150px}.ml-list{order:2;flex:none}.ml-rows{overflow:visible}}
+/* звонки: полоска «Идёт запись» (callrec.js) и раздел «Разговоры» (calls.js) */
+.recpill{position:fixed;top:11px;left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;padding:5px 13px;border-radius:999px;background:var(--badb);border:1px solid var(--bad);color:var(--bad);font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.recpill i{width:9px;height:9px;border-radius:50%;background:var(--bad);animation:recp 1.2s infinite}@keyframes recp{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.recpill i{animation:none}}
+.cl-g{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start}
+.cl-p{all:unset;box-sizing:border-box;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14.5px}
+.cl-p:last-child{border-bottom:0}.cl-p:hover{background:var(--pan)}.cl-p.on{background:var(--acc2)}.cl-p.on b{color:var(--acct)}.cl-p b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cl-p .av svg{width:15px;height:15px}
+.cl-p:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.cl-d{padding:12px 16px 6px;font-size:13px;font-weight:600;color:var(--mut)}
+.cl-r{display:grid;grid-template-columns:32px 44px minmax(0,1fr) 180px 54px 34px;gap:14px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line)}
+.cl-r.on{background:var(--acc2);border-bottom:0}.cl-r .n{text-align:right;font-variant-numeric:tabular-nums}.cl-n b{font-weight:600}.cl-r .sl-st{font-size:13px;color:var(--mut)}
+.cl-play{all:unset;box-sizing:border-box;width:32px;height:32px;flex:none;border-radius:50%;background:var(--acc2);color:var(--acct);display:grid;place-items:center;cursor:pointer}.cl-play:hover,.cl-r.on .cl-play{background:var(--acc);color:#fff}.cl-play:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.cl-pl{display:flex;align-items:center;gap:12px;padding:2px 16px 14px 62px;background:var(--acc2);border-bottom:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}.cl-pl input{flex:1;min-width:80px;accent-color:var(--acc)}
+.ml-cl{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:14px}
+@media (max-width:900px){.cl-g{grid-template-columns:minmax(0,1fr)}.cl-r{grid-template-columns:32px 44px minmax(0,1fr) auto}.cl-r .sl-st,.cl-r>i,.cl-r>.btn{display:none}.cl-pl{padding-left:16px}}

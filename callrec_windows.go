@@ -1,15 +1,17 @@
-//go:build windows && panetest
+//go:build windows
 
 package main
 
-// Запись звонка WhatsApp — проба (calltest_windows.go), в рабочую программу пока не входит.
+// Запись звонка WhatsApp у продажника (Илияр, 19.12.2026; проба прошла на настоящем звонке). Куда запись идёт дальше —
+// wacalls_windows.go.
 //
 // Звонок идёт внутри вкладки WhatsApp. Страницу WhatsApp не трогаем: две дорожки берём у Windows.
 //   - продажник — микрофон, тот же самый, который сейчас держит WhatsApp;
 //   - клиент — звук, который выводит сама программа (process loopback: только процесс звука движка,
 //     музыка и другие программы в запись не попадают). Не вышло — весь звук компьютера.
 // Когда звонок начался и кончился, видно по звуку: вкладка держит микрофон и одновременно что-то играет.
-// Голосовое сообщение держит только микрофон — такую запись выбрасываем.
+// Голосовое сообщение держит только микрофон — такую запись выбрасываем. Звонок на сайте в «Браузере» тоже: пишем,
+// только если звук идёт из вкладки WhatsApp.
 
 import (
 	"bytes"
@@ -168,12 +170,11 @@ func deviceBusy(dev *comObj, pids map[uint32]bool) uint32 {
 // ---------- одна дорожка ----------
 
 type recTrack struct {
-	mu     sync.Mutex
-	pcm    []int16
-	frames int64
-	peak   int    // самая громкая точка
-	how    string // откуда берём звук (для журнала пробы)
-	err    error
+	mu   sync.Mutex
+	pcm  []int16
+	base int    // сколько звука уже отдано на сжатие
+	how  string // откуда берём звук
+	err  error
 }
 
 type waveFormat struct {
@@ -193,16 +194,30 @@ const (
 func (t *recTrack) add(s []int16, at, t0 uint64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.frames += int64(len(s))
 	if at > t0 {
 		want := int((at - t0) * recRate / 1e7)
-		if gap := want - len(t.pcm); gap > recRate/16 && want < int(recMax.Seconds())*recRate { // больше 60 мс
+		if gap := want - t.base - len(t.pcm); gap > recRate/16 && want < int(recMax.Seconds()+60)*recRate { // больше 60 мс
 			t.pcm = append(t.pcm, make([]int16, gap)...)
 		}
 	}
-	if len(t.pcm) < int(recMax.Seconds())*recRate {
-		t.pcm = append(t.pcm, s...)
+	t.pcm = append(t.pcm, s...)
+}
+
+// take: звук от начала записи до точки to, которого ещё не отдавали; чего Windows не прислала — тишина.
+func (t *recTrack) take(to int) []int16 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := to - t.base
+	if n <= 0 {
+		return nil
 	}
+	if miss := n - len(t.pcm); miss > 0 {
+		t.pcm = append(t.pcm, make([]int16, miss)...)
+	}
+	out := append([]int16(nil), t.pcm[:n]...)
+	t.pcm = append(t.pcm[:0], t.pcm[n:]...)
+	t.base = to
+	return out
 }
 
 // capture пишет дорожку, пока не закроют stop. Свой поток: Core Audio привязан к потоку.
@@ -266,11 +281,8 @@ func (t *recTrack) capture(open func() (*comObj, string, error), loopback, mute 
 				if data != nil && fl&2 == 0 { // 2 — AUDCLNT_BUFFERFLAGS_SILENT
 					copy(s, unsafe.Slice(data, n))
 				}
-				for _, v := range s {
-					t.peak = max(t.peak, int(v), -int(v))
-				}
 				if mute {
-					clear(s) // самопроверка: только уровень, голос не остаётся
+					clear(s) // самопроверка: голос не остаётся
 				}
 				cap.call(4, uintptr(n)) // ReleaseBuffer
 				t.add(s, at, t0)
@@ -389,19 +401,26 @@ func openOwnSound(pid uint32) (*comObj, string, error) {
 // ---------- запись разговора ----------
 
 type callRec struct {
-	mic, far *recTrack
-	start    time.Time
-	stop     chan struct{}
-	wg       sync.WaitGroup
+	mic, far         *recTrack
+	start            time.Time
+	t0               uint64
+	stop             chan struct{}
+	wg               sync.WaitGroup
+	enc              *mp3Enc
+	wav              []byte // нет сжатия MP3 (Windows N): 8 кГц без сжатия
+	loudMic, loudFar int
+	parts            int // кусков по 100 мс
+	err              error
 }
 
 // startCallRec: micID и pid — микрофон, который держит WhatsApp, и процесс звука движка: через него же идёт и голос
-// клиента (по нашему собственному процессу Windows отдаёт тишину). mute — в дорожку микрофона вместо голоса тишина (самопроверка).
+// клиента (по нашему собственному процессу Windows отдаёт тишину). mute — в дорожку микрофона вместо голоса тишина
+// (самопроверка). Вызывать и дальше pump/finish — из одного потока с CoInitializeEx.
 func startCallRec(micID string, pid uint32, mute bool) *callRec {
-	r := &callRec{mic: &recTrack{}, far: &recTrack{}, start: time.Now(), stop: make(chan struct{})}
-	t0 := qpc100ns()
+	r := &callRec{mic: &recTrack{}, far: &recTrack{}, start: time.Now(), stop: make(chan struct{}), t0: qpc100ns()}
+	r.enc, _ = newMP3Enc()
 	r.wg.Add(2)
-	go r.mic.capture(func() (*comObj, string, error) { return openDevice(flowCapture, micID, "микрофон") }, false, mute, t0, r.stop, &r.wg)
+	go r.mic.capture(func() (*comObj, string, error) { return openDevice(flowCapture, micID, "микрофон") }, false, mute, r.t0, r.stop, &r.wg)
 	go r.far.capture(func() (*comObj, string, error) {
 		cl, how, err := openOwnSound(pid)
 		if err == nil {
@@ -409,86 +428,108 @@ func startCallRec(micID string, pid uint32, mute bool) *callRec {
 		}
 		cl, how, err2 := openDevice(flowRender, "", "весь звук компьютера ("+err.Error()+")")
 		return cl, how, err2
-	}, true, false, t0, r.stop, &r.wg)
+	}, true, false, r.t0, r.stop, &r.wg)
 	return r
 }
 
-func (r *callRec) finish() {
+const recLag = recRate // последняя секунда ещё может дописываться
+
+// pump отдаёт на сжатие всё, что уже точно записано.
+func (r *callRec) pump(lag int) {
+	to := int((qpc100ns()-r.t0)*recRate/1e7) - lag
+	if to -= to % (recRate / 10); to <= r.mic.base {
+		return
+	}
+	m, f := r.mic.take(to), r.far.take(to)
+	for i := 0; i+recRate/10 <= len(m); i += recRate / 10 {
+		r.parts++
+		r.loudMic += b2i(loud(m[i : i+recRate/10]))
+		r.loudFar += b2i(loud(f[i : i+recRate/10]))
+	}
+	if r.enc != nil {
+		if err := r.enc.write(m, f); err != nil && r.err == nil {
+			r.err = err
+		}
+		return
+	}
+	for i := 0; i+1 < len(m) && len(r.wav) < 140<<20; i += 2 {
+		r.wav = binary.LittleEndian.AppendUint16(r.wav, uint16((int(m[i])+int(m[i+1]))/2))
+		r.wav = binary.LittleEndian.AppendUint16(r.wav, uint16((int(f[i])+int(f[i+1]))/2))
+	}
+}
+
+// loud: кусок громче тихого шума (примерно −48 дБ).
+func loud(s []int16) bool {
+	var sum float64
+	for _, v := range s {
+		sum += float64(v) * float64(v)
+	}
+	return math.Sqrt(sum/float64(len(s))) > 130
+}
+
+func (r *callRec) seconds() int { return r.parts / 10 }
+
+// heard: сколько процентов времени слышно продажника и клиента.
+func (r *callRec) heard() (mic, far int) {
+	if r.parts == 0 {
+		return 0, 0
+	}
+	return r.loudMic * 100 / r.parts, r.loudFar * 100 / r.parts
+}
+
+// finish останавливает запись и отдаёт готовый файл. drop — это был не звонок, файл не нужен.
+func (r *callRec) finish(drop bool) ([]byte, string, error) {
 	close(r.stop)
 	r.wg.Wait()
-}
-
-// heard: доля времени, когда на дорожке говорят (куски по 100 мс громче тихого шума).
-func (t *recTrack) heard() float64 {
-	const n = recRate / 10
-	loud, all := 0, 0
-	for i := 0; i+n <= len(t.pcm); i += n {
-		var sum float64
-		for _, v := range t.pcm[i : i+n] {
-			sum += float64(v) * float64(v)
+	if drop {
+		if r.enc != nil {
+			r.enc.free()
 		}
-		all++
-		if math.Sqrt(sum/n) > 130 { // примерно −48 дБ
-			loud++
+		return nil, "", nil
+	}
+	r.pump(0)
+	if r.enc != nil {
+		b, err := r.enc.finish()
+		if err == nil {
+			err = r.err
 		}
+		return b, "audio/mpeg", err
 	}
-	if all == 0 {
-		return 0
+	if len(r.wav) == 0 {
+		return nil, "", errors.New("пустая запись")
 	}
-	return float64(loud) / float64(all)
-}
-
-func (r *callRec) seconds() float64 {
-	return float64(max(len(r.mic.pcm), len(r.far.pcm))) / recRate
-}
-
-// wav: слева продажник, справа клиент — потом можно слушать и по отдельности.
-func (r *callRec) wav() []byte {
-	n := max(len(r.mic.pcm), len(r.far.pcm))
 	var b bytes.Buffer
-	b.Grow(44 + n*4)
 	b.WriteString("RIFF")
-	binary.Write(&b, binary.LittleEndian, uint32(36+n*4))
+	binary.Write(&b, binary.LittleEndian, uint32(36+len(r.wav)))
 	b.WriteString("WAVEfmt ")
 	binary.Write(&b, binary.LittleEndian, uint32(16))
-	binary.Write(&b, binary.LittleEndian, waveFormat{Tag: 1, Channels: 2, Rate: recRate, BytesPerSec: recRate * 4, BlockAlign: 4, Bits: 16}.head())
+	binary.Write(&b, binary.LittleEndian, []uint16{1, 2})
+	binary.Write(&b, binary.LittleEndian, []uint32{recRate / 2, recRate * 2})
+	binary.Write(&b, binary.LittleEndian, []uint16{4, 16})
 	b.WriteString("data")
-	binary.Write(&b, binary.LittleEndian, uint32(n*4))
-	s := make([]byte, n*4)
-	for i := 0; i < n; i++ {
-		if i < len(r.mic.pcm) {
-			binary.LittleEndian.PutUint16(s[i*4:], uint16(r.mic.pcm[i]))
-		}
-		if i < len(r.far.pcm) {
-			binary.LittleEndian.PutUint16(s[i*4+2:], uint16(r.far.pcm[i]))
-		}
-	}
-	b.Write(s)
-	return b.Bytes()
+	binary.Write(&b, binary.LittleEndian, uint32(len(r.wav)))
+	b.Write(r.wav)
+	return b.Bytes(), "audio/wav", nil
 }
 
-// head: первые 16 байт формата — в файле WAV размер добавки не пишется.
-func (f waveFormat) head() any {
-	return struct {
-		Tag, Channels     uint16
-		Rate, BytesPerSec uint32
-		BlockAlign, Bits  uint16
-	}{f.Tag, f.Channels, f.Rate, f.BytesPerSec, f.BlockAlign, f.Bits}
+// callDone — записанный звонок.
+type callDone struct {
+	data     []byte
+	mime     string
+	start    time.Time
+	sec      int
+	mic, far int
+	how      string
+	err      error
 }
 
-// callWatch следит за звуком вкладки. onStart — похоже на звонок (запись уже идёт), onEnd — кончился.
-// Голосовое сообщение (микрофон без звука в ответ) не отдаётся.
-func callWatch(mute bool, quit <-chan struct{}, onStart func(), onEnd func(r *callRec), logf func(string, ...any)) {
+// callWatch следит за звуком вкладки WhatsApp, пока не закроют quit. wa — сейчас ли звук идёт из WhatsApp.
+// onStart — точно звонок (запись уже идёт с первой секунды), onEnd — кончился и сжат.
+func callWatch(mute bool, quit <-chan struct{}, wa func() bool, onStart func(), onEnd func(callDone)) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	windows.CoInitializeEx(0, windows.COINIT_MULTITHREADED)
 	defer windows.CoUninitialize()
-	enum, err := audioEnum()
-	if err != nil {
-		logf("звук Windows недоступен: %v", err)
-		return
-	}
-	defer enum.release()
 	const step = 250 * time.Millisecond
 	tick := time.NewTicker(step)
 	defer tick.Stop()
@@ -496,15 +537,14 @@ func callWatch(mute bool, quit <-chan struct{}, onStart func(), onEnd func(r *ca
 	var both, micOff, allOff time.Duration
 	shown := false
 	end := func() {
-		rec.finish()
+		data, mt, err := rec.finish(!shown)
 		if shown {
-			onEnd(rec)
-		} else {
-			logf("микрофон включался на %.0f с без звука в ответ (голосовое сообщение) — не записываю", rec.seconds())
+			mic, far := rec.heard()
+			onEnd(callDone{data: data, mime: mt, start: rec.start, sec: rec.seconds(), mic: mic, far: far, how: rec.mic.how + ", " + rec.far.how, err: err})
 		}
 		rec, shown, both, micOff, allOff = nil, false, 0, 0, 0
 	}
-	for {
+	for n := 0; ; n++ {
 		select {
 		case <-quit:
 			if rec != nil {
@@ -513,16 +553,28 @@ func callWatch(mute bool, quit <-chan struct{}, onStart func(), onEnd func(r *ca
 			return
 		case <-tick.C:
 		}
+		if rec == nil && n%2 == 1 {
+			continue // звонка нет: смотрим реже
+		}
+		enum, err := audioEnum() // каждый раз заново: наушники могли только что воткнуть
+		if err != nil {
+			continue
+		}
 		kids := childPIDs(uint32(os.Getpid()))
 		mic, pid := activeDevice(enum, flowCapture, kids)
+		out := ""
+		if rec != nil {
+			out, _ = activeDevice(enum, flowRender, kids)
+		}
+		enum.release()
 		if rec == nil {
 			if mic != "" {
 				rec = startCallRec(mic, pid, mute)
 			}
 			continue
 		}
-		out, _ := activeDevice(enum, flowRender, kids)
-		if mic != "" && out != "" {
+		rec.pump(recLag)
+		if mic != "" && out != "" && wa() {
 			both += step
 		}
 		if !shown && both >= time.Second {

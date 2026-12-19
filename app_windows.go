@@ -289,6 +289,9 @@ func openWindow(find func() string, kiosk bool) bool {
 		w.SetHtml(offlineHTML)
 	}
 	w.Run()
+	if webMain != nil {
+		webMain.callsStop(5 * time.Second) // окно закрыли во время звонка: запись сохраняется на компьютере
+	}
 	return true
 }
 
