@@ -270,11 +270,11 @@ function navItems0() {
   // «Контроль учителей» (директор включил галочку): раздел «Обучение» целиком, только смотреть
   const tw = !fullRole(r) && S.me.teach_watch ? [['teaching', 'Обучение']] : [];
   // «Лента» — главный экран у всех, первым пунктом. «Моё время» открывается нажатием на полоску статуса вверху.
-  if (fullRole(r)) return [['feed', 'Новости'], ['summary', 'Отчёты'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.leads ? [['leads', 'Лиды'], ['calls', 'Разговоры']] : []), ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['salesplan', 'План продаж'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
+  if (fullRole(r)) return [['feed', 'Новости'], ['summary', 'Отчёты'], ['all', 'Студенты'], ['refunds', 'Возвраты'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ['doclib', 'Документы'], ['disk', 'Диск'], ['sales', 'Продажи'], ...(S.meta.leads ? [['leads', 'Лиды'], ['calls', 'Разговоры'], ['crmstat', 'Аналитика']] : []), ...(S.meta.crm ? [['crm', 'CRM']] : []), ['contracts', 'Договоры'], ['salesplan', 'План продаж'], ['admissions', 'Поступление'], ['teaching', 'Обучение'], ['expenses', 'Бухгалтерия'], ...web, ['time', 'Рабочее время'], ['pay', 'Зарплата и премии'], ['spay', 'Зарплата продаж'], ['advances', 'Аванс'], ['groups', 'Группы вылета'], ['archive', 'Архив'], ['partners', 'Вузы-партнёры'], ['users', 'Сотрудники'], ['audit', 'Журнал'], ['sitelog', 'Журнал сайтов'], ['settings', 'Настройки']];
   // учитель языковой школы: свои ученики (раздел «Обучение», web/teaching.js), задачи и сообщения, зарплата и аванс
   if (r === 'teacher') return [['feed', 'Новости'], ['teaching', 'Мои ученики'], ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // менеджер продаж: только свои сделки и зарплата (web/salespay.js), задачи и сообщения, аванс
-  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ['partners', 'Вузы-партнёры'], ...tw, ...(S.meta.leads ? [['leads', 'Лиды'], ...(r === 'rop' ? [['calls', 'Разговоры']] : [])] : []), ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
+  if (r === 'sales' || r === 'rop') return [['feed', 'Новости'], ['partners', 'Вузы-партнёры'], ...tw, ...(S.meta.leads ? [['leads', 'Лиды'], ...(r === 'rop' ? [['calls', 'Разговоры'], ['crmstat', 'Аналитика']] : [])] : []), ...(r === 'rop' ? [['salesteam', 'Отдел продаж']] : []), ['mysales', 'Мои продажи'], ['myclients', 'Мои клиенты'], ...(S.meta.crm ? [['crm', 'CRM']] : []), ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // юрист: возвраты (отказы) и все студенты — только смотреть (refunds.go), задачи и сообщения, зарплата и аванс
   if (r === 'lawyer') return [['feed', 'Новости'], ['refunds', 'Возвраты'], ['all', 'Студенты'], ...tw, ['tasks', 'Задачи'], ['messages', 'Сообщения'], ...web, ['advance', 'Аванс']];
   // маркетолог: лента, задачи и сообщения, своя зарплата и аванс; студентов и деньги клиентов не видит
@@ -305,8 +305,8 @@ const grouped = () => !!S.me && fullRole(S.me.role);
 const salesF = () => S.sales || (S.sales = { mode: 'main', month: thisMonth(), q: '', status: '', commission: '', manager: '', link: '' });
 const SALES_DEAL_MODES = ['main', 'archive', 'refunds', 'all'];
 const salesTab = () => { const m = salesF().mode; return m === 'due' || m === 'control' ? m : 'deals'; };
-// «CRM» (Илияр, 19.12.2026: «всё в разделе CRM»): лиды, разговоры и прежние воронки — вкладками одного пункта, у всех ролей
-const CRM_TABS = [['leads', 'Лиды'], ['calls', 'Разговоры'], ['crm', 'Воронки']];
+// «CRM» (Илияр, 19.12.2026: «всё в разделе CRM»): лиды, разговоры, аналитика и прежние воронки — вкладками одного пункта, у всех ролей
+const CRM_TABS = [['leads', 'Лиды'], ['calls', 'Разговоры'], ['crmstat', 'Аналитика'], ['crm', 'Воронки']];
 const crmTabs = () => { const it = navItems(); return CRM_TABS.filter(t => it.some(([k]) => k === t[0])); };
 const groupTabs = g => g === 'crm' ? crmTabs() : grouped() ? NAV_TABS[g] : null; // вкладки пункта меню
 function navMenu() {
@@ -667,7 +667,7 @@ function render() {
   bindThemeButton();
   if ($('#bugBtn')) $('#bugBtn').onclick = run(bugReportDialog);
   bindSearchBox();
-  drawLive();
+  drawLive(); drawIdle();
   const back = run(async () => { const r = await api('POST', '/api/login-as/back'); S.me = null; S.view = r.back ? 'users' : ''; boot(); });
   $('#meBtn').onclick = e => menu(e.currentTarget, as ? [['Вернуться к себе', back]] : [['Мой профиль', () => { S.view = 'profile'; render(); }], ...(fullRole(S.me.role) ? [['Сменить логин', changeLogin]] : []), ...(fullRole(S.me.role) ? [['Сменить пароль', changePassword]] : []), [T('Язык') + ': ' + LANGS.find(x => x[0] === LANG)[1], langDialog], ...pcMenu(), ['Выйти', run(async () => { await api('POST', '/api/logout'); S.me = null; S.view = ''; boot(); })]]);
   if ($('#asBack')) $('#asBack').onclick = back;
@@ -710,7 +710,14 @@ function drawLive() {
   b.className = 'live ' + l.color;
   b.innerHTML = `<i aria-hidden="true"></i><span>${esc(l.text ? l.text[0].toUpperCase() + l.text.slice(1) : 'Статус')}${l.late_min ? ` · <b class="late">опоздание ${hmin(l.late_min)}</b>` : ''}</span>`;
 }
-const setStatus = st => { if (st) { S.status = st; drawLive(); } };
+const setStatus = st => { if (st) { S.status = st; drawLive(); drawIdle(); } };
+// таймер «Без звонка» (Илияр, 19.12.2026): сколько продажник на работе никому не звонит; 15 минут — красный (salesidle.go)
+const idleText = x => x.call ? 'Звонит сейчас' : x.min < 1 ? 'Только что звонил' : `Без звонка ${hmin(x.min)}`;
+const idleTag = x => x ? `<span class="idle ${x.call ? 'call' : x.red ? 'red' : ''}">${navIcon('calls')}${idleText(x)}</span>` : '';
+function drawIdle() {
+  const b = $('#liveBtn'), x = S.status && S.status.idle; $$('#idleTop').forEach(e => e.remove());
+  if (b && x) b.insertAdjacentHTML('beforebegin', `<span id="idleTop" title="Сколько времени ты никому не звонишь из WhatsApp в Qoldau. Обед и «Отойти» не считаются">${idleTag(x)}</span>`);
+}
 
 // «Закончить работу (ушёл домой)»: отмечаем уход и выходим из программы
 function endWorkDialog() {

@@ -139,6 +139,7 @@ type slSeller struct {
 	Gone   bool           `json:"gone"` // ушёл, а лиды остались: их надо передать
 	Live   Live           `json:"live"`
 	Counts map[string]int `json:"counts"`
+	Idle   *slIdleNow     `json:"idle,omitempty"` // таймер «Без звонка» (salesidle.go)
 }
 
 // slAllDepts: отделы продаж, кроме убранных в архив. Отделы в «Зарплате» бывают и не продажи (исполнители, маркетинг,
@@ -425,6 +426,7 @@ func hSaleLeads(w http.ResponseWriter, r *http.Request, u *User) {
 		fail(w, 500, err.Error())
 		return
 	}
+	slSetIdle(sellers)
 	wait := []*saleLead{}
 	want, _ := strconv.ParseInt(r.URL.Query().Get("dept"), 10, 64)
 	for _, d := range depts {

@@ -232,7 +232,12 @@ func myStatus(uid int64) map[string]any {
 	if id, kind, start := openAway(uid); id != 0 {
 		out["away"] = map[string]any{"kind": kind, "title": AwayKinds[kind], "start": start}
 	}
-	out["live"] = liveStatus(uid, day, wd, ok)
+	lv := liveStatus(uid, day, wd, ok)
+	out["live"] = lv
+	var role string
+	if db.QueryRow(`SELECT role FROM users WHERE id=?`, uid).Scan(&role); role == "sales" {
+		out["idle"] = slIdleLive([]int64{uid}, func(int64) Live { return lv })[uid] // таймер «Без звонка»
+	}
 	return out
 }
 

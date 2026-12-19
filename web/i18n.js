@@ -50,6 +50,8 @@ const I18N_SRC = `
 Руководитель|Жетекші|Manager|主管
 Всего|Барлығы|Total|合计
 Разговоры|Сөйлесулер|Calls|通话
+Аналитика|Аналитика|Analytics|分析
+Воронки|Воронкалар|Funnels|漏斗
 Записи звонков из WhatsApp|WhatsApp қоңырауларының жазбалары|WhatsApp call recordings|WhatsApp通话录音
 Клиент или телефон|Клиент немесе телефон|Client or phone|客户或电话
 Настройки записи|Жазу баптаулары|Recording settings|录音设置

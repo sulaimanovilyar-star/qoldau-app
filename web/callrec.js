@@ -32,12 +32,17 @@ function crPill(on) {
   draw(); CR.timer = setInterval(draw, 1000); document.body.appendChild(el);
 }
 
+// таймер «Без звонка» (salesidle.go): пока идёт разговор, сервер об этом знает
+const crLive = () => api('POST', '/api/my/calls/live', { on: CR.rec }).then(setStatus).catch(() => { });
+setInterval(() => { if (CR.rec && crOn()) crLive(); }, 45000);
+
 // события от программы
 window.crEvent = ev => {
   if (!crOn()) return;
   if (ev.call === 'rec') {
     if (ev.on && CR.au) CR.au.pause(); // позвонил — прослушивание останавливается
-    CR.gap = !ev.on; CR.rec = !!ev.on; // кончился — запись сейчас придёт событием pending crPush(); crPill(ev.on);
+    CR.gap = !ev.on; CR.rec = !!ev.on; // кончился — запись сейчас придёт событием pending
+    crPush(); crPill(ev.on); crLive();
     if (ev.error) toast('Этот звонок записался не полностью', true);
   }
   if (ev.call === 'pending') { CR.gap = false; CR.pend = ev.list; crPush(); crSend(ev.list); }

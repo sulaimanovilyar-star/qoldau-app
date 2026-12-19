@@ -621,6 +621,9 @@ func routes() http.Handler {
 	a("POST /api/leads/give", hSaleLeadGive)
 	a("POST /api/leads/mode", hSaleLeadMode)
 	d("POST /api/leads/dept", noRepeat(hSaleLeadDept)) // новый отдел продаж или состав
+	d("GET /api/leads/dept/{id}", hSaleLeadDeptUse)
+	d("POST /api/leads/dept/{id}/delete", hSaleLeadDeptDelete)
+	a("GET /api/leads/stats", hSaleStats) // «Аналитика»: кто как работает (salesstat.go)
 	a("POST /api/leads/{id}/status", hSaleLeadStatus)
 	a("PATCH /api/leads/{id}", hSaleLeadEdit)
 	a("DELETE /api/leads/{id}", hSaleLeadDelete)
@@ -630,6 +633,7 @@ func routes() http.Handler {
 	a("PATCH /api/my/leads/{id}", hMyLeadName)
 	a("POST /api/my/calls", hMyCallAdd) // записи звонков отдела продаж (salescalls.go)
 	a("GET /api/my/calls", hMyCalls)
+	a("POST /api/my/calls/live", hMyCallLive) // «сейчас звоню»: таймер «Без звонка» (salesidle.go)
 	a("POST /api/my/calls/{id}/match", hMyCallMatch)
 	a("GET /api/calls", hSaleCalls)
 	a("GET /api/calls/{id}/audio", hSaleCallAudio)

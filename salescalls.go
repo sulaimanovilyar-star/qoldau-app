@@ -50,8 +50,10 @@ func isMP3(b []byte) bool {
 }
 
 // callsRec: записывать ли звонки этого человека. Под учёткой сотрудника и из дома — нет.
+func callsOn() bool { return setting("calls_on") == "1" }
+
 func callsRec(u *User, r *http.Request) bool {
-	return salesRole(u.Role) && u.AsBy == 0 && !fromNet(r) && setting("calls_on") == "1"
+	return salesRole(u.Role) && u.AsBy == 0 && !fromNet(r) && callsOn()
 }
 
 func callsDir() string {
