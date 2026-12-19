@@ -38,7 +38,13 @@ type Config struct {
 	AllowOnlyLAN bool `json:"allow_only_lan"`
 }
 
+// probeMain: тестовая сборка (метка panetest) открывает свою пробу вместо программы; в рабочей программе — nil.
+var probeMain func() bool
+
 func main() {
+	if probeMain != nil && probeMain() {
+		return
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		log.Fatal(err)
